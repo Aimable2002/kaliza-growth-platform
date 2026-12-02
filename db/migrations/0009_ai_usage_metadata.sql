@@ -1,6 +1,8 @@
 -- Preserve provider-level usage details for multi-call agent tasks.
 alter table public.agent_tasks
   add column if not exists provider_usage_details jsonb not null default '[]'::jsonb;
+alter table public.business_artifacts
+  add column if not exists provider_usage_details jsonb not null default '[]'::jsonb;
 
 create or replace function public.kaliza_settle_ai_credits_with_metadata(
   p_reservation_id uuid,
