@@ -16,6 +16,10 @@ const agentSchema=z.object({
   accessToken:z.string().min(20),requestId:z.string().uuid(),businessId:z.string().uuid(),
   conversationId:z.string().uuid().nullable().optional(),messages:z.array(messageSchema).min(1).max(16),
 });
+type AgentRequest=z.infer<typeof agentSchema>;
+type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
+type JsonObject={[key:string]:JsonValue};
+function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
 const launchToolSchema=z.object({
   name:z.string().trim().min(3).max(120),budgetMinor:z.number().int().positive(),
   destinationUrl:z.string().url(),imageUrl:z.string().url(),headline:z.string().trim().min(3).max(40),
@@ -168,7 +172,7 @@ async function executeAgentTool(input:{
   }
   if(name==="generate_business_video"){
     const parsed=videoSchema.parse(args);
-    return await queueBusinessVideo({admin,userId,businessId,agentTaskId:taskId,prompt:parsed.prompt,durationSeconds:parsed.durationSeconds,aspectRatio:parsed.aspectRatio});
+    return await queueBusinessVideo({admin,userId,businessId,agentTaskId:taskId,prompt:parsed.prompt,...(parsed.durationSeconds!==undefined?{durationSeconds:parsed.durationSeconds}:{}),...(parsed.aspectRatio?{aspectRatio:parsed.aspectRatio}:{})});
   }
   if(name==="launch_traffic_campaign"){
     if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
@@ -232,6 +236,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     if(error||!conversation)return {ok:false as const,code:"storage" as const,message:"The conversation could not be saved."};
     conversationId=conversation.id;
   }
+  if(!conversationId)return {ok:false as const,code:"storage" as const,message:"A conversation could not be initialized."};
   const {error:taskError}=await admin.from("agent_tasks").insert({
     id:data.requestId,business_id:business.id,user_id:user.id,conversation_id:conversationId,request_id:data.requestId,
     status:"queued",input_text:latestUserMessage.content,reserved_credits:0,
@@ -389,8 +394,8 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
 
   await admin.from("agent_tasks").update({reservation_id:reservationId}).eq("id",data.requestId);
 
-  const toolResults:Record<string,unknown>[]=[];
-  const toolCallsLog:Record<string,unknown>[]=[];
+  const toolResults:JsonObject[]=[];
+  const toolCallsLog:JsonObject[]=[];
   let totalInputTokens=0,totalOutputTokens=0,totalProviderCost=0;
   let firstProviderRequestId:string|null=null,lastModel="openrouter/auto";
   let reply="";
@@ -408,12 +413,13 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
           "["+String(item["fact_status"])+"; confidence "+String(item["confidence"])+"] "+
           String(item["category"])+"/"+String(item["knowledge_key"])+": "+JSON.stringify(item["value"]).slice(0,800)
         ).join("\n");
-        messages[0]["content"]=String(messages[0]["content"]).replace(
+        const systemMessage=messages[0];
+        if(systemMessage)systemMessage["content"]=String(systemMessage["content"]).replace(
           "BUSINESS-SCOPED KNOWLEDGE\n"+memoryContext,
           "BUSINESS-SCOPED KNOWLEDGE (semantic matches)\n"+semanticContext,
         );
       }
-      toolCallsLog.push({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model});
+      toolCallsLog.push(toJsonObject({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model}));
       const {data:pendingFacts}=await admin.from("business_knowledge").select("id,category,knowledge_key,value")
         .eq("business_id",business.id).is("embedding",null).in("fact_status",["confirmed","assumption","needs_confirmation"])
         .order("updated_at",{ascending:false}).limit(Number(config.ai_memory_backfill_per_task));
@@ -449,8 +455,8 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         const {data:existingEvent}=await admin.from("agent_task_events").select("status,output,error_message").eq("idempotency_key",eventKey).maybeSingle();
         if(existingEvent?.status==="succeeded"&&existingEvent.output){
           const output=existingEvent.output as Record<string,unknown>;
-          toolResults.push({tool:call.function.name,output});
-          toolCallsLog.push({tool:call.function.name,status:"succeeded",output});
+          toolResults.push(toJsonObject({tool:call.function.name,output}));
+          toolCallsLog.push(toJsonObject({tool:call.function.name,status:"succeeded",output}));
           messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
           continue;
         }
@@ -479,15 +485,15 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             const safeOutput={...output};delete safeOutput["_usage"];output=safeOutput;
           }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
-          toolResults.push({tool:call.function.name,output});
-          toolCallsLog.push({tool:call.function.name,status:"succeeded",output});
+          toolResults.push(toJsonObject({tool:call.function.name,output}));
+          toolCallsLog.push(toJsonObject({tool:call.function.name,status:"succeeded",output}));
           messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
         }catch(error){
           const message=error instanceof Error?error.message:"Tool execution failed.";
           await admin.from("agent_task_events").update({status:"failed",error_message:message,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
           const output={error:message};
-          toolResults.push({tool:call.function.name,output});
-          toolCallsLog.push({tool:call.function.name,status:"failed",error:message});
+          toolResults.push(toJsonObject({tool:call.function.name,output}));
+          toolCallsLog.push(toJsonObject({tool:call.function.name,status:"failed",error:message}));
           messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
         }
       }
@@ -513,7 +519,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   }
 
   if(!reply){
-    if(toolResults.length)reply=toolResults.map(item=>String(item.tool)+": "+JSON.stringify(item.output)).join("\n");
+    if(toolResults.length)reply=toolResults.map(item=>String(item["tool"])+": "+JSON.stringify(item["output"])).join("\n");
     else{
       await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"OpenRouter returned an empty response."});
       await admin.from("agent_tasks").update({status:"failed",error_code:"empty_response",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
