@@ -16,6 +16,18 @@ Apply migrations in numeric order:
 - `db/migrations/0001_core.sql`
 - `db/migrations/0002_business_agent_memory.sql`
 - `db/migrations/0003_operations_engine.sql`
+- `db/migrations/0004_security_hardening.sql`
+- `db/migrations/0005_invoker_role_check.sql`
+- `db/migrations/0006_video_duration_model_range.sql`
+- `db/migrations/0007_video_job_leases.sql`
+- `db/migrations/0008_document_processing_limits.sql`
+- `db/migrations/0009_ai_usage_metadata.sql`
+- `db/migrations/0010_private_challenge_policy.sql`
+- `db/migrations/0011_rls_performance_hardening.sql`
+- `db/migrations/0012_artifact_size_limit.sql`
+- `db/migrations/0013_image_edit_provenance.sql`
+- `db/migrations/0014_business_rate_limits.sql`
+- `db/migrations/0015_rate_limit_concurrency_leases.sql`
 
 Verify that all migrations completed without errors. The migrations create the financial ledger, payment and subscription records, AI credit accounts and reservations, agent task/event tables, business memory and artifact records, notification preferences, phone verification, campaign reconciliation, creative library, storage buckets and RLS policies.
 
