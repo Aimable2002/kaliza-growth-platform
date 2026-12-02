@@ -14,7 +14,7 @@ function textFromResponse(payload:{
   return (payload.output??[]).flatMap(item=>item.content??[]).filter(part=>part.type==="output_text"&&part.text)
     .map(part=>part.text??"").join("\n").trim();
 }
-async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array){
+async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array,maxTextChars:number,maxOutputTokens:number,userId:string){
   const base64=Buffer.from(bytes).toString("base64");
   const instruction="Read this business document and extract useful information for its owner. Return a concise structured summary with sections: business facts, products/services, pricing, target customers, operations, brand/marketing guidance, dates and commitments. Separate explicit facts from assumptions. Preserve important numbers and short source quotations. Do not invent missing information. Output plain text.";
   let content:Record<string,unknown>[];
@@ -23,14 +23,14 @@ async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array)
   }else if(mimeType.startsWith("image/")){
     content=[{type:"input_text",text:instruction},{type:"input_image",image_url:"data:"+mimeType+";base64,"+base64}];
   }else{
-    const raw=new TextDecoder().decode(bytes).slice(0,60000);
+    const raw=new TextDecoder().decode(bytes).slice(0,maxTextChars);
     content=[{type:"input_text",text:instruction+"\n\nFILE: "+fileName+"\n\nCONTENT:\n"+raw}];
   }
   let response:Response;
   try{response=await fetch("https://openrouter.ai/api/v1/responses",{
     method:"POST",headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json",
       ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
-    body:JSON.stringify({model:"openrouter/auto",input:[{role:"user",content}],max_output_tokens:3000,user:fileName}),
+    body:JSON.stringify({model:"openrouter/auto",input:[{role:"user",content}],max_output_tokens:maxOutputTokens,user:userId}),
     signal:AbortSignal.timeout(90000),
   });}catch{throw new ArtifactProviderOutcomeUnknown("OpenRouter did not confirm whether document extraction was accepted. Reserved credits remain held for reconciliation.");}
   if(!response.ok){
@@ -87,7 +87,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       if(fileError||!file)throw new Error("The uploaded business document could not be downloaded.");
       const bytes=new Uint8Array(await file.arrayBuffer());
       let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number|null};
-      try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes);providerUsed=true;}
+      try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by);providerUsed=true;}
       catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
       let providerCost=extracted.cost??(
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
@@ -97,7 +97,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       let embeddingVector:string|null=null,embeddingModel:string|null=null;
       try{
         const embedding=await createOpenRouterEmbedding(
-          (artifact.file_name+" "+extracted.text).slice(0,12000),String(config.ai_embedding_model),
+          (artifact.file_name+" "+extracted.text).slice(0,Number(config.business_artifact_embedding_max_chars)),String(config.ai_embedding_model),
           Number(config.ai_embedding_cost_per_million_usd),
         );
         embeddingVector=vectorLiteral(embedding.vector);embeddingModel=embedding.model;
@@ -120,14 +120,14 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         .order("version",{ascending:false}).limit(1).maybeSingle();
       const {data:knowledge,error:knowledgeError}=await admin.from("business_knowledge").insert({
         business_id:artifact.business_id,created_by:artifact.uploaded_by,category:"document",knowledge_key:"artifact:"+artifact.id,
-        value:{fileName:artifact.file_name,summary:extracted.text.slice(0,20000)},
+        value:{fileName:artifact.file_name,summary:extracted.text.slice(0,Number(config.business_artifact_max_text_chars))},
         confidence:0.9,fact_status:"needs_confirmation",source_type:"document",source_id:artifact.id,
         version:(latest?.version??0)+1,supersedes_id:latest?.id??null,
         ...(embeddingVector?{embedding:embeddingVector,embedding_model:embeddingModel}:{}),
       }).select("id").single();
       if(knowledgeError||!knowledge)throw new Error("Extracted business knowledge could not be stored.");
       const {error:updateError}=await admin.from("business_artifacts").update({
-        extracted_text:extracted.text.slice(0,60000),processing_status:needsAttention?"needs_attention":"ready",
+        extracted_text:extracted.text.slice(0,Number(config.business_artifact_max_text_chars)),processing_status:needsAttention?"needs_attention":"ready",
         provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:actualCredits,
         last_error:needsAttention?"Provider outcome, credit settlement or reservation limit requires administrator review.":null,
         updated_at:new Date().toISOString(),
