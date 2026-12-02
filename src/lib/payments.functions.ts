@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { createFlutterwaveOrder, verifyFlutterwaveOrder } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv } from "./provider-http.server";
+import { notifyKalizaUser } from "./notifications.server";
 
 const paymentSchema=z.object({
   accessToken:z.string().min(20),
@@ -101,6 +102,7 @@ export const verifyMyPayment=createServerFn({method:"POST"}).inputValidator(v=>v
     p_payment_intent_id:intent.id,p_provider_reference:String(order.id??intent.provider_order_id),p_provider_payload:order,
   });
   if(completeError) throw new Error("Payment was verified but account allocation needs reconciliation. Contact support.");
+  await notifyKalizaUser({admin,userId:user.id,businessId:intent.business_id,category:"payment",title:"Advertising funds added",body:"Flutterwave confirmed your payment. Your net advertising allocation is now available in the business wallet.",idempotencyKey:`payment:${intent.id}:succeeded`});
   return {ok:true as const,status:"succeeded"};
 });
 
@@ -112,7 +114,7 @@ export async function handleFlutterwaveWebhook(request:Request){
   const orderId=payload.data?.id;
   if(!reference||!orderId) return new Response("Ignored",{status:200});
   const admin=getAdminClient();
-  const {data:intent}=await admin.from("payment_intents").select("id,provider_order_id,reference,amount_minor,currency,currency_precision").eq("reference",reference).maybeSingle();
+  const {data:intent}=await admin.from("payment_intents").select("id,user_id,business_id,purpose,provider_order_id,reference,amount_minor,currency,currency_precision").eq("reference",reference).maybeSingle();
   if(!intent) return new Response("Unknown reference",{status:200});
   const order=await verifyFlutterwaveOrder(String(orderId));
   const expectedAmount=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
@@ -123,5 +125,6 @@ export async function handleFlutterwaveWebhook(request:Request){
     p_payment_intent_id:intent.id,p_provider_reference:String(order.id??orderId),p_provider_payload:order,
   });
   if(error) return new Response("Reconciliation required",{status:500});
+  await notifyKalizaUser({admin,userId:intent.user_id,businessId:intent.business_id,category:"payment",title:"Advertising funds added",body:"Flutterwave confirmed your payment. Your net advertising allocation is now available in the business wallet.",idempotencyKey:`payment:${intent.id}:succeeded`});
   return new Response("OK",{status:200});
 }
