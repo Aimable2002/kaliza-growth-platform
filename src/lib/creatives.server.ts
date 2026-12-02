@@ -16,15 +16,25 @@ async function userFromToken(token:string){
 function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
-function parseDataUrl(value:string){
-  const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
-  if(!match)throw new Error("OpenRouter returned an unsupported image format.");
-  const contentType=match[1]!;
-  const binary=atob(match[2]!);
-  const bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
-  const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1]??"png";
-  return {bytes,contentType,extension:ext};
+let imageModelCache:{models:Array<Record<string,unknown>>;expiresAt:number}|null=null;
+async function fetchOpenRouterImageModels(){
+  if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
+  const response=await fetch("https://openrouter.ai/api/v1/images/models",{
+    headers:{Accept:"application/json",Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},
+    signal:AbortSignal.timeout(20000),
+  });
+  if(!response.ok)throw new Error("OpenRouter image model catalogue is unavailable.");
+  const payload=await response.json() as {data?:Array<Record<string,unknown>>};
+  const models=(payload.data??[]).flatMap(model=>{
+    const id=model["id"];
+    if(typeof id!=="string"||!id)return [];
+    const name=model["name"];
+    return [{...model,id,...(typeof name==="string"?{name}:{})}];
+  });
+  imageModelCache={models,expiresAt:Date.now()+5*60*1000};
+  return models;
 }
+
 
 export async function generateBusinessImage(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
@@ -38,8 +48,12 @@ export async function generateBusinessImage(input:{
     throw new Error(existing.error_message??"This image generation request is already being processed or needs attention.");
   }
   const {data:config,error:configError}=await admin.from("platform_config")
-    .select("ai_credit_value_usd,ai_retail_markup,image_generation_max_reservation_credits").eq("id",true).single();
-  if(configError||!config)throw new Error("Image generation credit policy is unavailable.");
+    .select("ai_credit_value_usd,ai_retail_markup,image_generation_max_reservation_credits,image_default_model").eq("id",true).single();
+  if(configError||!config||!config.image_default_model)throw new Error("Image generation model and credit policy must be configured by an administrator.");
+  const imageModels=await fetchOpenRouterImageModels();
+  const selectedImageModel=imageModels.find(model=>model["id"]===config.image_default_model);
+  if(!selectedImageModel)throw new Error("The configured OpenRouter image model is no longer available. An administrator must select an active model.");
+  const supportedImageParameters=new Set(Array.isArray(selectedImageModel["supported_parameters"])?selectedImageModel["supported_parameters"].filter((value):value is string=>typeof value==="string"):[]);
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
@@ -47,7 +61,7 @@ export async function generateBusinessImage(input:{
   if(reserveError||!reservationId)throw new Error("There are not enough AI credits reserved for image generation.");
   const {error:insertError}=await admin.from("image_generation_jobs").insert({
     id:jobId,business_id:businessId,user_id:userId,agent_task_id:agentTaskId,reservation_id:reservationId,
-    idempotency_key:agentTaskId,status:"submitting",prompt,aspect_ratio:aspectRatio,quality,provider_model:"openrouter/auto",
+    idempotency_key:agentTaskId,status:"submitting",prompt,aspect_ratio:aspectRatio,quality,provider_model:config.image_default_model,
   });
   if(insertError){
     await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image job could not be initialized."});
@@ -59,31 +73,36 @@ export async function generateBusinessImage(input:{
   let providerRequestId:string|null=null;
   try{
     let response:Response;
-    try{response=await fetch("https://openrouter.ai/api/v1/responses",{
+    try{response=await fetch("https://openrouter.ai/api/v1/images",{
       method:"POST",
       headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json",
         ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
       body:JSON.stringify({
-        model:"openrouter/auto",input:prompt,
-        tools:[{type:"openrouter:image_generation",parameters:{quality,aspect_ratio:aspectRatio,output_format:"png",moderation:"auto"}}],
-        user:userId,session_id:agentTaskId,
+        model:config.image_default_model,prompt,
+        ...(supportedImageParameters.has("quality")?{quality}:{}),
+        ...(supportedImageParameters.has("aspect_ratio")?{aspect_ratio:aspectRatio}:{}),
       }),
       signal:AbortSignal.timeout(120000),
     });}catch{providerOutcomeUnknown=true;throw new Error("OpenRouter did not confirm whether the image generation request was accepted. Credits remain reserved for reconciliation.");}
     if(!response.ok){providerOutcomeUnknown=response.status>=500;throw new Error("OpenRouter image generation failed ("+response.status+").");}
     providerOutcomeUnknown=true;
     let payload:{
-      id?:string;model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number};
-      output?:Array<{type?:string;result?:string;imageUrl?:string;prompt?:string;status?:string}>;
+      model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number};
+      data?:Array<{b64_json?:string;media_type?:string;url?:string}>;
     };
     try{payload=await response.json() as typeof payload;}catch{throw new Error("OpenRouter accepted the image request but returned an unreadable result. Credits remain reserved.");}
-    providerRequestId=typeof payload.id==="string"?payload.id:null;
-    const imageItem=(payload.output??[]).find(item=>item.type==="openrouter:image_generation");
-    const dataUrl=imageItem?.result??imageItem?.imageUrl;
-    if(!dataUrl)throw new Error("OpenRouter may have accepted the image request but did not return an image asset. Credits remain reserved.");
+    providerRequestId=response.headers.get("x-request-id")??response.headers.get("x-openrouter-request-id");
+    const imageItem=payload.data?.[0];
+    const base64=imageItem?.b64_json;
+    if(!base64)throw new Error("OpenRouter may have accepted the image request but did not return inline image data. Credits remain reserved.");
+    const contentType=imageItem?.media_type??"image/png";
+    if(!["image/png","image/jpeg","image/webp"].includes(contentType))throw new Error("OpenRouter returned an unsupported image media type.");
+    const binary=atob(base64);
+    const bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
+    const extension=contentType==="image/jpeg"?"jpg":contentType.split("/")[1]??"png";
     generated=true;
     providerOutcomeUnknown=false;
-    const parsed=parseDataUrl(dataUrl);
+    const parsed={bytes,contentType,extension};
     const storagePath=businessId+"/"+jobId+"."+parsed.extension;
     const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,parsed.bytes,{contentType:parsed.contentType,upsert:false});
     if(uploadError)throw new Error("The generated image could not be saved to the business creative library.");
@@ -99,7 +118,7 @@ export async function generateBusinessImage(input:{
       actualCredits=Math.min(calculated,Number(config.image_generation_max_reservation_credits));
       needsAttention=calculated>Number(config.image_generation_max_reservation_credits);
       const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
-        p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:payload.model??"openrouter/auto",
+        p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:payload.model??config.image_default_model,
         p_provider_request_id:payload.id??null,p_input_tokens:Number(payload.usage?.input_tokens??0),
         p_output_tokens:Number(payload.usage?.output_tokens??0),p_provider_cost_usd:providerCost,
         p_retail_value_usd:providerCost*markup,p_task_type:"image_generation",
@@ -108,8 +127,8 @@ export async function generateBusinessImage(input:{
     }
     const {error:creativeError}=await admin.from("business_creatives").insert({
       business_id:businessId,created_by:userId,agent_task_id:agentTaskId,image_job_id:jobId,
-      media_type:"image",status:needsAttention?"needs_attention":"ready",prompt,provider_model:payload.model??"openrouter/auto",
-      provider_request_id:payload.id??null,storage_path:storagePath,public_url:publicUrl,
+      media_type:"image",status:needsAttention?"needs_attention":"ready",prompt,provider_model:payload.model??config.image_default_model,
+      provider_request_id:providerRequestId,storage_path:storagePath,public_url:publicUrl,
       content_type:parsed.contentType,file_size_bytes:parsed.bytes.byteLength,
     });
     if(creativeError)needsAttention=true;
