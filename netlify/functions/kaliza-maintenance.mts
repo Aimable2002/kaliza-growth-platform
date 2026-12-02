@@ -1,6 +1,7 @@
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
 import { syncAllMetaCampaignInsights } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
+import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 
 export const config = { schedule: "*/5 * * * *" };
 
@@ -43,11 +44,12 @@ export default async function maintenance(_request: Request) {
       });
     } else {
       const videos = await processPendingVideoJobs(admin);
-      results["openrouter"] = videos;
+      const artifacts = await processPendingBusinessArtifacts(admin);
+      results["openrouter"] = { videos, artifacts };
       await admin.from("integration_health").upsert({
-        provider: "openrouter", status: videos.needsAttention > 0 ? "degraded" : "healthy",
+        provider: "openrouter", status: videos.needsAttention > 0 || artifacts.needsAttention > 0 || artifacts.failed > 0 ? "degraded" : "healthy",
         last_checked_at: checkedAt, last_success_at: checkedAt, last_error_code: null,
-        metadata: videos,
+        metadata: { videos, artifacts },
       });
     }
   } catch (error) {
