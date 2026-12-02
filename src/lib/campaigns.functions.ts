@@ -8,6 +8,7 @@ import { notifyKalizaUser } from "./notifications.server";
 
 const authSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid()});
 const createSchema=authSchema.extend({
+  requestId:z.string().uuid(),
   name:z.string().trim().min(3).max(120),
   budgetMinor:z.number().int().positive(),
   destinationUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a secure HTTPS destination URL."),
@@ -21,6 +22,8 @@ const createSchema=authSchema.extend({
   ageMax:z.number().int().min(18).max(65).default(65),
 }).refine(v=>v.ageMax>=v.ageMin,{message:"Maximum age must be greater than or equal to minimum age.",path:["ageMax"]});
 
+export type TrafficCampaignInput=z.infer<typeof createSchema>;
+
 async function resolveUser(token:string){
   const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=await client.auth.getUser(token);
@@ -28,7 +31,7 @@ async function resolveUser(token:string){
   return data.user;
 }
 function resourceId(value:unknown){
-  if(!value || typeof value!=="object") return null;
+  if(!value||typeof value!=="object")return null;
   const outer=value as Record<string,unknown>;
   const resource=outer["resource"]&&typeof outer["resource"]==="object"?outer["resource"] as Record<string,unknown>:outer;
   const id=resource["id"];
@@ -41,53 +44,59 @@ export const listBusinessCampaigns=createServerFn({method:"POST"})
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
-  if(!business) throw new Error("Business access denied.");
-  const {data:campaigns,error}=await admin.from("campaigns").select("*,campaign_performance(date,impressions,reach,clicks,spend_minor,results,result_type,frequency,cpc_minor,cost_per_result_minor)").eq("business_id",data.businessId).order("created_at",{ascending:false});
-  if(error) throw new Error("Campaigns could not be loaded.");
+  if(!business)throw new Error("Business access denied.");
+  const {data:campaigns,error}=await admin.from("campaigns")
+    .select("*,campaign_performance(date,impressions,reach,clicks,spend_minor,results,result_type,frequency,cpc_minor,cost_per_result_minor)")
+    .eq("business_id",data.businessId).order("created_at",{ascending:false});
+  if(error)throw new Error("Campaigns could not be loaded.");
   return campaigns??[];
 });
-
-export type TrafficCampaignInput=z.infer<typeof campaignSchema>;
 
 export async function executeMetaTrafficCampaign(
   admin:ReturnType<typeof getAdminClient>,
   user:{id:string},
   data:TrafficCampaignInput,
-) {
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled.");
-
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled until the central connection is verified.");
-  const user=await resolveUser(data.accessToken);
-  const admin=getAdminClient();
+){
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
   const [{data:business},{data:config}]=await Promise.all([
     admin.from("businesses").select("id,marketing_status").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
     admin.from("platform_config").select("currency,currency_precision,meta_currency_minor_unit_factor,min_active_balance_minor,meta_execution_enabled,campaign_default_duration_days").eq("id",true).single(),
   ]);
-  if(!business) throw new Error("Business access denied.");
-  if(!config?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
-  if(["withdrawal_pending","provider_pause_pending"].includes(business.marketing_status)) throw new Error("Marketing is blocked until the pending pause or withdrawal reconciliation is complete.");
-  if(data.specialAdCategory!=="NONE") throw new Error("This special-ad category requires its dedicated Meta compliance workflow. The standard traffic builder cannot safely launch it.");
+  if(!business)throw new Error("Business access denied.");
+  if(!config?.meta_execution_enabled)throw new Error("Meta execution is disabled by an administrator.");
+  if(["withdrawal_pending","provider_pause_pending"].includes(business.marketing_status))throw new Error("Marketing is blocked until the pending pause or withdrawal reconciliation is complete.");
+  if(data.specialAdCategory!=="NONE")throw new Error("This special-ad category requires its dedicated Meta compliance workflow. The standard traffic builder cannot safely launch it.");
+
   const accountId=centralMetaAccountId();
   const pageId=requiredEnv("SUPERCLERK_META_PAGE_ID");
   const durationDays=Number(config.campaign_default_duration_days);
-  if(!Number.isInteger(durationDays)||durationDays<1||durationDays>90) throw new Error("Campaign duration policy is invalid.");
-
+  if(!Number.isInteger(durationDays)||durationDays<1||durationDays>90)throw new Error("Campaign duration policy is invalid.");
   const accountResult=await runMetaTool("meta_ads_get_account",{accountId});
   const accountOuter=accountResult as Record<string,unknown>;
   const account=(accountOuter["resource"]&&typeof accountOuter["resource"]==="object"?accountOuter["resource"]:accountOuter) as Record<string,unknown>;
   const accountCurrency=String(account["currency"]??"");
-  if(accountCurrency && accountCurrency!==config.currency) throw new Error("The central Meta ad account currency does not match Kaliza's advertising wallet currency.");
-  const accountStatus=account?.["account_status"];
-  if(accountStatus!==undefined && accountStatus!==1 && accountStatus!=="ACTIVE") throw new Error("The central Meta ad account is not active.");
+  if(accountCurrency&&accountCurrency!==config.currency)throw new Error("The central Meta ad account currency does not match Kaliza's advertising wallet currency.");
+  const accountStatus=account["account_status"];
+  if(accountStatus!==undefined&&accountStatus!==1&&accountStatus!=="ACTIVE")throw new Error("The central Meta ad account is not active.");
   const metaBudgetMinorUnits=Math.round(data.budgetMinor/Math.pow(10,Number(config.currency_precision))*Number(config.meta_currency_minor_unit_factor));
-  if(!Number.isSafeInteger(metaBudgetMinorUnits)||metaBudgetMinorUnits<=0) throw new Error("Campaign budget cannot be represented in Meta's currency units.");
+  if(!Number.isSafeInteger(metaBudgetMinorUnits)||metaBudgetMinorUnits<=0)throw new Error("Campaign budget cannot be represented in Meta's currency units.");
 
-  const {data:campaignId,error:reserveError}=await admin.rpc("kaliza_reserve_campaign_budget",{
-    p_business_id:data.businessId,p_user_id:user.id,p_name:data.name,p_objective:"OUTCOME_TRAFFIC",p_budget_minor:data.budgetMinor,
+  const {data:reservation,error:reserveError}=await admin.rpc("kaliza_reserve_campaign_budget",{
+    p_business_id:data.businessId,p_user_id:user.id,p_request_id:data.requestId,
+    p_name:data.name,p_objective:"OUTCOME_TRAFFIC",p_budget_minor:data.budgetMinor,
   });
-  if(reserveError||!campaignId) throw new Error(reserveError?.message?.toLowerCase().includes("insufficient")
-    ?"This budget would take the business below its required active balance. Fund the wallet or reduce the budget."
-    :"The campaign budget could not be reserved safely.");
+  if(reserveError||!reservation||typeof reservation!=="object")throw new Error(reserveError?.message??"Campaign budget could not be reserved.");
+  const reservationData=reservation as {campaign_id?:string;existing?:boolean;status?:string};
+  if(!reservationData.campaign_id)throw new Error("Campaign reservation returned an invalid reference.");
+  const campaignId=reservationData.campaign_id;
+  if(reservationData.existing){
+    const {data:existing}=await admin.from("campaigns").select("status,provider_campaign_id,provider_data").eq("id",campaignId).single();
+    if(existing?.status==="active"){
+      const providerData=existing.provider_data as Record<string,unknown>|null;
+      return {ok:true as const,campaignId,providerCampaignId:existing.provider_campaign_id,adSetId:providerData?.["adSetId"],adId:providerData?.["adId"],status:"active"};
+    }
+    throw new Error("This campaign request is already being processed or needs reconciliation. Refresh the campaign list before retrying.");
+  }
 
   const created:{campaignId:string|undefined;adSetId:string|undefined;creativeId:string|undefined;adId:string|undefined}={campaignId:undefined,adSetId:undefined,creativeId:undefined,adId:undefined};
   const startedAt=new Date(Date.now()+60_000);
@@ -98,27 +107,23 @@ export async function executeMetaTrafficCampaign(
       specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(metaBudgetMinorUnits),status:"PAUSED",
     },`campaign:${campaignId}:create-campaign`);
     created.campaignId=resourceId(campaignOutput)??undefined;
-    if(!created.campaignId) throw new Error("Meta did not return a campaign ID.");
-    const {error:persistCampaignError}=await admin.from("campaigns").update({provider_campaign_id:created.campaignId,provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
-    if(persistCampaignError) throw new Error("Meta created the campaign but Kaliza could not persist its ID.");
+    if(!created.campaignId)throw new Error("Meta did not return a campaign ID.");
+    const {error:persistCampaignError}=await admin.from("campaigns").update({
+      provider_campaign_id:created.campaignId,provider_data:created,updated_at:new Date().toISOString(),
+    }).eq("id",campaignId);
+    if(persistCampaignError)throw new Error("Meta created the campaign but Kaliza could not persist its ID.");
 
     const adSetOutput=await runMetaTool("meta_ads_create_ad_set",{
       accountId,campaignId:created.campaignId,name:`${data.name} audience`,
       billingEvent:"IMPRESSIONS",optimizationGoal:"LINK_CLICKS",
-      targeting:{
-        geo_locations:{countries:[data.countryCode]},age_min:data.ageMin,age_max:data.ageMax,
-        publisher_platforms:["facebook","instagram"],
-        targeting_automation:{advantage_audience:0},
-      },
+      targeting:{geo_locations:{countries:[data.countryCode]},age_min:data.ageMin,age_max:data.ageMax,publisher_platforms:["facebook","instagram"],targeting_automation:{advantage_audience:0}},
       destinationType:"WEBSITE",bidStrategy:"LOWEST_COST_WITHOUT_CAP",
       startsAt:startedAt.toISOString(),endsAt:endsAt.toISOString(),
     },`campaign:${campaignId}:create-ad-set`);
     created.adSetId=resourceId(adSetOutput)??undefined;
-    if(!created.adSetId) throw new Error("Meta did not return an ad set ID.");
-    const {error:persistStepError}=const {error:persistCreativeError}=const {error:persistAdError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
-    if(persistAdError) throw new Error("Meta created the ad but Kaliza could not persist its reference.");
-    if(persistCreativeError) throw new Error("Meta created the creative but Kaliza could not persist its reference.");
-    if(persistStepError) throw new Error("Meta created a campaign asset but Kaliza could not persist its reference.");
+    if(!created.adSetId)throw new Error("Meta did not return an ad set ID.");
+    const {error:persistAdSetError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(persistAdSetError)throw new Error("Meta created the ad set but Kaliza could not persist its reference.");
 
     const creativeOutput=await runMetaTool("meta_ads_create_ad_creative",{
       accountId,name:`${data.name} creative`,
@@ -126,18 +131,18 @@ export async function executeMetaTrafficCampaign(
       multiAdvertiser:"OPT_OUT",
     },`campaign:${campaignId}:create-creative`);
     created.creativeId=resourceId(creativeOutput)??undefined;
-    if(!created.creativeId) throw new Error("Meta did not return a creative ID.");
-    await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(!created.creativeId)throw new Error("Meta did not return a creative ID.");
+    const {error:persistCreativeError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(persistCreativeError)throw new Error("Meta created the creative but Kaliza could not persist its reference.");
 
     const adOutput=await runMetaTool("meta_ads_create_ad",{
       accountId,adSetId:created.adSetId,creativeId:created.creativeId,name:`${data.name} ad`,status:"PAUSED",
     },`campaign:${campaignId}:create-ad`);
     created.adId=resourceId(adOutput)??undefined;
-    if(!created.adId) throw new Error("Meta did not return an ad ID.");
-    await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(!created.adId)throw new Error("Meta did not return an ad ID.");
+    const {error:persistAdError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(persistAdError)throw new Error("Meta created the ad but Kaliza could not persist its reference.");
 
-    // Activate the ad first, the ad set second, and the campaign last.
-    // The campaign's PAUSED state is the final spend gate until all assets exist.
     await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"ACTIVE"},`campaign:${campaignId}:activate-ad`);
     await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"ACTIVE"},`campaign:${campaignId}:activate-ad-set`);
     await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"ACTIVE"},`campaign:${campaignId}:activate-campaign`);
@@ -155,7 +160,6 @@ export async function executeMetaTrafficCampaign(
     await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign is live",body:`Meta confirmed that "${data.name}" is active. Kaliza will monitor its delivery and performance.`,idempotencyKey:`campaign:${campaignId}:active`});
     return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId,adId:created.adId,status:"active"};
   }catch(error){
-    // Release the budget only after Meta confirms the campaign is paused.
     let providerPauseConfirmed=!created.campaignId;
     if(created.campaignId){
       try{
@@ -166,8 +170,8 @@ export async function executeMetaTrafficCampaign(
         console.error("Partial campaign could not be paused in Meta",created.campaignId,pauseError);
       }
     }
-    if(created.adSetId) await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad-set`).catch(()=>undefined);
-    if(created.adId) await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad`).catch(()=>undefined);
+    if(created.adSetId)await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad-set`).catch(()=>undefined);
+    if(created.adId)await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad`).catch(()=>undefined);
     if(providerPauseConfirmed){
       await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; Meta pause confirmed and reservation released"});
       await admin.from("campaigns").update({status:"failed",provider_campaign_id:created.campaignId??null,pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
@@ -181,28 +185,27 @@ export async function executeMetaTrafficCampaign(
 }
 
 export const createMetaCampaign=createServerFn({method:"POST"})
-.inputValidator(campaignSchema)
+.inputValidator(createSchema)
 .handler(async ({data})=>{
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled.");
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
   const user=await resolveUser(data.accessToken);
   return executeMetaTrafficCampaign(getAdminClient(),user,data);
 });
 
-
 export const pauseMetaCampaign=createServerFn({method:"POST"})
 .inputValidator(authSchema.extend({campaignId:z.string().uuid()}))
 .handler(async ({data})=>{
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta connection is disabled.");
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
   const {data:campaign}=await admin.from("campaigns").select("id,business_id,provider_campaign_id,status").eq("id",data.campaignId).eq("business_id",data.businessId).maybeSingle();
-  if(!campaign) throw new Error("Campaign not found.");
+  if(!campaign)throw new Error("Campaign not found.");
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
-  if(!business) throw new Error("Business access denied.");
-  if(!campaign.provider_campaign_id) throw new Error("This campaign has no confirmed Meta campaign ID.");
+  if(!business)throw new Error("Business access denied.");
+  if(!campaign.provider_campaign_id)throw new Error("Campaign has no confirmed Meta ID.");
   await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause`);
   const {error}=await admin.from("campaigns").update({status:"paused",pause_reason:"owner_requested",manually_paused:true,updated_at:new Date().toISOString()}).eq("id",campaign.id);
-  if(error) throw new Error("Meta paused the campaign, but Kaliza could not update its local status. Refresh and reconcile.");
+  if(error)throw new Error("Meta paused the campaign, but Kaliza could not update its local status. Refresh and reconcile.");
   await admin.from("businesses").update({marketing_status:"paused"}).eq("id",data.businessId).eq("marketing_status","provider_pause_pending");
   return {ok:true as const,status:"paused"};
 });
@@ -210,16 +213,16 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
 export const syncMetaCampaignInsights=createServerFn({method:"POST"})
 .inputValidator(authSchema)
 .handler(async ({data})=>{
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta connection is disabled.");
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta connection is disabled.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
-  if(!business) throw new Error("Business access denied.");
+  if(!business)throw new Error("Business access denied.");
   const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
     admin.from("campaigns").select("id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency").eq("business_id",data.businessId).not("provider_campaign_id","is",null),
     admin.from("platform_config").select("currency_precision").eq("id",true).single(),
   ]);
-  if(campaignError||configError||!config) throw new Error("Campaign reporting configuration is unavailable.");
+  if(campaignError||configError||!config)throw new Error("Campaign reporting configuration is unavailable.");
   const allRows:Record<string,unknown>[]=[];
   let after:string|undefined;
   for(let page=0;page<5;page++){
@@ -229,14 +232,14 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
       limit:100,...(after?{after}:{}),
     });
     const rows=output["rows"];
-    if(Array.isArray(rows)) allRows.push(...rows as Record<string,unknown>[]);
+    if(Array.isArray(rows))allRows.push(...rows as Record<string,unknown>[]);
     after=typeof output["after"]==="string"?output["after"]:undefined;
-    if(!after) break;
+    if(!after)break;
   }
   const precision=Number(config.currency_precision??2);
   for(const row of allRows){
-    const campaign=(campaigns??[]).find(c=>c.provider_campaign_id===String(row["campaign_id"]));
-    if(!campaign) continue;
+    const campaign=(campaigns??[]).find(item=>item.provider_campaign_id===String(row["campaign_id"]));
+    if(!campaign)continue;
     const spendMinor=Math.round(Number(row["spend"]??0)*Math.pow(10,precision));
     const clicks=Number(row["clicks"]??0);
     const actions=Array.isArray(row["actions"])?row["actions"] as Record<string,unknown>[]:[];
@@ -244,30 +247,27 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
     const resultAction=actions.find(action=>preferred.includes(String(action["action_type"])));
     const results=Number(resultAction?.["value"]??0);
     const date=String(row["date_start"]??new Date().toISOString().slice(0,10));
-    const {error:reconcileError}=await admin.rpc("kaliza_reconcile_meta_spend",{
-      p_campaign_id:campaign.id,p_spend_date:date,p_spend_minor:spendMinor,
-    });
-    if(reconcileError) throw new Error("Meta spend was fetched but wallet reconciliation failed. The campaign balance is held for review.");
+    const {error:reconcileError}=await admin.rpc("kaliza_reconcile_meta_spend",{p_campaign_id:campaign.id,p_spend_date:date,p_spend_minor:spendMinor});
+    if(reconcileError)throw new Error("Meta spend was fetched but wallet reconciliation failed. The campaign balance is held for review.");
     const {error:performanceError}=await admin.from("campaign_performance").upsert({
       business_id:data.businessId,campaign_id:campaign.id,date,
       impressions:Number(row["impressions"]??0),reach:Number(row["reach"]??0),clicks,
-      landing_page_views:Number(actions.find(a=>a["action_type"]==="landing_page_view")?.["value"]??0),
+      landing_page_views:Number(actions.find(action=>action["action_type"]==="landing_page_view")?.["value"]??0),
       spend_minor:spendMinor,results,result_type:resultAction?String(resultAction["action_type"]):null,
       frequency:row["frequency"]==null?null:Number(row["frequency"]),
       cpc_minor:clicks>0?Math.round(spendMinor/clicks):null,
       cost_per_result_minor:results>0?Math.round(spendMinor/results):null,raw_metrics:row,
     },{onConflict:"campaign_id,date"});
-    if(performanceError) throw new Error("Meta metrics could not be stored after spend reconciliation.");
+    if(performanceError)throw new Error("Meta metrics could not be stored after spend reconciliation.");
   }
-
   let completed=0;
   for(const campaign of campaigns??[]){
-    if(campaign.status!=="active") continue;
+    if(campaign.status!=="active")continue;
     const providerData=campaign.provider_data&&typeof campaign.provider_data==="object"?campaign.provider_data as Record<string,unknown>:{};
     const endsAt=typeof providerData["endsAt"]==="string"?new Date(providerData["endsAt"]):null;
     if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
       try{
-        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause`);
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:scheduled-end`);
         await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
         await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
         await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
