@@ -15,6 +15,7 @@ Apply these migrations in numeric order before enabling the agent:
 1. `db/migrations/0001_core.sql`
 2. `db/migrations/0002_business_agent_memory.sql`
 3. `db/migrations/0003_operations_engine.sql`
+4. `db/migrations/0004_video_duration_model_range.sql`
 
 The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
 
