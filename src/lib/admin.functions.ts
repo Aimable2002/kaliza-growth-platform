@@ -6,7 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
 
 const tokenSchema=z.object({accessToken:z.string().min(20)});
-async function requireAdmin(accessToken:string){
+export async function requireAdmin(accessToken:string){
   const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=await client.auth.getUser(accessToken);
   if(error||!data.user)throw new Error("Your session has expired.");
