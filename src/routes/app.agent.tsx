@@ -82,6 +82,7 @@ function AgentPage() {
       return runBusinessAgent({
         data: {
           accessToken: token,
+          requestId: crypto.randomUUID(),
           businessId: active.id,
           conversationId,
           messages: [{ role: "user", content: text }],
@@ -104,6 +105,7 @@ function AgentPage() {
       }
       setConversationId(result.conversationId);
       setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
+      if (result.needsAttention) setNotice("The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.");
       await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "The message could not be sent."),
