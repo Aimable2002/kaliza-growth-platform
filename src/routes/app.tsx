@@ -4,7 +4,7 @@ import { LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { Plus } from "lucide-react";
-import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, ShieldCheck, Wallet } from "lucide-react";
+import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, ShieldCheck, Wallet, CreditCard } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -116,6 +116,7 @@ function AppLayout() {
           <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Account</p>
           {[
             { to: "/app/wallet", label: "Advertising wallet", icon: Wallet },
+            { to: "/app/billing", label: "Billing and AI credits", icon: CreditCard },
             { to: "/app/notifications", label: "Notifications", icon: Bell },
             { to: "/app/settings", label: "Settings", icon: Settings },
           ].map(({ to, label, icon: Icon }) => (
@@ -140,6 +141,7 @@ function AppLayout() {
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" className="hidden h-10 rounded-xl border-border/80 bg-card px-4 text-xs sm:inline-flex"><Link to="/app/agent"><Bot className="mr-2 h-4 w-4" /> Ask Kaliza</Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Wallet" className="rounded-xl"><Link to="/app/wallet"><Wallet /></Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Billing" className="rounded-xl"><Link to="/app/billing"><CreditCard /></Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Notifications" className="rounded-xl"><Link to="/app/notifications"><Bell /></Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Settings" className="rounded-xl"><Link to="/app/settings"><Settings /></Link></Button>
             <SignOutButton />
