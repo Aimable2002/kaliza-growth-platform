@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Bot, CircleDot, History, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -120,7 +120,7 @@ function AgentPage() {
       }
       setConversationId(result.conversationId);
       setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
-      if (result.needsAttention) setNotice("The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.");
+      if ("needsAttention" in result && result.needsAttention) setNotice("The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.");
       await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "The message could not be sent."),
