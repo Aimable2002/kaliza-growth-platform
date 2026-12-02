@@ -539,6 +539,9 @@ begin
     end if;
     select sp.included_credits into included_credits from public.subscription_plans sp where sp.id=p.subscription_plan_id;
     select subscription_credits into old_subscription_credits from public.ai_credit_accounts where user_id=p.user_id;
+    insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+      values(p.user_id,'subscription','subscription_grant',included_credits,'subscription-start:'||p.id::text,'Verified initial subscription payment')
+      on conflict(idempotency_key) do nothing;
     if not cfg.subscription_credit_rollover_enabled and coalesce(old_subscription_credits,0)>0 then
       insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
         values(p.user_id,'subscription','expiry',-old_subscription_credits,'subscription-start-expiry:'||p.id::text,'Unused included subscription credits expired at the start of a new billing period')
