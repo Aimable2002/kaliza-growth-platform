@@ -133,10 +133,12 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
   }
 
   const reference=`KZ-${data.requestId.replace(/-/g,"")}`;
-  const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,purpose,amount_minor,currency")
+  const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id")
     .eq("request_id",data.requestId).eq("user_id",user.id).maybeSingle();
   if(existing){
-    if(existing.purpose!==data.purpose) throw new Error("Payment request id was already used for a different purchase.");
+    if(existing.purpose!==data.purpose||Number(existing.amount_minor)!==amountMinor||existing.currency!==currency||
+      existing.business_id!==(data.businessId??null)||existing.package_id!==(packageId??null)||existing.subscription_plan_id!==(planId??null))
+      throw new Error("Payment request id was already used for a different purchase.");
     if(existing.status==="processing"&&existing.checkout_url) return {ok:true as const,paymentIntentId:existing.id,checkoutUrl:existing.checkout_url,providerVersion:existing.provider_version};
     if(existing.status==="succeeded") throw new Error("This payment has already been completed. Refresh your wallet or billing page.");
     throw new Error("This payment request is already being processed or failed. Start a new checkout if needed.");
