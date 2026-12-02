@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -6,10 +6,15 @@ const migrationPath = resolve(process.cwd(), "db/migrations/0003_operations_engi
 const migration = readFileSync(migrationPath, "utf8");
 const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql"]
   .map(file => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8")).join("\n");
-const applicationSources = [
-  "src/lib/agent.functions.ts", "src/lib/campaigns.functions.ts", "src/lib/payments.functions.ts",
-  "src/lib/withdrawals.functions.ts", "src/lib/admin.functions.ts",
-].map(file => readFileSync(resolve(process.cwd(), file), "utf8"));
+function collectSourceFiles(directory: string): string[] {
+  return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(entry => {
+    const relative = directory + "/" + entry.name;
+    if (entry.isDirectory()) return collectSourceFiles(relative);
+    return /\\.(ts|tsx|mts)$/.test(entry.name) ? [relative] : [];
+  });
+}
+const applicationSources = [...collectSourceFiles("src"), ...collectSourceFiles("netlify/functions")]
+  .map(file => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
