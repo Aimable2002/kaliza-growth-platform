@@ -69,7 +69,8 @@ export async function createFlutterwaveOrder(input: {
     throw new Error(result.message || "Flutterwave did not create a payment order");
   }
   const data = result.data;
-  const checkoutUrl = data.next_action?.redirect_url?.url ?? data.redirect_url ?? null;
+  const redirect=data.next_action?.redirect_url;
+  const checkoutUrl=(typeof redirect==="string"?redirect:redirect?.url)??data.redirect_url??null;
   return { orderId: data.id, checkoutUrl, status: data.status ?? "pending", raw: result };
 }
 
@@ -82,5 +83,68 @@ export async function verifyFlutterwaveOrder(orderId: string) {
 export async function verifyFlutterwaveCharge(chargeId: string) {
   const result = await flutterwaveRequest<FlutterwaveOrder>(`/charges/${encodeURIComponent(chargeId)}`);
   if (!result.data) throw new Error("Flutterwave charge verification returned no charge");
+  return result.data;
+}
+
+const v3BaseUrl=()=> (process.env["FLUTTERWAVE_V3_BASE_URL"]?.trim()||"https://ravesandboxapi.flutterwave.com/v3").replace(/\/$/,"");
+
+export async function flutterwaveV3Request<T extends object>(
+  path:string,
+  options:{method?:"GET"|"POST"|"PUT";body?:unknown}={}
+):Promise<FlutterwaveEnvelope<T>>{
+  const key=requiredEnv("FLUTTERWAVE_SECRET_KEY");
+  return providerJson<FlutterwaveEnvelope<T>>(`${v3BaseUrl()}${path}`,{
+    method:options.method??"GET",
+    headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json",Accept:"application/json"},
+    ...(options.body?{body:JSON.stringify(options.body)}:{}),
+  });
+}
+
+export async function createFlutterwavePaymentPlan(input:{
+  name:string;amount:number;currency:string;interval:"monthly"|"yearly";duration?:number;
+}){
+  const result=await flutterwaveV3Request<{id:number;status:string;currency:string;amount:number}>("/payment-plans",{
+    method:"POST",body:{name:input.name,amount:input.amount,currency:input.currency,interval:input.interval,...(input.duration?{duration:input.duration}:{})},
+  });
+  if(result.status==="failed"||!result.data?.id) throw new Error(result.message||"Flutterwave could not create the recurring payment plan.");
+  return result.data;
+}
+
+export async function createFlutterwaveSubscriptionCheckout(input:{
+  amount:number;currency:string;reference:string;redirectUrl:string;planId:string;
+  customer:{email:string;fullName:string;phoneCountryCode:string;phoneNumber:string};
+}){
+  const [first="Kaliza",...rest]=input.customer.fullName.trim().split(/\s+/);
+  const last=rest.join(" ")||first;
+  const result=await flutterwaveV3Request<{link:string}>("/payments",{
+    method:"POST",body:{
+      tx_ref:input.reference,amount:input.amount,currency:input.currency,redirect_url:input.redirectUrl,
+      payment_options:"card",payment_plan:Number(input.planId),
+      customer:{email:input.customer.email,name:`${first} ${last}`,phonenumber:`${input.customer.phoneCountryCode}${input.customer.phoneNumber}`},
+      customizations:{title:"Kaliza",description:"Kaliza platform subscription"},
+    },
+  });
+  if(result.status==="failed"||!result.data?.link) throw new Error(result.message||"Flutterwave could not start subscription checkout.");
+  return {checkoutUrl:result.data.link,raw:result};
+}
+
+export async function verifyFlutterwaveV3Transaction(transactionId:string){
+  const result=await flutterwaveV3Request<Record<string,unknown>>(`/transactions/${encodeURIComponent(transactionId)}/verify`);
+  if(!result.data) throw new Error("Flutterwave transaction verification returned no data.");
+  return result.data;
+}
+
+export async function listFlutterwaveSubscriptions(email:string,planId?:string){
+  const query=new URLSearchParams({email});
+  if(planId) query.set("plan",planId);
+  query.set("status","active");
+  const result=await flutterwaveV3Request<{data?:Array<Record<string,unknown>>}>(`/subscriptions?${query.toString()}`);
+  const nested=result.data as {data?:Array<Record<string,unknown>>}|undefined;
+  return nested?.data??[];
+}
+
+export async function cancelFlutterwaveSubscription(subscriptionId:string){
+  const result=await flutterwaveV3Request<Record<string,unknown>>(`/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`,{method:"PUT"});
+  if(result.status==="failed") throw new Error(result.message||"Flutterwave could not cancel the subscription.");
   return result.data;
 }
