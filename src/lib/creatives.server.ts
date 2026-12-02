@@ -67,6 +67,13 @@ export async function generateBusinessImage(input:{
   const selectedImageModel=imageModels.find(model=>model["id"]===config.image_default_model);
   if(!selectedImageModel)throw new Error("The configured OpenRouter image model is no longer available. An administrator must select an active model.");
   const supportedImageParameters=selectedImageModel.supported_parameters;
+  const qualitySpec=supportedImageParameters["quality"];
+  const qualityValues=qualitySpec&&typeof qualitySpec==="object"&&Array.isArray((qualitySpec as Record<string,unknown>)["values"])?(qualitySpec as Record<string,unknown>)["values"] as unknown[]:[];
+  const aspectSpec=supportedImageParameters["aspect_ratio"];
+  const aspectValues=aspectSpec&&typeof aspectSpec==="object"&&Array.isArray((aspectSpec as Record<string,unknown>)["values"])?(aspectSpec as Record<string,unknown>)["values"] as unknown[]:[];
+  if(!aspectSpec&&aspectRatio!=="1:1")throw new Error("The selected image model does not support the requested aspect ratio. Choose 1:1 or select a model with aspect-ratio support.");
+  if(aspectValues.length&&!aspectValues.includes(aspectRatio))throw new Error("The selected image model does not support the requested aspect ratio.");
+  if(qualityValues.length&&!qualityValues.includes(quality))throw new Error("The selected image model does not support the requested quality level.");
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
