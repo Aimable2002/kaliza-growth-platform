@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendBirdSms } from "./bird.server";
+import { summariseLedger, formatMoney } from "./finance";
 
 export async function notifyKalizaUser(input:{
   admin:SupabaseClient;userId:string;businessId?:string|null;category:string;title:string;body:string;idempotencyKey:string;
@@ -78,3 +79,21 @@ export const markNotificationRead=createServerFn({method:"POST"})
   if(error)throw new Error("Notification could not be marked as read.");
   return {ok:true as const};
 });
+
+export async function notifyLowAdvertisingBalance(admin:SupabaseClient,businessId:string,userId:string){
+  const [{data:entries,error:ledgerError},{data:config,error:configError}]=await Promise.all([
+    admin.from("ledger_entries").select("entry_type,amount_minor").eq("business_id",businessId),
+    admin.from("platform_config").select("min_active_balance_minor,currency").eq("id",true).single(),
+  ]);
+  if(ledgerError||configError||!config)return;
+  const summary=summariseLedger(entries??[]);
+  const threshold=Number(config.min_active_balance_minor);
+  if(summary.remainingMinor>threshold||summary.remainingMinor<0)return;
+  const day=new Date().toISOString().slice(0,10);
+  await notifyKalizaUser({
+    admin,userId,businessId,category:"balance",title:"Advertising balance is low",
+    body:"Your available advertising allocation is "+formatMoney(summary.remainingMinor,config.currency)+
+      ". Add funds before launching or continuing campaigns.",
+    idempotencyKey:"balance:"+businessId+":"+day,
+  });
+}
