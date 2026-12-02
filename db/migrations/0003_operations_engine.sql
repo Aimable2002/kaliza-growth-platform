@@ -1288,7 +1288,7 @@ alter table public.platform_config
   add column if not exists ai_memory_backfill_per_task integer not null default 3 check (ai_memory_backfill_per_task between 0 and 10),
   add column if not exists agent_max_tool_calls_per_task integer not null default 6 check (agent_max_tool_calls_per_task between 1 and 12),
   add column if not exists agent_max_conversation_messages integer not null default 20 check (agent_max_conversation_messages between 5 and 100),
-  add column if not exists business_artifact_max_size_bytes bigint not null default 20971520 check (business_artifact_max_size_bytes between 1048576 and 52428800),
+  add column if not exists business_artifact_max_size_bytes bigint not null default 20971520 check (business_artifact_max_size_bytes between 1048576 and 20971520),
   add column if not exists business_memory_retention_days integer not null default 0 check (business_memory_retention_days between 0 and 3650);
 
 
