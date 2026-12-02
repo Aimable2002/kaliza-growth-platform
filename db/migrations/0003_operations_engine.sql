@@ -1101,3 +1101,34 @@ create policy "owners read campaign optimization events" on public.campaign_opti
 create policy "admins read campaign optimization events" on public.campaign_optimization_events for select to authenticated
   using (public.has_role(auth.uid(),'admin'));
 
+
+
+create or replace function public.kaliza_reserve_campaign_resume(
+  p_user_id uuid,p_business_id uuid,p_campaign_id uuid,p_request_id uuid,p_budget_minor bigint
+) returns boolean language plpgsql security definer set search_path=public as $$
+declare owner_id uuid; cur text; available bigint; minimum_balance bigint; existing_key text;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_request_id is null or p_budget_minor<=0 then raise exception 'invalid resume request'; end if;
+  select owner_id into owner_id from public.businesses where id=p_business_id for update;
+  if owner_id is null or owner_id<>p_user_id then raise exception 'business access denied'; end if;
+  perform 1 from public.campaigns where id=p_campaign_id and business_id=p_business_id and status='paused' for update;
+  if not found then raise exception 'campaign is not paused'; end if;
+  if exists(select 1 from public.businesses where id=p_business_id and marketing_status<>'active') then raise exception 'business marketing is not active'; end if;
+  existing_key:='campaign-resume:'||p_campaign_id::text||':'||p_request_id::text;
+  if exists(select 1 from public.ledger_entries where idempotency_key=existing_key) then return true; end if;
+  select currency,min_active_balance_minor into cur,minimum_balance from public.platform_config where id=true;
+  select coalesce(sum(case
+    when entry_type in ('net_allocation','adjustment','reservation_release') then amount_minor
+    when entry_type in ('reservation','ad_spend','withdrawal_freeze','withdrawal_paid') then -amount_minor
+    else 0 end),0)
+    into available from public.ledger_entries where business_id=p_business_id;
+  if available-p_budget_minor<minimum_balance then raise exception 'insufficient available advertising balance'; end if;
+  insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(p_business_id,p_campaign_id,'reservation',p_budget_minor,cur,existing_key,'Campaign budget re-reserved after owner-approved resume');
+  update public.campaigns set reserved_minor=reserved_minor+p_budget_minor,updated_at=now() where id=p_campaign_id;
+  return true;
+end $$;
+revoke all on function public.kaliza_reserve_campaign_resume(uuid,uuid,uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_reserve_campaign_resume(uuid,uuid,uuid,uuid,bigint) to service_role;
+
