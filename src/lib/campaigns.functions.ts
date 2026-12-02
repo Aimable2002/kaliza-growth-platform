@@ -1256,16 +1256,14 @@ export async function applyCampaignOptimizationPolicies(admin: ReturnType<typeof
           throw new Error(
             "Campaign paused but unused budget release needs administrator reconciliation.",
           );
-        await admin
-          .from("campaign_optimization_events")
-          .insert({
-            business_id: campaign.business_id,
-            campaign_id: campaign.id,
-            action: "pause",
-            reason,
-            metrics: eventMetrics,
-            status: "succeeded",
-          });
+        await admin.from("campaign_optimization_events").insert({
+          business_id: campaign.business_id,
+          campaign_id: campaign.id,
+          action: "pause",
+          reason,
+          metrics: eventMetrics,
+          status: "succeeded",
+        });
         await admin
           .from("campaign_optimization_policies")
           .update({
@@ -1287,16 +1285,14 @@ export async function applyCampaignOptimizationPolicies(admin: ReturnType<typeof
         });
         paused++;
       } catch (error) {
-        await admin
-          .from("campaign_optimization_events")
-          .insert({
-            business_id: campaign.business_id,
-            campaign_id: campaign.id,
-            action: "pause",
-            reason,
-            metrics: eventMetrics,
-            status: "failed",
-          });
+        await admin.from("campaign_optimization_events").insert({
+          business_id: campaign.business_id,
+          campaign_id: campaign.id,
+          action: "pause",
+          reason,
+          metrics: eventMetrics,
+          status: "failed",
+        });
         console.error("Automatic campaign optimization failed", campaign.id, error);
       }
     }
@@ -1588,15 +1584,13 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
             .update({ marketing_status: "active" })
             .eq("id", campaign.business_id);
       }
-      await admin
-        .from("admin_audit_log")
-        .insert({
-          actor_user_id: user.id,
-          action: "meta_campaign_reconciled_paused",
-          entity_type: "campaign",
-          entity_id: campaign.id,
-          details: { providerCampaignId, providerStatus },
-        });
+      await admin.from("admin_audit_log").insert({
+        actor_user_id: user.id,
+        action: "meta_campaign_reconciled_paused",
+        entity_type: "campaign",
+        entity_id: campaign.id,
+        details: { providerCampaignId, providerStatus },
+      });
       const ownerId = businessRecord?.owner_id ?? campaign.created_by;
       if (ownerId)
         await notifyKalizaUser({

@@ -91,15 +91,13 @@ export const createSubscriptionPlan = createServerFn({ method: "POST" })
       throw new Error(
         "Flutterwave created the recurring plan, but Kaliza could not save it. Do not create another plan until this is reconciled.",
       );
-    await admin
-      .from("admin_audit_log")
-      .insert({
-        actor_user_id: user.id,
-        action: "subscription_plan_created",
-        entity_type: "subscription_plan",
-        entity_id: plan.id,
-        details: { code: plan.code, provider_plan_id: plan.flutterwave_plan_id },
-      });
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "subscription_plan_created",
+      entity_type: "subscription_plan",
+      entity_id: plan.id,
+      details: { code: plan.code, provider_plan_id: plan.flutterwave_plan_id },
+    });
     return plan;
   });
 
@@ -122,15 +120,13 @@ export const createAiCreditPackage = createServerFn({ method: "POST" })
       .select("id,code,name,credits")
       .single();
     if (error || !pack) throw new Error("AI credit package could not be saved.");
-    await admin
-      .from("admin_audit_log")
-      .insert({
-        actor_user_id: user.id,
-        action: "ai_credit_package_created",
-        entity_type: "ai_credit_package",
-        entity_id: pack.id,
-        details: { code: pack.code, credits: pack.credits },
-      });
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "ai_credit_package_created",
+      entity_type: "ai_credit_package",
+      entity_id: pack.id,
+      details: { code: pack.code, credits: pack.credits },
+    });
     return pack;
   });
 
@@ -144,14 +140,12 @@ export const setBillingItemActive = createServerFn({ method: "POST" })
       .update({ active: data.active, updated_at: new Date().toISOString() })
       .eq("id", data.id);
     if (error) throw new Error("Billing item could not be updated.");
-    await admin
-      .from("admin_audit_log")
-      .insert({
-        actor_user_id: user.id,
-        action: "billing_item_status_changed",
-        entity_type: data.kind,
-        entity_id: data.id,
-        details: { active: data.active },
-      });
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "billing_item_status_changed",
+      entity_type: data.kind,
+      entity_id: data.id,
+      details: { active: data.active },
+    });
     return { ok: true as const };
   });

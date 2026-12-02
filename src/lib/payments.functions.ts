@@ -147,14 +147,12 @@ async function attachProviderSubscription(
       .eq("status", "active");
   } catch (error) {
     console.error("Could not link Flutterwave recurring subscription", error);
-    await admin
-      .from("integration_health")
-      .upsert({
-        provider: "flutterwave",
-        status: "degraded",
-        last_checked_at: new Date().toISOString(),
-        last_error_code: "subscription_link_failed",
-      });
+    await admin.from("integration_health").upsert({
+      provider: "flutterwave",
+      status: "degraded",
+      last_checked_at: new Date().toISOString(),
+      last_error_code: "subscription_link_failed",
+    });
   }
 }
 

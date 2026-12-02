@@ -73,16 +73,14 @@ async function notifyKalizaUserInternal(input: {
           ? result["messageId"]
           : null;
     try {
-      await admin
-        .from("integration_health")
-        .upsert({
-          provider: "bird",
-          status: "healthy",
-          last_checked_at: new Date().toISOString(),
-          last_success_at: new Date().toISOString(),
-          last_error_code: null,
-          metadata: {},
-        });
+      await admin.from("integration_health").upsert({
+        provider: "bird",
+        status: "healthy",
+        last_checked_at: new Date().toISOString(),
+        last_success_at: new Date().toISOString(),
+        last_error_code: null,
+        metadata: {},
+      });
     } catch (logError) {
       console.error("Bird health logging failed", logError);
     }
@@ -103,15 +101,13 @@ async function notifyKalizaUserInternal(input: {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Bird SMS failed";
     try {
-      await admin
-        .from("integration_health")
-        .upsert({
-          provider: "bird",
-          status: "degraded",
-          last_checked_at: new Date().toISOString(),
-          last_error_code: "bird_sms_failed",
-          metadata: { message: message.slice(0, 500) },
-        });
+      await admin.from("integration_health").upsert({
+        provider: "bird",
+        status: "degraded",
+        last_checked_at: new Date().toISOString(),
+        last_error_code: "bird_sms_failed",
+        metadata: { message: message.slice(0, 500) },
+      });
     } catch (logError) {
       console.error("Bird health logging failed", logError);
     }
