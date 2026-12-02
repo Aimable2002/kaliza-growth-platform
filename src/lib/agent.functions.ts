@@ -465,7 +465,6 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
       const embedded=await createOpenRouterEmbedding(latestUserMessage.content,String(config.ai_embedding_model),embeddingRate);
       totalInputTokens+=embedded.inputTokens;
       totalProviderCost+=embedded.providerCost;
-      if(embedded.costSource!=="provider")providerOutcomeUnknown=true;
       providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embedded.model,provider_request_id:embedded.requestId,input_tokens:embedded.inputTokens,output_tokens:0,provider_cost_usd:embedded.providerCost,cost_source:embedded.costSource}));
       const {data:semanticMemory,error:memoryError}=await admin.rpc("kaliza_search_business_knowledge",{
         p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:Number(config.ai_memory_semantic_matches),
@@ -495,7 +494,6 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embedding:vectorLiteral(factEmbedding.vector),embedding_model:factEmbedding.model,
           }).eq("id",fact.id).eq("business_id",business.id);
           totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
-          if(factEmbedding.costSource!=="provider")providerOutcomeUnknown=true;
           providerUsageDetails.push(toJsonObject({component_type:"embedding_backfill",provider_model:factEmbedding.model,provider_request_id:factEmbedding.requestId,input_tokens:factEmbedding.inputTokens,output_tokens:0,provider_cost_usd:factEmbedding.providerCost,cost_source:factEmbedding.costSource}));
           if(indexError)console.warn("Business fact embedding could not be saved",indexError);
         }catch(indexError){providerOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",indexError instanceof Error?indexError.message:"Business fact embedding failed");console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
