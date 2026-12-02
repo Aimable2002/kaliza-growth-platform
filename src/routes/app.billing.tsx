@@ -56,7 +56,7 @@ function BillingPage(){
   const verify=useMutation({
     mutationFn:async(input:{paymentId:string;transactionId?:string})=>{
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
-      return verifyMyPayment({data:{accessToken:session.session.access_token,paymentIntentId:input.paymentId,transactionId:input.transactionId}});
+      return verifyMyPayment({data:{accessToken:session.session.access_token,paymentIntentId:input.paymentId,...(input.transactionId?{transactionId:input.transactionId}:{})}});
     },
     onSuccess:async result=>{
       setErrorText(null);
