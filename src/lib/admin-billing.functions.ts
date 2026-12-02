@@ -34,11 +34,11 @@ async function requireAdmin(token:string){
   const admin=getAdminClient();
   const {data:role}=await admin.from("user_roles").select("role").eq("user_id",data.user.id).eq("role","admin").maybeSingle();
   if(!role) throw new Error("Administrator access required.");
-  return admin;
+  return {admin,user:data.user};
 }
 
 export const createSubscriptionPlan=createServerFn({method:"POST"}).inputValidator(v=>planSchema.parse(v)).handler(async ({data})=>{
-  const admin=await requireAdmin(data.accessToken);
+  const {admin,user}=await requireAdmin(data.accessToken);
   const amount=data.priceMinor/Math.pow(10,data.currencyPrecision);
   const providerPlan=await createFlutterwavePaymentPlan({
     name:`Kaliza ${data.name}`,amount,currency:data.currency,interval:data.billingPeriod==="yearly"?"annually":"monthly",
@@ -49,6 +49,7 @@ export const createSubscriptionPlan=createServerFn({method:"POST"}).inputValidat
     included_credits:data.includedCredits,flutterwave_plan_id:String(providerPlan.id),active:true,
   }).select("id,code,name,flutterwave_plan_id").single();
   if(error||!plan) throw new Error("Flutterwave created the recurring plan, but Kaliza could not save it. Do not create another plan until this is reconciled.");
+  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"subscription_plan_created",entity_type:"subscription_plan",entity_id:plan.id,details:{code:plan.code,provider_plan_id:plan.flutterwave_plan_id}});
   return plan;
 });
 
@@ -59,6 +60,7 @@ export const createAiCreditPackage=createServerFn({method:"POST"}).inputValidato
     currency:data.currency,currency_precision:data.currencyPrecision,credits:data.credits,active:true,
   }).select("id,code,name,credits").single();
   if(error||!pack) throw new Error("AI credit package could not be saved.");
+  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"ai_credit_package_created",entity_type:"ai_credit_package",entity_id:pack.id,details:{code:pack.code,credits:pack.credits}});
   return pack;
 });
 
@@ -67,5 +69,6 @@ export const setBillingItemActive=createServerFn({method:"POST"}).inputValidator
   const table=data.kind==="plan"?"subscription_plans":"ai_credit_packages";
   const {error}=await admin.from(table).update({active:data.active,updated_at:new Date().toISOString()}).eq("id",data.id);
   if(error) throw new Error("Billing item could not be updated.");
+  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"billing_item_status_changed",entity_type:data.kind,entity_id:data.id,details:{active:data.active}});
   return {ok:true as const};
 });
