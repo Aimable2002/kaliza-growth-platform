@@ -818,3 +818,59 @@ drop policy if exists "admins read subscriptions" on public.subscriptions;
 create policy "admins read subscriptions" on public.subscriptions for select to authenticated
   using (public.has_role(auth.uid(),'admin'));
 
+
+
+-- Agent execution history and per-tool audit trail, strictly scoped to one business.
+create table if not exists public.agent_tasks (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  conversation_id uuid not null references public.business_conversations(id) on delete cascade,
+  request_id uuid not null,
+  status text not null default 'processing' check (status in ('processing','completed','failed','needs_attention')),
+  input_text text not null,
+  result_text text,
+  reserved_credits integer not null default 0,
+  actual_credits integer not null default 0,
+  provider_model text,
+  provider_request_id text,
+  provider_cost_usd numeric(18,10),
+  input_tokens integer not null default 0,
+  output_tokens integer not null default 0,
+  tool_calls jsonb not null default '[]'::jsonb,
+  error_code text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz,
+  unique(business_id,user_id,request_id)
+);
+create index if not exists agent_tasks_business_created_idx on public.agent_tasks(business_id,created_at desc);
+alter table public.agent_tasks enable row level security;
+grant select on public.agent_tasks to authenticated;
+grant all on public.agent_tasks to service_role;
+create policy "owners read business agent tasks" on public.agent_tasks for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+alter table public.business_messages add column if not exists task_id uuid references public.agent_tasks(id) on delete set null;
+create index if not exists business_messages_task_idx on public.business_messages(task_id) where task_id is not null;
+
+create table if not exists public.agent_task_events (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.agent_tasks(id) on delete cascade,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  tool_name text not null,
+  status text not null check (status in ('running','succeeded','failed')),
+  input jsonb not null default '{}'::jsonb,
+  output jsonb,
+  idempotency_key text not null unique,
+  error_message text,
+  started_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists agent_task_events_task_idx on public.agent_task_events(task_id,started_at);
+alter table public.agent_task_events enable row level security;
+grant select on public.agent_task_events to authenticated;
+grant all on public.agent_task_events to service_role;
+create policy "owners read business agent tool events" on public.agent_task_events for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
