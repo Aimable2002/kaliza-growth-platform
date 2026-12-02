@@ -83,7 +83,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     ?"This budget would take the business below its required active balance. Fund the wallet or reduce the budget."
     :"The campaign budget could not be reserved safely.");
 
-  const created:{campaignId?:string;adSetId?:string;creativeId?:string;adId?:string}={};
+  const created:{campaignId:string|undefined;adSetId:string|undefined;creativeId:string|undefined;adId:string|undefined}={campaignId:undefined,adSetId:undefined,creativeId:undefined,adId:undefined};
   const startedAt=new Date(Date.now()+60_000);
   const endsAt=new Date(startedAt.getTime()+durationDays*24*60*60*1000);
   try{
