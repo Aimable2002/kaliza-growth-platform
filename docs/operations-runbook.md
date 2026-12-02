@@ -12,6 +12,8 @@ Do not enable payments, paid inference or Meta execution until the migration has
 
 ## Provider configuration
 
+Flutterwave v4 handles one-time advertising deposits and AI top-ups. Flutterwave's recurring payment-plan/subscription endpoints are currently documented under v3, so Kaliza uses the same Flutterwave account's v3 API only for creating and cancelling recurring plans and for their renewal webhooks. The subscription's initial and recurring card payments are verified server-side before credit allocation.
+
 Set local credentials in the ignored `.environment` file copied from `.environment.example`. Set production credentials in Netlify environment variables. The project never stores real secrets in Git.
 
 - Flutterwave: use v4 sandbox first. Configure the `verif-hash` webhook secret and set the webhook URL to the application's Flutterwave webhook handler. A webhook is only a notification; Kaliza re-queries Flutterwave and checks reference, amount, currency and terminal success before allocating funds.
