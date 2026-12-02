@@ -1,38 +1,58 @@
-# Netlify environment variables
+# Netlify environment configuration
 
-This file describes the variables currently read by server-side code. It does not reveal or verify the values configured in a Netlify site.
+The repository reads local variables from `.environment` during local development/builds. Netlify does not upload that file; add the same variable names under **Site configuration → Environment variables** for production and each deploy context.
 
-## Required for current server-side Supabase and agent code
+## Supabase
 
-| Variable | Required now? | Purpose |
-|---|---|---|
-| `KALIZA_SUPABASE_URL` | Yes, for server-side agent/admin operations | Supabase project URL |
-| `KALIZA_SUPABASE_PUBLISHABLE_KEY` | Yes, for agent token verification | Public/publishable Supabase key |
-| `KALIZA_SUPABASE_SERVICE_ROLE_KEY` | Yes, for business-scoped server persistence | Supabase service-role secret; never expose to browser code |
-| `OPENROUTER_API_KEY` | Yes, only when agent inference is enabled | OpenRouter server API key |
-| `KALIZA_APP_URL` | Optional | Canonical app URL sent as the OpenRouter HTTP referer |
+- `VITE_SUPABASE_URL` — public browser project URL
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — public browser publishable key
+- `KALIZA_SUPABASE_URL` — server project URL
+- `KALIZA_SUPABASE_PUBLISHABLE_KEY` — server-side access-token verification
+- `KALIZA_SUPABASE_SERVICE_ROLE_KEY` — server-only privileged database access
 
-## Feature flags
+## AI and background workers
 
-Set these explicitly to false until server-side credit reservation, usage settlement, retail pricing, daily allowance grants and failed-task reversals have been implemented and verified:
+- `OPENROUTER_API_KEY` — server-only OpenRouter key
+- `KALIZA_APP_URL` — canonical deployed application URL
+- `KALIZA_WORKER_SECRET` — long random secret protecting the agent and maintenance background functions
+
+## Flutterwave
+
+- `FLUTTERWAVE_SECRET_KEY`
+- `FLUTTERWAVE_BASE_URL`
+- `FLUTTERWAVE_V3_BASE_URL` — recurring plan/subscription operations only
+- `FLUTTERWAVE_WEBHOOK_SECRET`
+
+## Superclerk / Meta
+
+- `SUPERCLERK_API_KEY`
+- `SUPERCLERK_META_CONNECTION_ID`
+- `SUPERCLERK_META_AD_ACCOUNT_ID`
+- `SUPERCLERK_META_PAGE_ID`
+
+## Bird
+
+- `BIRD_API_KEY`
+- `BIRD_WORKSPACE_ID`
+- `BIRD_SMS_CHANNEL_ID`
+- `BIRD_SMS_ORIGINATOR`
+
+## Feature gates
+
+Keep all values false until database migrations, provider credentials, webhook verification and end-to-end tests are complete:
 
 - `KALIZA_AGENT_ENABLED=false`
 - `KALIZA_AGENT_BILLING_ENFORCED=false`
+- `KALIZA_PAYMENTS_ENABLED=false`
+- `KALIZA_META_EXECUTION_ENABLED=false`
+- `KALIZA_NOTIFICATIONS_ENABLED=false`
 
-Do not enable paid inference just because the OpenRouter key exists.
+A feature also requires its corresponding `platform_config` switch to be enabled. Do not enable the AI agent unless atomic credit reservation and settlement are verified.
 
-## Signup and browser Supabase configuration
+## Important
 
-Registration now uses the normal Supabase public `auth.signUp()` flow. It no longer calls the admin API and therefore does not require `KALIZA_SUPABASE_SERVICE_ROLE_KEY` just to create an account.
-
-The browser Supabase URL and publishable key are currently defined in `src/lib/supabase-config.ts`, not read from Netlify environment variables. They are public client configuration, not secrets. Supabase email-confirmation settings determine whether a new user receives an email and must confirm before the app creates a signed-in session.
-
-## Not yet required
-
-Superclerk, Bird and Flutterwave credentials are not listed because their production server-side workflows have not yet been implemented in this repository. Do not add guessed variable names or secrets until the integration code defines them.
-
-## Netlify UI
-
-Open **Netlify → Site configuration → Environment variables** (or **Project configuration → Environment variables**, depending on the current UI). Add the names above as server/runtime environment variables and trigger a new deploy after changes. Keep the service-role and OpenRouter keys secret and scoped to the correct deploy contexts.
-
-This repository cannot read your Netlify site's configured secret values. Verify presence in the Netlify UI; never paste secret values into chat or commit them to Git.
+- Copy `.environment.example` to `.environment` locally. The actual `.environment` file is ignored by Git.
+- Never prefix secrets with `VITE_`; Vite variables are exposed to browser bundles.
+- The service-role, OpenRouter, Flutterwave, Superclerk, Bird and worker secrets must remain server-only.
+- Netlify configuration cannot be verified from the Git repository. Confirm values and deploy contexts in the Netlify UI; never paste secret values into chat.
+- Supabase Auth must allow the production domain and any deploy-preview URLs used for signup testing.
