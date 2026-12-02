@@ -15,7 +15,7 @@ export function calculateDeposit(grossMinor: number, feeRate: number): DepositBr
 }
 
 export function formatMoney(minor: number, currency = "USD") {
-  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / Math.pow(10, digits));
 }
 
