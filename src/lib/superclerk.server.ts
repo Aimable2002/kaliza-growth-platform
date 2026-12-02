@@ -3,49 +3,49 @@ import { providerJson, requiredEnv, requestId } from "./provider-http.server";
 const API = "https://api.superclerk.com/v1";
 type RunResult = { id?: string; status?: string; output?: unknown; error?: { kind?: string; message?: string }; [key: string]: unknown };
 
-async function request<T extends Record<string, unknown>>(path: string, init: RequestInit): Promise<T> {
-  return providerJson<T>(`${API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(init.headers ?? {}),
-    },
-  });
-}
-
-/** Executes only explicitly allowlisted Meta Ads tools in Kaliza's single central connection. */
+/** Executes an allowlisted Meta tool and follows Superclerk's async Location URL when needed. */
 export async function runMetaTool(tool: string, input: Record<string, unknown>) {
   const allowed = new Set([
-    "meta_ads_list_accounts",
-    "meta_ads_list_campaigns",
-    "meta_ads_get_insights",
-    "meta_ads_get_campaign",
-    "meta_ads_create_campaign",
-    "meta_ads_set_campaign_status",
-    "meta_ads_update_campaign",
-    "meta_ads_list_ad_sets",
-    "meta_ads_list_ads",
-    "meta_ads_check_setup",
-    "meta_ads_launch_campaign",
+    "meta_ads_list_accounts", "meta_ads_list_campaigns", "meta_ads_get_insights",
+    "meta_ads_get_campaign", "meta_ads_create_campaign", "meta_ads_set_campaign_status",
+    "meta_ads_update_campaign", "meta_ads_list_ad_sets", "meta_ads_list_ads",
+    "meta_ads_check_setup", "meta_ads_launch_campaign",
   ]);
   if (!allowed.has(tool)) throw new Error("This Meta operation is not enabled in Kaliza.");
   const connectionID = requiredEnv("SUPERCLERK_META_CONNECTION_ID");
-  const response = await request<RunResult>("/tools/runs", {
-    method: "POST",
-    headers: { "Idempotency-Key": requestId() },
-    body: JSON.stringify({ tool, connectionID, input }),
+  const headers = {
+    Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "Idempotency-Key": requestId(),
+  };
+  const response = await fetch(`${API}/tools/runs`, {
+    method: "POST", headers, body: JSON.stringify({ tool, connectionID, input }),
+    signal: AbortSignal.timeout(45000),
   });
-  if (response.error) throw new Error(response.error.message || response.error.kind || "Superclerk operation failed");
-  if (response.status === "failed") throw new Error("Superclerk could not complete the Meta operation");
-  const location = (response as RunResult & { location?: string }).location;
-  if (response.status === "pending" && location) {
-    const pending = await request<RunResult>(location.replace(API, ""), { method: "GET" });
-    if (pending.status === "failed") throw new Error(pending.error?.message || "Meta operation failed");
-    return pending;
+  const bodyText = await response.text();
+  let body: RunResult = {};
+  try { body = bodyText ? JSON.parse(bodyText) as RunResult : {}; } catch { throw new Error("Superclerk returned an unreadable response."); }
+  if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : `Superclerk request failed (${response.status})`);
+  if (body.error) throw new Error(body.error.message || body.error.kind || "Superclerk operation failed");
+  const location = response.headers.get("Location");
+  if (response.status === 202 && location) {
+    const pollUrl = new URL(location, API);
+    if (pollUrl.origin !== new URL(API).origin) throw new Error("Superclerk returned an invalid run location.");
+    for (let attempt=0; attempt<12; attempt++) {
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      const poll=await fetch(pollUrl,{headers:{Authorization:headers.Authorization,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+      const pollText=await poll.text();
+      let result:RunResult={};
+      try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
+      if(!poll.ok) throw new Error(typeof result.message==="string"?result.message:"Could not read Meta run status.");
+      if(result.error || result.status==="failed") throw new Error(result.error?.message||"Meta operation failed.");
+      if(result.status==="succeeded" || result.status==="completed" || result.output) return result;
+    }
+    throw new Error("The Meta operation is still processing. Check the campaign activity before retrying.");
   }
-  return response;
+  if (body.status === "failed") throw new Error(body.error?.message || "Superclerk operation failed.");
+  return body;
 }
 
 export function centralMetaAccountId() {
