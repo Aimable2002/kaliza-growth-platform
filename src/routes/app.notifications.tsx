@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck, MessageSquareText } from "lucide-react";
+import { Bell, CheckCheck } from "lucide-react";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
-import { Button } from "@/components/ui/button";
+import { getMyNotifications, markNotificationRead } from "@/lib/notifications.server";
 import { supabase } from "@/lib/supabase";
-import { markNotificationRead } from "@/lib/notifications.functions";
 
 export const Route=createFileRoute("/app/notifications")({
   head:()=>({meta:[{title:"Notifications — Kaliza"},{name:"description",content:"Payment, campaign, balance and withdrawal updates."}]}),
@@ -14,48 +13,34 @@ export const Route=createFileRoute("/app/notifications")({
 function NotificationsPage(){
   const qc=useQueryClient();
   const notifications=useQuery({
-    queryKey:["notifications"],
+    queryKey:["my-notifications"],
     queryFn:async()=>{
-      const {data:auth}=await supabase.auth.getUser();
-      if(!auth.user) throw new Error("Sign in to view notifications.");
-      const {data,error}=await supabase.from("notifications").select("id,channel,category,title,body,status,created_at,read_at")
-        .eq("user_id",auth.user.id).order("created_at",{ascending:false}).limit(100);
-      if(error) throw new Error("Notifications could not be loaded.");
-      return data??[];
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return getMyNotifications({data:{accessToken:session.session.access_token}});
     },
+    refetchInterval:60000,
   });
   const markRead=useMutation({
-    mutationFn:async(id:string)=>{
-      const {data:session}=await supabase.auth.getSession();
-      if(!session.session) throw new Error("Sign in again.");
-      return markNotificationRead({data:{accessToken:session.session.access_token,notificationId:id}});
+    mutationFn:async(notificationId:string)=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return markNotificationRead({data:{accessToken:session.session.access_token,notificationId}});
     },
-    onSuccess:()=>qc.invalidateQueries({queryKey:["notifications"]}),
+    onSuccess:()=>qc.invalidateQueries({queryKey:["my-notifications"]}),
   });
-  const unread=(notifications.data??[]).filter(n=>n.status!=="read");
-  const markAll=useMutation({
-    mutationFn:async()=>{
-      const {data:auth}=await supabase.auth.getUser();
-      if(!auth.user) throw new Error("Sign in again.");
-      const {error}=await supabase.from("notifications").update({status:"read",read_at:new Date().toISOString()})
-        .eq("user_id",auth.user.id).neq("status","read");
-      if(error) throw new Error("Notifications could not be marked as read.");
-    },
-    onSuccess:()=>qc.invalidateQueries({queryKey:["notifications"]}),
-  });
-  return <div className="space-y-7">
-    <PageHeader title="Notifications" description="Updates from your payments, campaigns, advertising balance and account." actions={<Button variant="outline" size="sm" onClick={()=>markAll.mutate()} disabled={!unread.length||markAll.isPending}><CheckCheck className="mr-2 h-4 w-4"/> Mark all read</Button>}/>
-    {notifications.isError&&<p role="alert" className="text-sm text-destructive">Notifications could not be loaded.</p>}
-    {notifications.data?.length?(
+  const items=notifications.data??[];
+  const unread=items.filter(item=>!item.read_at&&item.channel==="in_app").length;
+  return <div className="space-y-6">
+    <PageHeader title="Notifications" description="Payment, campaign, balance and withdrawal updates."/>
+    {unread>0&&<p className="text-sm text-muted-foreground">{unread} unread update{unread===1?"":"s"}</p>}
+    {notifications.isLoading?<p className="text-sm text-muted-foreground">Loading notifications…</p>:notifications.isError?<p role="alert" className="text-sm text-destructive">Notifications could not be loaded.</p>:items.length?(
       <div className="divide-y divide-border/70 border-y border-border/70">
-        {notifications.data.map(item=><article key={item.id} className={`flex gap-4 py-5 ${item.status==="read"?"opacity-65":""}`}>
-          <div className="mt-1 rounded-xl bg-muted p-2"><MessageSquareText className="h-4 w-4"/></div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{item.title}</h2><StatusBadge status={item.status==="failed"?"failed":item.status==="read"?"pending":"active"}>{item.status}</StatusBadge></div>
-            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{item.body}</p>
-            <p className="mt-2 text-xs text-muted-foreground">{item.category.replaceAll("_"," ")} · {item.channel.toUpperCase()} · {new Date(item.created_at).toLocaleString()}</p>
+        {items.map(item=><article key={item.id} className={"flex flex-col gap-3 py-5 sm:flex-row sm:items-start sm:justify-between "+(!item.read_at&&item.channel==="in_app"?"bg-accent/20 px-3":"")}>
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{item.title}</p><StatusBadge status={item.status==="failed"?"failed":item.status==="queued"?"pending":"active"}>{item.channel==="sms"?"SMS":item.status}</StatusBadge></div>
+            <p className="text-sm leading-6 text-muted-foreground">{item.body}</p>
+            <p className="text-xs text-muted-foreground">{item.category} · {new Date(item.created_at).toLocaleString()}</p>
           </div>
-          {item.status!=="read"&&<Button variant="ghost" size="sm" onClick={()=>markRead.mutate(item.id)} disabled={markRead.isPending}>Mark read</Button>}
+          {!item.read_at&&item.channel==="in_app"&&<button type="button" onClick={()=>markRead.mutate(item.id)} disabled={markRead.isPending} className="inline-flex shrink-0 items-center gap-2 self-start text-sm font-medium text-foreground underline underline-offset-4 disabled:opacity-50"><CheckCheck className="h-4 w-4"/> Mark as read</button>}
         </article>)}
       </div>
     ):<EmptyState icon={Bell} title="You're all caught up" description="Payment, campaign, balance and withdrawal updates will appear here."/>}
