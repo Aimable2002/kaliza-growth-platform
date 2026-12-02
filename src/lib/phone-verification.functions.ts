@@ -81,6 +81,5 @@ export const verifyPhoneNumber=createServerFn({method:"POST"})
   const {error:updateUserError}=await admin.auth.admin.updateUserById(user.id,{phone:challenge.phone_e164,phone_confirm:true});
   if(updateUserError)throw new Error("The number was verified, but the account phone could not be updated. Contact support.");
   await admin.from("phone_verification_challenges").update({consumed_at:new Date().toISOString()}).eq("id",challenge.id);
-  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"phone_number_verified",entity_type:"user",entity_id:user.id,details:{phone_suffix:challenge.phone_e164.slice(-4)}});
   return {ok:true as const,phone:challenge.phone_e164,verified:true};
 });
