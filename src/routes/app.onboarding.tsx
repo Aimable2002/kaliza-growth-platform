@@ -61,7 +61,7 @@ function Onboarding() {
 
   function advance(e?: FormEvent) {
     e?.preventDefault();
-    if (current.required && !values[current.key]?.trim()) return;
+    if ("required" in current && current.required && !values[current.key]?.trim()) return;
     if (last) create.mutate();
     else setStep((value) => Math.min(value + 1, questions.length - 1));
   }

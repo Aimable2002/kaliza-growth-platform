@@ -83,7 +83,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
       .select("role, content").eq("conversation_id", conversationId).eq("business_id", business.id)
       .order("created_at", { ascending: true }).limit(12);
     const history = (prior ?? []).map((item) => ({ role: item.role, content: item.content }));
-    const incoming = data.messages.slice(-12).map((item) => ({ role: item.role, content: item.content }));
+    const incoming = [{ role: latestUserMessage.role, content: latestUserMessage.content }];
     const messages = [{ role: "system", content: system }, ...history, ...incoming].slice(-14);
 
     const { error: userSaveError } = await admin.from("business_messages").insert({
@@ -95,7 +95,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
     try {
       response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
-        headers: { Authorization: `Bearer ${openRouterKey}`, "Content-Type": "application/json", "HTTP-Referer": process.env["KALIZA_APP_URL"] ?? "https://kaliza.app", "X-Title": "Kaliza" },
+        headers: { Authorization: `Bearer ${openRouterKey}`, "Content-Type": "application/json", ...(process.env["KALIZA_APP_URL"] ? { "HTTP-Referer": process.env["KALIZA_APP_URL"] } : {}), "X-Title": "Kaliza" },
         body: JSON.stringify({ model: "openrouter/auto", messages, temperature: 0.4, max_tokens: 1200 }),
         signal: AbortSignal.timeout(45000),
       });
