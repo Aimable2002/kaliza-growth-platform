@@ -20,6 +20,10 @@ type AgentRequest=z.infer<typeof agentSchema>;
 type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
 type JsonObject={[key:string]:JsonValue};
 function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
+type AgentRequest=z.infer<typeof agentSchema>;
+type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
+type JsonObject={[key:string]:JsonValue};
+function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
 const launchToolSchema=z.object({
   name:z.string().trim().min(3).max(120),budgetMinor:z.number().int().positive(),
   destinationUrl:z.string().url(),imageUrl:z.string().url(),headline:z.string().trim().min(3).max(40),
@@ -313,6 +317,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     if(error||!created)return {ok:false as const,code:"storage" as const,message:"The conversation could not be saved."};
     conversationId=created.id;
   }
+  if(!conversationId)return {ok:false as const,code:"storage" as const,message:"A conversation could not be initialized."};
   const latestUserMessage=[...data.messages].reverse().find(m=>m.role==="user");
   if(!latestUserMessage)return {ok:false as const,code:"invalid" as const,message:"Write a message before sending."};
 
