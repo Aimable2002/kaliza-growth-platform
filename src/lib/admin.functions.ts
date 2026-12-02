@@ -97,7 +97,7 @@ const platformConfigSchema=tokenSchema.extend({
   ai_max_reservation_credits:z.number().int().positive(),ai_task_max_tokens:z.number().int().min(128).max(32000),
   server_timezone:z.string().min(1),campaign_default_duration_days:z.number().int().min(1).max(90),
   meta_currency_minor_unit_factor:z.number().int().positive(),
-  image_generation_max_reservation_credits:z.number().int().positive(),video_generation_max_reservation_credits:z.number().int().positive(),ai_artifact_max_reservation_credits:z.number().int().positive(),
+  image_default_model:z.string().min(3),image_generation_max_reservation_credits:z.number().int().positive(),video_generation_max_reservation_credits:z.number().int().positive(),ai_artifact_max_reservation_credits:z.number().int().positive(),
   video_default_model:z.string().nullable(),video_default_duration_seconds:z.number().int().min(1).max(30),
   video_default_resolution:z.string().min(1),video_default_aspect_ratio:z.string().min(1),video_generate_audio:z.boolean(),
   agent_enabled:z.boolean(),payments_enabled:z.boolean(),meta_execution_enabled:z.boolean(),notifications_enabled:z.boolean(),
