@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
+import { notifyKalizaUser } from "./notifications.server";
 
 const requestSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid(),amountMinor:z.number().int().positive()});
 const adminSchema=z.object({accessToken:z.string().min(20),withdrawalId:z.string().uuid(),action:z.enum(["approve","processing","reject","paid"]),note:z.string().max(1000).optional(),payoutReference:z.string().max(160).optional()});
@@ -40,6 +41,7 @@ export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputVali
   if(failures.length){
     await admin.from("withdrawal_requests").update({status:"reconciling",admin_note:"One or more Meta campaigns did not confirm pause. Marketing remains frozen; manual reconciliation is required."}).eq("id",withdrawalId);
   }
+  await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"withdrawal",title:"Withdrawal request received",body:failures.length?"Your withdrawal is frozen for reconciliation. Marketing is stopped in Kaliza, but a Meta campaign still needs manual pause confirmation.":"Your withdrawal request is recorded. Marketing is frozen and active campaigns were asked to pause.",idempotencyKey:`withdrawal:${withdrawalId}:requested`});
   return {ok:true as const,withdrawalId,status:failures.length?"reconciling":"requested",campaignsRequiringPause:failures.length};
 });
 
