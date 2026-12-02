@@ -88,7 +88,7 @@ export async function notifyLowAdvertisingBalance(admin:SupabaseClient,businessI
   if(ledgerError||configError||!config)return;
   const summary=summariseLedger(entries??[]);
   const threshold=Number(config.min_active_balance_minor);
-  if(summary.remainingMinor>threshold||summary.remainingMinor<0)return;
+  if(summary.remainingMinor>threshold)return;
   const day=new Date().toISOString().slice(0,10);
   await notifyKalizaUser({
     admin,userId,businessId,category:"balance",title:"Advertising balance is low",
