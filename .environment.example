@@ -31,8 +31,7 @@ SUPERCLERK_META_PAGE_ID=
 
 # Bird SMS
 BIRD_API_KEY=
-BIRD_WORKSPACE_ID=
-BIRD_SMS_CHANNEL_ID=
+BIRD_BASE_URL=https://eu1.platform.bird.com
 BIRD_SMS_ORIGINATOR=
 
 # Feature safety switches. Keep disabled until provider and database checks pass.
