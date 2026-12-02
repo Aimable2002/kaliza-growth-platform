@@ -23,7 +23,8 @@ Netlify does not automatically upload local files. Add the same variable names t
 | `KALIZA_SUPABASE_SERVICE_ROLE_KEY` | Server secret | Privileged database operations |
 | `OPENROUTER_API_KEY` | Server secret | AI inference |
 | `FLUTTERWAVE_SECRET_KEY` | Server secret | Flutterwave v4 charges and verification |
-| `FLUTTERWAVE_BASE_URL` | Server | Sandbox or production API host |
+| `FLUTTERWAVE_BASE_URL` | Server | Flutterwave v4 sandbox or production API host |
+| `FLUTTERWAVE_V3_BASE_URL` | Server | Flutterwave v3 host used only for recurring payment plans/subscriptions |
 | `FLUTTERWAVE_WEBHOOK_SECRET` | Server secret | Verify webhook signatures |
 | `FLUTTERWAVE_PUBLIC_KEY` | Browser, if required by enabled checkout flow | Public payment key only |
 | `SUPERCLERK_API_KEY` | Server secret | Meta advertising operations |
