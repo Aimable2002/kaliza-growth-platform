@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/finance";
 import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
 import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
-import { listOpenRouterVideoModels } from "@/lib/creatives.server";
+import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import { getAdminOperations, listAdminUsers, updateAdminUserRole, savePlatformConfig } from "@/lib/admin.functions";
 
 type Config = {
@@ -23,7 +23,7 @@ type Config = {
   ai_max_reservation_credits:number;ai_task_max_tokens:number;server_timezone:string;
   agent_enabled:boolean;payments_enabled:boolean;meta_execution_enabled:boolean;notifications_enabled:boolean;
   campaign_default_duration_days:number;campaign_optimizer_default_lookback_days:number;campaign_optimizer_default_min_clicks:number;campaign_optimizer_default_max_frequency:number;campaign_optimizer_default_cooldown_hours:number;campaign_optimizer_default_min_results:number;meta_currency_minor_unit_factor:number;
-  image_generation_max_reservation_credits:number;video_generation_max_reservation_credits:number;ai_artifact_max_reservation_credits:number;video_default_model:string|null;
+  image_default_model:string;image_generation_max_reservation_credits:number;video_generation_max_reservation_credits:number;ai_artifact_max_reservation_credits:number;video_default_model:string|null;
   video_default_duration_seconds:number;video_default_resolution:string;video_default_aspect_ratio:string;video_generate_audio:boolean;
 };
 
@@ -39,7 +39,7 @@ function AdminPage() {
   const [notice,setNotice]=useState<string|null>(null);
   const [errorText,setErrorText]=useState<string|null>(null);
   const [planCode,setPlanCode]=useState("");const [planName,setPlanName]=useState("");const [planPrice,setPlanPrice]=useState("");const [planCredits,setPlanCredits]=useState("100");const [planPeriod,setPlanPeriod]=useState<"monthly"|"yearly">("monthly");
-  const [videoModel,setVideoModel]=useState("");const [videoDuration,setVideoDuration]=useState("5");const [videoResolution,setVideoResolution]=useState("720p");const [videoAspect,setVideoAspect]=useState("9:16");const [videoAudio,setVideoAudio]=useState(false);const [imageMaxCredits,setImageMaxCredits]=useState("50");const [videoMaxCredits,setVideoMaxCredits]=useState("100");const [artifactMaxCredits,setArtifactMaxCredits]=useState("50");
+  const [imageModel,setImageModel]=useState("");const [videoModel,setVideoModel]=useState("");const [videoDuration,setVideoDuration]=useState("5");const [videoResolution,setVideoResolution]=useState("720p");const [videoAspect,setVideoAspect]=useState("9:16");const [videoAudio,setVideoAudio]=useState(false);const [imageMaxCredits,setImageMaxCredits]=useState("50");const [videoMaxCredits,setVideoMaxCredits]=useState("100");const [artifactMaxCredits,setArtifactMaxCredits]=useState("50");
   const [packageCode,setPackageCode]=useState("");const [packageName,setPackageName]=useState("");const [packagePrice,setPackagePrice]=useState("");const [packageCredits,setPackageCredits]=useState("100");
 
   const access=useQuery({
@@ -56,11 +56,19 @@ function AdminPage() {
     queryKey:["admin-platform-config"],enabled:access.data===true,
     queryFn:async()=>{
       const {data,error}=await supabase.from("platform_config")
-        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,business_artifact_max_size_bytes,business_memory_retention_days,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_currency_minor_unit_factor,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
+        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,business_artifact_max_size_bytes,business_memory_retention_days,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_currency_minor_unit_factor,image_default_model,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
         .eq("id",true).single();
       if(error) throw error;
       return data as Config;
     },
+  });
+  const imageModels=useQuery({
+    queryKey:["openrouter-image-models"],enabled:access.data===true,
+    queryFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return listOpenRouterImageModels({data:{accessToken:session.session.access_token}});
+    },
+    staleTime:5*60*1000,
   });
   const videoModels=useQuery({
     queryKey:["openrouter-video-models"],enabled:access.data===true,
@@ -216,7 +224,7 @@ function AdminPage() {
     setTimezone(c.server_timezone);
     setCampaignDays(String(c.campaign_default_duration_days));setOptimizerLookback(String(c.campaign_optimizer_default_lookback_days));setOptimizerMinClicks(String(c.campaign_optimizer_default_min_clicks));setOptimizerMaxFrequency(String(c.campaign_optimizer_default_max_frequency));setOptimizerCooldown(String(c.campaign_optimizer_default_cooldown_hours));setOptimizerMinResults(String(c.campaign_optimizer_default_min_results));
     setMetaFactor(String(c.meta_currency_minor_unit_factor));
-    setVideoModel(c.video_default_model??"");setVideoDuration(String(c.video_default_duration_seconds));
+    setImageModel(c.image_default_model);setVideoModel(c.video_default_model??"");setVideoDuration(String(c.video_default_duration_seconds));
     setVideoResolution(c.video_default_resolution);setVideoAspect(c.video_default_aspect_ratio);setVideoAudio(c.video_generate_audio);
     setImageMaxCredits(String(c.image_generation_max_reservation_credits));setVideoMaxCredits(String(c.video_generation_max_reservation_credits));setArtifactMaxCredits(String(c.ai_artifact_max_reservation_credits));
     setAgentEnabled(c.agent_enabled);setPaymentsEnabled(c.payments_enabled);
@@ -244,6 +252,7 @@ function AdminPage() {
       if(!Number.isInteger(memRecent)||memRecent<1||memRecent>100||!Number.isInteger(memMatches)||memMatches<1||memMatches>50||!Number.isInteger(memBackfill)||memBackfill<0||memBackfill>10||!Number.isInteger(tools)||tools<1||tools>12||!Number.isInteger(messages)||messages<5||messages>100||!Number.isInteger(artifactSize)||artifactSize<1048576||artifactSize>52428800||!Number.isInteger(retention)||retention<0||retention>3650) throw new Error("Agent and memory resource limits are invalid.");
       if(!Number.isInteger(optLookback)||optLookback<1||optLookback>30||!Number.isInteger(optClicks)||optClicks<1||!Number.isFinite(optFrequency)||optFrequency<=1||!Number.isInteger(optCooldown)||optCooldown<1||optCooldown>168||!Number.isInteger(optResults)||optResults<1) throw new Error("Campaign optimizer defaults are invalid.");
       if(!Number.isInteger(imageMax)||imageMax<1||!Number.isInteger(videoMax)||videoMax<1||!Number.isInteger(artifactMax)||artifactMax<1||!Number.isInteger(videoSeconds)||videoSeconds<1||videoSeconds>30) throw new Error("Image/video credit reservations or video duration are invalid.");
+      if(!imageModel||!imageModels.data?.some((model:any)=>model.id===imageModel)) throw new Error("Choose a currently available OpenRouter image model.");
       if(videoModel&&!videoModels.data?.some((model:any)=>model.id===videoModel)) throw new Error("Choose a currently available OpenRouter video model.");
       const factor=10**c.currency_precision;
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
@@ -254,7 +263,7 @@ function AdminPage() {
         ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,ai_embedding_model:embeddingModel.trim(),ai_embedding_cost_per_million_usd:embedding,subscription_credit_rollover_enabled:subscriptionRollover,ai_memory_recent_facts_limit:memRecent,ai_memory_semantic_matches:memMatches,ai_memory_backfill_per_task:memBackfill,agent_max_tool_calls_per_task:tools,agent_max_conversation_messages:messages,business_artifact_max_size_bytes:artifactSize,business_memory_retention_days:retention,
         ai_max_reservation_credits:reservation,ai_task_max_tokens:tokens,server_timezone:timezone.trim(),
         campaign_default_duration_days:days,campaign_optimizer_default_lookback_days:optLookback,campaign_optimizer_default_min_clicks:optClicks,campaign_optimizer_default_max_frequency:optFrequency,campaign_optimizer_default_cooldown_hours:optCooldown,campaign_optimizer_default_min_results:optResults,meta_currency_minor_unit_factor:metaUnit,
-        image_generation_max_reservation_credits:imageMax,video_generation_max_reservation_credits:videoMax,ai_artifact_max_reservation_credits:artifactMax,
+        image_default_model:imageModel,image_generation_max_reservation_credits:imageMax,video_generation_max_reservation_credits:videoMax,ai_artifact_max_reservation_credits:artifactMax,
         video_default_model:videoModel||null,video_default_duration_seconds:videoSeconds,video_default_resolution:videoResolution,
         video_default_aspect_ratio:videoAspect,video_generate_audio:videoAudio,
         agent_enabled:agentEnabled,payments_enabled:paymentsEnabled,meta_execution_enabled:metaEnabled,notifications_enabled:notificationsEnabled,
@@ -340,6 +349,7 @@ function AdminPage() {
           <section className="space-y-5 border-t border-border/70 pt-7">
             <div><h2 className="text-xl font-semibold">Creative generation limits</h2><p className="mt-1 text-sm text-muted-foreground">OpenRouter remains the generation provider. Only currently available video models can be selected.</p></div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2"><Label htmlFor="image-model">Default image model</Label><select id="image-model" value={imageModel} onChange={e=>setImageModel(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select an image model</option>{(imageModels.data??[]).map((model:any)=><option key={model.id} value={model.id}>{model.name??model.id}</option>)}</select></div>
               <div className="space-y-2"><Label htmlFor="video-model">Default video model</Label><select id="video-model" value={videoModel} onChange={e=>setVideoModel(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">No default video model</option>{(videoModels.data??[]).map((model:any)=><option key={model.id} value={model.id}>{model.name??model.id}</option>)}</select></div>
               <div className="space-y-2"><Label htmlFor="video-duration">Default video duration (seconds)</Label><Input id="video-duration" type="number" min="1" max="30" value={videoDuration} onChange={e=>setVideoDuration(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="video-resolution">Default video resolution</Label><select id="video-resolution" value={videoResolution} onChange={e=>setVideoResolution(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
