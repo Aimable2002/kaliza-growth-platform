@@ -354,3 +354,107 @@ export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdm
   }
   return {synced:allRows.length,completed,skipped:false};
 }
+
+
+const optimizationPolicySchema=authSchema.extend({
+  enabled:z.boolean(),autoPauseNoResults:z.boolean(),autoPauseHighFrequency:z.boolean(),
+  autoPauseHighCost:z.boolean(),autoPauseDailySpend:z.boolean(),
+  lookbackDays:z.number().int().min(1).max(30),minClicks:z.number().int().min(1).max(100000),
+  minResults:z.number().int().min(1).max(100000),maxFrequency:z.number().min(1.1).max(100),
+  maxCostPerResultMinor:z.number().int().positive().nullable(),maxDailySpendMinor:z.number().int().positive().nullable(),
+  cooldownHours:z.number().int().min(1).max(168),
+});
+export const getCampaignOptimizationPolicy=createServerFn({method:"POST"})
+.inputValidator(v=>authSchema.parse(v))
+.handler(async ({data})=>{
+  const user=await resolveUser(data.accessToken);
+  const admin=getAdminClient();
+  const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+  if(!business)throw new Error("Business access denied.");
+  const [{data:policy},{data:config}]=await Promise.all([
+    admin.from("campaign_optimization_policies").select("*").eq("business_id",data.businessId).maybeSingle(),
+    admin.from("platform_config").select("campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results").eq("id",true).single(),
+  ]);
+  return policy??{
+    business_id:data.businessId,enabled:false,auto_pause_no_results:false,auto_pause_high_frequency:false,
+    auto_pause_high_cost:false,auto_pause_daily_spend:false,
+    lookback_days:config?.campaign_optimizer_default_lookback_days??7,
+    min_clicks:config?.campaign_optimizer_default_min_clicks??30,
+    min_results:config?.campaign_optimizer_default_min_results??1,
+    max_frequency:config?.campaign_optimizer_default_max_frequency??4,
+    max_cost_per_result_minor:null,max_daily_spend_minor:null,
+    cooldown_hours:config?.campaign_optimizer_default_cooldown_hours??12,last_action_at:null,
+  };
+});
+export const saveCampaignOptimizationPolicy=createServerFn({method:"POST"})
+.inputValidator(v=>optimizationPolicySchema.parse(v))
+.handler(async ({data})=>{
+  const user=await resolveUser(data.accessToken);
+  const admin=getAdminClient();
+  const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+  if(!business)throw new Error("Business access denied.");
+  if(data.autoPauseHighCost&&!data.maxCostPerResultMinor)throw new Error("Set a maximum cost per result before enabling that rule.");
+  if(data.autoPauseDailySpend&&!data.maxDailySpendMinor)throw new Error("Set a maximum daily spend before enabling that rule.");
+  const {accessToken,businessId,...policy}=data;
+  const {error}=await admin.from("campaign_optimization_policies").upsert({
+    business_id:businessId,enabled:policy.enabled,auto_pause_no_results:policy.autoPauseNoResults,
+    auto_pause_high_frequency:policy.autoPauseHighFrequency,auto_pause_high_cost:policy.autoPauseHighCost,
+    auto_pause_daily_spend:policy.autoPauseDailySpend,lookback_days:policy.lookbackDays,min_clicks:policy.minClicks,
+    min_results:policy.minResults,max_frequency:policy.maxFrequency,max_cost_per_result_minor:policy.maxCostPerResultMinor,
+    max_daily_spend_minor:policy.maxDailySpendMinor,cooldown_hours:policy.cooldownHours,updated_at:new Date().toISOString(),
+  },{onConflict:"business_id"});
+  if(error)throw new Error("Campaign optimization rules could not be saved.");
+  return {ok:true as const};
+});
+
+export async function applyCampaignOptimizationPolicies(admin:ReturnType<typeof getAdminClient>){
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")return {paused:0,skipped:true};
+  const [{data:config},{data:policies,error:policyError}]=await Promise.all([
+    admin.from("platform_config").select("meta_execution_enabled,server_timezone").eq("id",true).single(),
+    admin.from("campaign_optimization_policies").select("*").eq("enabled",true),
+  ]);
+  if(policyError)throw new Error("Campaign optimization policies could not be loaded.");
+  if(!config?.meta_execution_enabled)return {paused:0,skipped:true};
+  let paused=0;
+  for(const policy of policies??[]){
+    if(policy.last_action_at&&Date.now()-new Date(policy.last_action_at).getTime()<Number(policy.cooldown_hours)*3600000)continue;
+    const lookback=new Date(Date.now()-Number(policy.lookback_days)*86400000).toISOString().slice(0,10);
+    const today=new Date().toLocaleDateString("en-CA",{timeZone:config.server_timezone});
+    const {data:campaigns,error:campaignError}=await admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,manually_paused,reserved_minor,currency")
+      .eq("business_id",policy.business_id).eq("status","active").not("provider_campaign_id","is",null);
+    if(campaignError)continue;
+    for(const campaign of campaigns??[]){
+      if(campaign.manually_paused)continue;
+      const {data:metrics,error:metricsError}=await admin.from("campaign_performance").select("date,clicks,results,spend_minor,frequency,cost_per_result_minor,impressions")
+        .eq("campaign_id",campaign.id).gte("date",lookback);
+      if(metricsError||!metrics?.length)continue;
+      const clicks=metrics.reduce((sum,row)=>sum+Number(row.clicks??0),0);
+      const results=metrics.reduce((sum,row)=>sum+Number(row.results??0),0);
+      const spend=metrics.reduce((sum,row)=>sum+Number(row.spend_minor??0),0);
+      const frequency=Math.max(...metrics.map(row=>Number(row.frequency??0)));
+      const todaySpend=metrics.filter(row=>row.date===today).reduce((sum,row)=>sum+Number(row.spend_minor??0),0);
+      const costPerResult=results>0?Math.round(spend/results):null;
+      let reason:string|null=null;
+      if(policy.auto_pause_daily_spend&&policy.max_daily_spend_minor&&todaySpend>=Number(policy.max_daily_spend_minor))reason="daily_spend_limit";
+      else if(policy.auto_pause_no_results&&clicks>=Number(policy.min_clicks)&&results<Number(policy.min_results))reason="no_results_after_minimum_clicks";
+      else if(policy.auto_pause_high_cost&&policy.max_cost_per_result_minor&&results>=Number(policy.min_results)&&costPerResult!==null&&costPerResult>Number(policy.max_cost_per_result_minor))reason="cost_per_result_exceeded";
+      else if(policy.auto_pause_high_frequency&&frequency>Number(policy.max_frequency)&&clicks>=Number(policy.min_clicks))reason="frequency_limit_exceeded";
+      if(!reason)continue;
+      const eventMetrics={lookbackDays:policy.lookback_days,clicks,results,spendMinor:spend,todaySpendMinor:todaySpend,frequency,costPerResultMinor:costPerResult};
+      try{
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},
+          "campaign:"+campaign.id+":optimizer:"+reason+":"+today);
+        await admin.from("campaigns").update({status:"paused",pause_reason:"auto_optimization:"+reason,updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Unused campaign allocation released after automatic optimization pause: "+reason});
+        await admin.from("campaign_optimization_events").insert({business_id:campaign.business_id,campaign_id:campaign.id,action:"pause",reason,metrics:eventMetrics,status:"succeeded"});
+        await admin.from("campaign_optimization_policies").update({last_action_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("business_id",policy.business_id);
+        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:campaign.business_id,category:"campaign",title:"Kaliza paused a campaign",body:"The campaign was paused by your optimization rules: "+reason.replaceAll("_"," ")+". Review the latest performance before restarting it.",idempotencyKey:"campaign:"+campaign.id+":optimizer:"+reason+":"+today});
+        paused++;
+      }catch(error){
+        await admin.from("campaign_optimization_events").insert({business_id:campaign.business_id,campaign_id:campaign.id,action:"pause",reason,metrics:eventMetrics,status:"failed"});
+        console.error("Automatic campaign optimization failed",campaign.id,error);
+      }
+    }
+  }
+  return {paused,skipped:false};
+}
