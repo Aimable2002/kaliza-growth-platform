@@ -198,6 +198,25 @@ function BusinessPage() {
         </div>
       )}
       <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><div className="flex items-center gap-2"><Brain className="h-5 w-5 text-muted-foreground"/><h2 className="text-xl font-semibold">What Kaliza knows about this business</h2></div><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Business knowledge is isolated from your other businesses. Review extracted facts, confirm what is accurate and reject anything outdated or incorrect. Each change is recorded.</p></div>
+        {knowledge.isLoading?<p className="text-sm text-muted-foreground">Loading business knowledge…</p>:knowledge.isError?<p className="text-sm text-destructive">Business knowledge could not be loaded.</p>:knowledge.data?.length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {knowledge.data.map((item:any)=><article key={item.id} className="space-y-2 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{item.category.replaceAll("_"," ")} · {item.knowledge_key}</p><StatusBadge status={item.fact_status==="confirmed"?"active":item.fact_status==="rejected"?"failed":"pending"}>{item.fact_status.replaceAll("_"," ")}</StatusBadge></div>
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{typeof item.value==="string"?item.value:JSON.stringify(item.value,null,2).slice(0,1600)}</p>
+              <p className="text-xs text-muted-foreground">Confidence {Math.round(Number(item.confidence)*100)}% · Version {item.version} · Source {item.source_type}</p>
+              <div className="flex flex-wrap gap-2">
+                {item.fact_status!=="confirmed"&&<Button size="sm" variant="outline" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"confirmed"})} disabled={reviewKnowledge.isPending}>Confirm fact</Button>}
+                {item.fact_status!=="rejected"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"rejected"})} disabled={reviewKnowledge.isPending}>Reject / outdated</Button>}
+                {item.fact_status==="rejected"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"needs_confirmation"})} disabled={reviewKnowledge.isPending}>Restore for review</Button>}
+              </div>
+            </article>)}
+          </div>
+        ):<EmptyState icon={Brain} title="Business knowledge will build over time" description="As you work with Kaliza and upload documents, useful business facts and lessons will appear here for review."/>}
+        {reviewKnowledge.error&&<p role="alert" className="text-sm text-destructive">{reviewKnowledge.error.message}</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
         <div className="flex items-start gap-3"><FileText className="mt-1 h-5 w-5 text-muted-foreground"/><div><h2 className="text-xl font-semibold">Business documents and knowledge</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Upload business documents, price lists, menus, product catalogues or brand guides. Kaliza extracts useful information, stores the original file privately and indexes the knowledge for this business only.</p></div></div>
         <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><Label htmlFor="business-artifact">Add a business document</Label><Input id="business-artifact" type="file" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,text/csv,application/json,image/png,image/jpeg,image/webp" onChange={e=>setSelectedFile(e.target.files?.[0]??null)} className="mt-2 max-w-xl"/>
