@@ -15,7 +15,8 @@ export function calculateDeposit(grossMinor: number, feeRate: number): DepositBr
 }
 
 export function formatMoney(minor: number, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100);
+  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / Math.pow(10, digits));
 }
 
 export type LedgerType =
