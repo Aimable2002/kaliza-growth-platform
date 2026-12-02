@@ -129,7 +129,7 @@ create table if not exists public.subscriptions (
   updated_at timestamptz not null default now()
 );
 create index if not exists subscriptions_user_status_idx on public.subscriptions(user_id,status);\ncreate unique index if not exists subscriptions_one_active_per_user_idx on public.subscriptions(user_id) where status='active';\ncreate unique index if not exists subscriptions_provider_id_idx on public.subscriptions(provider_subscription_id) where provider_subscription_id is not null;
-alter table public.subscriptions add column if not exists provider_plan_id text;\nalter table public.subscriptions add column if not exists customer_email text;\nalter table public.subscriptions add column if not exists currency text;\nalter table public.subscriptions add column if not exists amount_minor bigint;
+alter table public.subscriptions add column if not exists provider_plan_id text;\nalter table public.subscriptions add column if not exists customer_email text;\nalter table public.subscriptions add column if not exists currency text;\nalter table public.subscriptions add column if not exists amount_minor bigint;\nalter table public.subscriptions add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 8);
 alter table public.subscriptions enable row level security;
 grant select on public.subscriptions to authenticated;
 grant all on public.subscriptions to service_role;
