@@ -128,8 +128,8 @@ create table if not exists public.subscriptions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists subscriptions_user_status_idx on public.subscriptions(user_id,status);
-alter table public.subscriptions add column if not exists provider_plan_id text;
+create index if not exists subscriptions_user_status_idx on public.subscriptions(user_id,status);\ncreate unique index if not exists subscriptions_one_active_per_user_idx on public.subscriptions(user_id) where status='active';\ncreate unique index if not exists subscriptions_provider_id_idx on public.subscriptions(provider_subscription_id) where provider_subscription_id is not null;
+alter table public.subscriptions add column if not exists provider_plan_id text;\nalter table public.subscriptions add column if not exists customer_email text;\nalter table public.subscriptions add column if not exists currency text;\nalter table public.subscriptions add column if not exists amount_minor bigint;
 alter table public.subscriptions enable row level security;
 grant select on public.subscriptions to authenticated;
 grant all on public.subscriptions to service_role;
@@ -657,4 +657,47 @@ begin
 end $$;
 revoke all on function public.kaliza_admin_withdrawal_action(uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.kaliza_admin_withdrawal_action(uuid,text,text,text) to service_role;
+
+\n
+create or replace function public.kaliza_apply_subscription_renewal(p_subscription_id uuid,p_provider_transaction_id text)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare s public.subscriptions%rowtype; p public.subscription_plans%rowtype; inserted_id uuid;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if coalesce(p_provider_transaction_id,'')='' then raise exception 'provider transaction reference required'; end if;
+  select * into s from public.subscriptions where id=p_subscription_id for update;
+  if not found then raise exception 'subscription not found'; end if;
+  select * into p from public.subscription_plans where id=s.plan_id;
+  if not found then raise exception 'subscription plan not found'; end if;
+  insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+    values(s.user_id,'subscription','subscription_grant',p.included_credits,
+      'subscription-renewal:'||p_provider_transaction_id,'Verified recurring subscription payment')
+    on conflict(idempotency_key) do nothing returning id into inserted_id;
+  if inserted_id is null then return false; end if;
+  insert into public.ai_credit_accounts(user_id,subscription_credits) values(s.user_id,p.included_credits)
+    on conflict(user_id) do update set subscription_credits=excluded.subscription_credits,updated_at=now();
+  update public.subscriptions set status='active',current_period_start=now(),
+    current_period_end=now()+case when p.billing_period='yearly' then interval '1 year' else interval '1 month' end,
+    updated_at=now() where id=s.id;
+  return true;
+end $$;
+revoke all on function public.kaliza_apply_subscription_renewal(uuid,text) from public,anon,authenticated;
+grant execute on function public.kaliza_apply_subscription_renewal(uuid,text) to service_role;
+
+create or replace function public.kaliza_set_subscription_status(p_subscription_id uuid,p_status text)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare s public.subscriptions%rowtype; balance integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_status not in ('past_due','cancelled','expired') then raise exception 'invalid subscription status'; end if;
+  select * into s from public.subscriptions where id=p_subscription_id for update;
+  if not found then return false; end if;
+  update public.subscriptions set status=p_status,updated_at=now() where id=s.id;
+  if p_status in ('cancelled','expired') then
+    update public.ai_credit_accounts set subscription_credits=0,updated_at=now() where user_id=s.user_id;
+  end if;
+  return true;
+end $$;
+revoke all on function public.kaliza_set_subscription_status(uuid,text) from public,anon,authenticated;
+grant execute on function public.kaliza_set_subscription_status(uuid,text) to service_role;
 
