@@ -1,6 +1,6 @@
 export type ProviderJson = Record<string, unknown>;
 
-export async function providerJson<T extends ProviderJson = ProviderJson>(
+export async function providerJson<T extends object = ProviderJson>(
   url: string,
   init: RequestInit,
 ): Promise<T> {
