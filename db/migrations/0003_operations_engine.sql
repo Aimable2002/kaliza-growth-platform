@@ -537,7 +537,7 @@ begin
         select p.user_id,sp.id,'active',now(),now()+case when sp.billing_period='yearly' then interval '1 year' else interval '1 month' end
         from public.subscription_plans sp where sp.id=p.subscription_plan_id;
     end if;
-    select included_credits into included_credits from public.subscription_plans where id=p.subscription_plan_id;
+    select sp.included_credits into included_credits from public.subscription_plans sp where sp.id=p.subscription_plan_id;
     select subscription_credits into old_subscription_credits from public.ai_credit_accounts where user_id=p.user_id;
     if not cfg.subscription_credit_rollover_enabled and coalesce(old_subscription_credits,0)>0 then
       insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
