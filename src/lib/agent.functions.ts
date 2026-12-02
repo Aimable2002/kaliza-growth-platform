@@ -57,7 +57,15 @@ async function getUser(token:string){
   if(error||!data.user)throw new Error("Your session has expired. Sign in again.");
   return data.user;
 }
-async function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
+
+async function recordOpenRouterHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
+  await admin.from("provider_health").upsert({
+    provider:"openrouter",status,last_checked_at:new Date().toISOString(),
+    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error:null}:{last_error:(error??"OpenRouter request failed").slice(0,500)}),
+    updated_at:new Date().toISOString(),
+  });
+}
+\nasync function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
   const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
     method:"POST",
     headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
@@ -276,7 +284,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
   try{
-    const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
+    const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);\n    await recordOpenRouterHealth(admin,"healthy");
     const usage=completionUsage(first,inputRate,outputRate);
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
@@ -325,7 +333,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
         }
       }
       try{
-        const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);
+        const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);\n        await recordOpenRouterHealth(admin,"healthy");
         const secondUsage=completionUsage(second,inputRate,outputRate);
         totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
         lastModel=second.model??lastModel;
