@@ -187,7 +187,7 @@ async function executeAgentTool(input:{
       }).eq("id",saved.id).eq("business_id",businessId);
       embeddingIndexed=!embeddingError;
       usage={providerCost:embedded.providerCost,inputTokens:embedded.inputTokens,requestId:embedded.requestId,model:embedded.model};
-    }catch(embeddingError){embeddingOutcomeUnknown=true;console.warn("Business knowledge embedding deferred; agent credits remain reserved",embeddingError);}
+    }catch(embeddingError){embeddingOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",embeddingError instanceof Error?embeddingError.message:"Business knowledge embedding failed");console.warn("Business knowledge embedding deferred; agent credits remain reserved",embeddingError);}
     return {saved:true,version:saved.version,factStatus:saved.fact_status,embeddingIndexed,...(usage?{_usage:usage}:{}),...(embeddingOutcomeUnknown?{_needsAttention:true}:{})};
   }
   if(name==="generate_business_image"){
@@ -490,7 +490,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
           }).eq("id",fact.id).eq("business_id",business.id);
           totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
           if(indexError)console.warn("Business fact embedding could not be saved",indexError);
-        }catch(indexError){providerOutcomeUnknown=true;console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
+        }catch(indexError){providerOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",indexError instanceof Error?indexError.message:"Business fact embedding failed");console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
       }
       await recordOpenRouterHealth(admin,"healthy");
     }catch(memoryError){
@@ -564,6 +564,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         reply=second.choices?.[0]?.message?.content?.trim()??"";
       }catch(error){
         if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
+        await recordOpenRouterHealth(admin,"degraded",error instanceof Error?error.message:"Final synthesis failed");
         console.error("Agent final synthesis failed after tool execution",error);
       }
     }else{
@@ -571,6 +572,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     }
   }catch(error){
     if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
+    await recordOpenRouterHealth(admin,"degraded",error instanceof Error?error.message:"Agent execution failed");
     console.error("Agent execution failed",error);
     return await handleTaskFailure("provider_or_tool","Kaliza could not complete this request.","provider");
   }
