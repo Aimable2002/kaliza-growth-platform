@@ -560,6 +560,7 @@ begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   v_owner_id := p_user_id;
   if v_owner_id is null then raise exception 'user is required'; end if;
+  if p_request_id is null then raise exception 'withdrawal request id required'; end if;
   if p_amount_minor <= 0 then raise exception 'invalid withdrawal amount'; end if;
   perform 1 from public.businesses where id=p_business_id and owner_id=v_owner_id for update;
   if not found then raise exception 'business access denied'; end if;
@@ -630,6 +631,7 @@ create or replace function public.kaliza_reserve_campaign_budget(
 declare cfg public.platform_config%rowtype; v_owner uuid; v_status text; available bigint; campaign_id uuid; existing_campaign public.campaigns%rowtype;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_request_id is null then raise exception 'campaign request id required'; end if;
   if p_budget_minor <= 0 then raise exception 'invalid campaign budget'; end if;
   select * into existing_campaign from public.campaigns where request_id=p_request_id;
   if found then
