@@ -16,7 +16,7 @@ async function userFromToken(token:string){
 function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
-type OpenRouterImageModel={id:string;name?:string;supported_parameters:string[]};
+type OpenRouterImageModel={id:string;name?:string;supported_parameters:Record<string,unknown>};
 type OpenRouterVideoModel={id:string;name?:string;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
 let imageModelCache:{models:OpenRouterImageModel[];expiresAt:number}|null=null;
 export export async function fetchOpenRouterImageModels(){
@@ -31,7 +31,7 @@ export export async function fetchOpenRouterImageModels(){
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
-    const supported=Array.isArray(model["supported_parameters"])?model["supported_parameters"].filter((value):value is string=>typeof value==="string"):[];
+    const supported=model["supported_parameters"]&&typeof model["supported_parameters"]==="object"&&!Array.isArray(model["supported_parameters"])?model["supported_parameters"] as Record<string,unknown>:{};
     return [{id,...(typeof name==="string"?{name}:{}),supported_parameters:supported}];
   });
   imageModelCache={models,expiresAt:Date.now()+5*60*1000};
@@ -66,7 +66,7 @@ export async function generateBusinessImage(input:{
   const imageModels=await fetchOpenRouterImageModels();
   const selectedImageModel=imageModels.find(model=>model["id"]===config.image_default_model);
   if(!selectedImageModel)throw new Error("The configured OpenRouter image model is no longer available. An administrator must select an active model.");
-  const supportedImageParameters=new Set(selectedImageModel.supported_parameters);
+  const supportedImageParameters=selectedImageModel.supported_parameters;
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
@@ -92,8 +92,8 @@ export async function generateBusinessImage(input:{
         ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
       body:JSON.stringify({
         model:config.image_default_model,prompt,
-        ...(supportedImageParameters.has("quality")?{quality}:{}),
-        ...(supportedImageParameters.has("aspect_ratio")?{aspect_ratio:aspectRatio}:{}),
+        ...(supportedImageParameters["quality"]?{quality}:{}),
+        ...(supportedImageParameters["aspect_ratio"]?{aspect_ratio:aspectRatio}:{}),
       }),
       signal:AbortSignal.timeout(120000),
     });}catch{providerOutcomeUnknown=true;throw new Error("OpenRouter did not confirm whether the image generation request was accepted. Credits remain reserved for reconciliation.");}
