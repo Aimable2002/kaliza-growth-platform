@@ -75,7 +75,7 @@ function SettingsPage() {
   });
 
   async function save() {
-    setSaving(true); setNotice(null); setError(null);
+    if(preferences.smsEnabled&&!phoneVerified){setError("Verify your phone number before enabling SMS notifications.");return;}\n    setSaving(true); setNotice(null); setError(null);
     const { error: authError } = await supabase.auth.updateUser({ data: { full_name: name.trim() } });
     if (authError) {
       setError("Account details could not be saved. Please try again.");
@@ -111,7 +111,7 @@ function SettingsPage() {
           <div className="space-y-2"><Label htmlFor="name">Full name</Label><Input id="name" value={name} onChange={(e) => setName(e.target.value)} disabled={loading} /></div>
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="phone">Verified phone number for SMS alerts</Label>
-            <div className="flex flex-col gap-2 sm:flex-row"><Input id="phone" type="tel" value={phone} onChange={e=>{setPhone(e.target.value);if(e.target.value!==verifiedPhone)setPhoneVerified(false);setChallengeId(null);}} disabled={loading} placeholder="+250…" />
+            <div className="flex flex-col gap-2 sm:flex-row"><Input id="phone" type="tel" value={phone} onChange={e=>{setPhone(e.target.value);if(e.target.value!==verifiedPhone){setPhoneVerified(false);setPreferences(current=>({...current,smsEnabled:false}));}setChallengeId(null);}} disabled={loading} placeholder="+250…" />
               <Button type="button" variant="outline" onClick={()=>sendVerification.mutate()} disabled={loading||sendVerification.isPending||!/^\+[1-9]\d{7,14}$/.test(phone.trim())||(phoneVerified&&phone.trim()===verifiedPhone)}>{sendVerification.isPending?"Sending code…":phoneVerified&&phone===verifiedPhone?"Verified":"Send verification code"}</Button>
             </div>
             {phoneVerified&&phone===verifiedPhone?<p className="text-xs text-success">This number is verified and eligible for Bird SMS notifications.</p>:<p className="text-xs text-muted-foreground">Enter an international number in E.164 format, for example +2507XXXXXXXX, then verify it before enabling SMS.</p>}
