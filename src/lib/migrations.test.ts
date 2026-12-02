@@ -10,7 +10,7 @@ function collectSourceFiles(directory: string): string[] {
   return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(entry => {
     const relative = directory + "/" + entry.name;
     if (entry.isDirectory()) return collectSourceFiles(relative);
-    return /\\.(ts|tsx|mts)$/.test(entry.name) ? [relative] : [];
+    return /\.(ts|tsx|mts)$/.test(entry.name) ? [relative] : [];
   });
 }
 const applicationSources = [...collectSourceFiles("src"), ...collectSourceFiles("netlify/functions")]
