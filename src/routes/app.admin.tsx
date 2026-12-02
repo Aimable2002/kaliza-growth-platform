@@ -133,7 +133,6 @@ function AdminPage() {
   if(access.isError) return <p role="alert" className="py-12 text-sm text-destructive">Administrator access could not be verified.</p>;
   if(!access.data) return <div className="mx-auto max-w-lg py-16 text-center"><ShieldCheck className="mx-auto h-9 w-9 text-muted-foreground"/><h1 className="mt-4 text-2xl font-semibold">Administrator access required</h1><p className="mt-2 text-sm text-muted-foreground">Access is checked against Supabase, not the browser interface.</p></div>;
 
-  const moneyFactor=10**(config.data?.currency_precision??2);
   return (
     <div className="mx-auto max-w-5xl space-y-9">
       <header>
