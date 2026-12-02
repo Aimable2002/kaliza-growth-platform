@@ -458,3 +458,44 @@ export async function applyCampaignOptimizationPolicies(admin:ReturnType<typeof 
   }
   return {paused,skipped:false};
 }
+
+
+export const resumeTrafficCampaign=createServerFn({method:"POST"})
+.inputValidator(authSchema.extend({campaignId:z.string().uuid(),requestId:z.string().uuid()}))
+.handler(async ({data})=>{
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled by deployment configuration.");
+  const user=await resolveUser(data.accessToken);
+  const admin=getAdminClient();
+  const [{data:business},{data:config},{data:campaign}]=await Promise.all([
+    admin.from("businesses").select("id,owner_id,marketing_status").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
+    admin.from("platform_config").select("meta_execution_enabled,min_active_balance_minor").eq("id",true).single(),
+    admin.from("campaigns").select("id,business_id,created_by,status,provider_campaign_id,budget_minor,reserved_minor,currency,manually_paused,pause_reason")
+      .eq("id",data.campaignId).eq("business_id",data.businessId).maybeSingle(),
+  ]);
+  if(!business||!campaign)throw new Error("Campaign or business was not found.");
+  if(!config?.meta_execution_enabled)throw new Error("Meta execution is disabled by an administrator.");
+  if(business.marketing_status!=="active")throw new Error("Marketing is paused for this business. Resolve the wallet or withdrawal state before resuming.");
+  if(campaign.status!=="paused"||!campaign.provider_campaign_id)throw new Error("Only a successfully created paused campaign can be resumed.");
+  const {data:performance,error:performanceError}=await admin.from("campaign_performance").select("spend_minor").eq("campaign_id",campaign.id);
+  if(performanceError)throw new Error("Campaign spend could not be reconciled before resuming.");
+  const spent=(performance??[]).reduce((sum,row)=>sum+Number(row.spend_minor??0),0);
+  const remaining=Number(campaign.budget_minor)-spent;
+  if(remaining<=0)throw new Error("The campaign has no remaining budget and cannot be resumed.");
+  const {error:reserveError}=await admin.rpc("kaliza_reserve_campaign_resume",{
+    p_user_id:user.id,p_business_id:data.businessId,p_campaign_id:campaign.id,p_request_id:data.requestId,p_budget_minor:remaining,
+  });
+  if(reserveError)throw new Error(reserveError.message||"Remaining campaign budget could not be reserved.");
+  try{
+    await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"ACTIVE"},
+      "campaign:"+campaign.id+":resume:"+data.requestId);
+    const {error:updateError}=await admin.from("campaigns").update({
+      status:"active",pause_reason:null,manually_paused:false,updated_at:new Date().toISOString(),
+    }).eq("id",campaign.id);
+    if(updateError)throw new Error("Meta resumed the campaign but Kaliza could not update its local status. Administrator reconciliation is required.");
+    await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign resumed",body:"The campaign has been resumed with its remaining budget re-reserved.",idempotencyKey:"campaign:"+campaign.id+":resumed:"+data.requestId});
+    return {ok:true as const,campaignId:campaign.id,remainingBudgetMinor:remaining};
+  }catch(error){
+    await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign resume failed; reserved allocation released."});
+    throw error;
+  }
+});
