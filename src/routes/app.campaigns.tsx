@@ -25,7 +25,7 @@ export const Route=createFileRoute("/app/campaigns")({
 
 type Campaign= {
   id:string;name:string;objective:string;status:string;pause_reason:string|null;budget_minor:number;currency:string;
-  provider_campaign_id:string|null;created_at:string;
+  provider_campaign_id:string|null;reserved_minor:number;created_at:string;
   campaign_performance?:Array<{date:string;impressions:number;reach:number;clicks:number;spend_minor:number;results:number;frequency:number|null;cpc_minor:number|null;cost_per_result_minor:number|null}>;
 };
 
@@ -109,7 +109,7 @@ function CampaignsPage(){
   const pausedRows=all.filter(c=>c.status==="paused"||c.status==="pending_approval");
   const historyRows=all.filter(c=>["completed","failed"].includes(c.status));
   const totalSpend=all.reduce((sum,c)=>sum+(c.campaign_performance??[]).reduce((s,p)=>s+Number(p.spend_minor),0),0);
-  const totalReserved=all.filter(c=>["active","paused","pending_approval"].includes(c.status)).reduce((s,c)=>s+Number(c.budget_minor),0);
+  const totalReserved=all.reduce((s,c)=>s+Number(c.reserved_minor??0),0);
   const currency=config.data?.currency??"USD";
 
   const renderRows=(rows:Campaign[],emptyTitle:string,emptyDescription:string)=>rows.length?(
@@ -125,7 +125,7 @@ function CampaignsPage(){
             <p className="mt-1 text-xs text-muted-foreground">{c.objective.replaceAll("_"," ")} · {c.currency} · Created {new Date(c.created_at).toLocaleDateString()}</p>
             {c.pause_reason&&<p className="mt-2 text-xs text-muted-foreground">Status detail: {c.pause_reason.replaceAll("_"," ")}</p>}
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-              <span>Budget reserved <strong className="num text-foreground">{formatMoney(c.budget_minor,c.currency)}</strong></span>
+              <span>Total budget <strong className="num text-foreground">{formatMoney(c.budget_minor,c.currency)}</strong></span><span>Still reserved <strong className="num text-foreground">{formatMoney(c.reserved_minor??0,c.currency)}</strong></span>
               <span>Spend reported <strong className="num text-foreground">{formatMoney(spend,c.currency)}</strong></span>
               <span>Impressions <strong className="num text-foreground">{impressions.toLocaleString()}</strong></span>
               <span>Clicks <strong className="num text-foreground">{clicks.toLocaleString()}</strong></span>
