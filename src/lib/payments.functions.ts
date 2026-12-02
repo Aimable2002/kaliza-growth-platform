@@ -267,8 +267,17 @@ export async function handleFlutterwaveWebhook(request:Request){
 
   const {data:intent}=reference?await admin.from("payment_intents").select("*").eq("reference",reference).maybeSingle():{data:null};
   if(intent && (event==="charge.failed"||event==="order.failed")){
-    await admin.from("payment_intents").update({status:"failed",provider_status:"failed",provider_payload:payload}).eq("id",intent.id);
-    await notifyKalizaUser({admin,userId:intent.user_id,businessId:intent.business_id,category:"payment",title:"Payment was not completed",body:"Flutterwave could not complete this payment. No advertising funds or AI credits were allocated.",idempotencyKey:`payment:${intent.id}:failed`});
+    // A failed V3 charge webhook can represent one failed attempt while the hosted checkout
+    // remains open for retries. Never fail the Kaliza intent on that event alone.
+    if(intent.provider_version==="v3"&&event==="charge.failed") return new Response("OK",{status:200});
+    const orderId=String(intent.provider_order_id??"");
+    if(orderId){
+      const order=await verifyFlutterwaveOrder(orderId);
+      if(["failed","voided"].includes(String(order.status))){
+        await admin.from("payment_intents").update({status:"failed",provider_status:String(order.status),provider_payload:payload}).eq("id",intent.id);
+        await notifyKalizaUser({admin,userId:intent.user_id,businessId:intent.business_id,category:"payment",title:"Payment was not completed",body:"Flutterwave confirmed that this payment order failed. No advertising funds or AI credits were allocated.",idempotencyKey:`payment:${intent.id}:failed`});
+      }
+    }
     return new Response("OK",{status:200});
   }
   if(intent){
@@ -280,11 +289,12 @@ export async function handleFlutterwaveWebhook(request:Request){
       await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(tx["id"]??transactionId),tx);
       return new Response("OK",{status:200});
     }
-    if(!transactionId) return new Response("Missing order ID",{status:400});
-    const order=await verifyFlutterwaveOrder(transactionId);
+    const orderId=String(intent.provider_order_id??"");
+    if(!orderId) return new Response("Payment order is still being recorded",{status:503});
+    const order=await verifyFlutterwaveOrder(orderId);
     const expected=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
     if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expected)>0.000001||!["completed","succeeded"].includes(String(order.status))) return new Response("Payment not verified",{status:200});
-    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(order.id??transactionId),order);
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(order.id??orderId),order);
     return new Response("OK",{status:200});
   }
 
