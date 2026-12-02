@@ -34,8 +34,7 @@ async function notifyKalizaUserInternal(input:{
     try{await admin.from("integration_health").upsert({provider:"bird",status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}});}catch(logError){console.error("Bird health logging failed",logError);}
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
-      idempotency_key:`${idempotencyKey}:sms`,status:"sent",provider_message_id:messageId,
-      sent_at:new Date().toISOString(),
+      idempotency_key:`${idempotencyKey}:sms`,status:"queued",provider_message_id:messageId,
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }catch(error){
     const message=error instanceof Error?error.message:"Bird SMS failed";
