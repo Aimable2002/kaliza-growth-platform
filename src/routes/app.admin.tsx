@@ -23,7 +23,7 @@ type Config = {
   ai_max_reservation_credits:number;ai_task_max_tokens:number;server_timezone:string;
   agent_enabled:boolean;payments_enabled:boolean;meta_execution_enabled:boolean;notifications_enabled:boolean;
   campaign_default_duration_days:number;campaign_optimizer_default_lookback_days:number;campaign_optimizer_default_min_clicks:number;campaign_optimizer_default_max_frequency:number;campaign_optimizer_default_cooldown_hours:number;campaign_optimizer_default_min_results:number;meta_currency_minor_unit_factor:number;
-  image_default_model:string;image_generation_max_reservation_credits:number;video_generation_max_reservation_credits:number;ai_artifact_max_reservation_credits:number;video_default_model:string|null;
+  image_default_model:string|null;image_generation_max_reservation_credits:number;video_generation_max_reservation_credits:number;ai_artifact_max_reservation_credits:number;video_default_model:string|null;
   video_default_duration_seconds:number;video_default_resolution:string;video_default_aspect_ratio:string;video_generate_audio:boolean;
 };
 
@@ -224,7 +224,7 @@ function AdminPage() {
     setTimezone(c.server_timezone);
     setCampaignDays(String(c.campaign_default_duration_days));setOptimizerLookback(String(c.campaign_optimizer_default_lookback_days));setOptimizerMinClicks(String(c.campaign_optimizer_default_min_clicks));setOptimizerMaxFrequency(String(c.campaign_optimizer_default_max_frequency));setOptimizerCooldown(String(c.campaign_optimizer_default_cooldown_hours));setOptimizerMinResults(String(c.campaign_optimizer_default_min_results));
     setMetaFactor(String(c.meta_currency_minor_unit_factor));
-    setImageModel(c.image_default_model);setVideoModel(c.video_default_model??"");setVideoDuration(String(c.video_default_duration_seconds));
+    setImageModel(c.image_default_model??"");setVideoModel(c.video_default_model??"");setVideoDuration(String(c.video_default_duration_seconds));
     setVideoResolution(c.video_default_resolution);setVideoAspect(c.video_default_aspect_ratio);setVideoAudio(c.video_generate_audio);
     setImageMaxCredits(String(c.image_generation_max_reservation_credits));setVideoMaxCredits(String(c.video_generation_max_reservation_credits));setArtifactMaxCredits(String(c.ai_artifact_max_reservation_credits));
     setAgentEnabled(c.agent_enabled);setPaymentsEnabled(c.payments_enabled);
