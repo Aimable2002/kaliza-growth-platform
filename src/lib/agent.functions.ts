@@ -162,6 +162,7 @@ async function executeAgentTool(input:{
     }).select("id,version,fact_status").single();
     if(error||!saved)throw new Error("Business knowledge could not be saved.");
     let embeddingIndexed=false;
+    let embeddingOutcomeUnknown=false;
     let usage:Record<string,unknown>|undefined;
     try{
       const embedded=await createOpenRouterEmbedding(parsed.category+" "+parsed.key+" "+JSON.stringify(parsed.value),embeddingModel,embeddingRate);
@@ -170,8 +171,8 @@ async function executeAgentTool(input:{
       }).eq("id",saved.id).eq("business_id",businessId);
       embeddingIndexed=!embeddingError;
       usage={providerCost:embedded.providerCost,inputTokens:embedded.inputTokens,requestId:embedded.requestId,model:embedded.model};
-    }catch(embeddingError){console.warn("Business knowledge embedding deferred",embeddingError);}
-    return {saved:true,version:saved.version,factStatus:saved.fact_status,embeddingIndexed,...(usage?{_usage:usage}:{})};
+    }catch(embeddingError){embeddingOutcomeUnknown=true;console.warn("Business knowledge embedding deferred; agent credits remain reserved",embeddingError);}
+    return {saved:true,version:saved.version,factStatus:saved.fact_status,embeddingIndexed,...(usage?{_usage:usage}:{}),...(embeddingOutcomeUnknown?{_needsAttention:true}:{})};
   }
   if(name==="generate_business_image"){
     const parsed=imageSchema.parse(args);
