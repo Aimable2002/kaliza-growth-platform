@@ -87,16 +87,17 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const {data:file,error:fileError}=await admin.storage.from(bucket).download(artifact.storage_path);
       if(fileError||!file)throw new Error("The uploaded business document could not be downloaded.");
       const bytes=new Uint8Array(await file.arrayBuffer());
-      let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number|null};
+      let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number;costSource:"provider"|"rate_estimate"};
       try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by,Number(config.ai_input_cost_per_million_usd),Number(config.ai_output_cost_per_million_usd));providerUsed=true;}
       catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
+      if(extracted.costSource!=="provider")providerOutcomeUnknown=true;
       let providerCost=extracted.cost??(
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
         extracted.outputTokens*Number(config.ai_output_cost_per_million_usd)
       )/1_000_000;
       let inputTokens=extracted.inputTokens;
       const outputTokens=extracted.outputTokens;
-      usageDetails.push({component_type:"document_extraction",provider_model:extracted.model,provider_request_id:extracted.requestId,input_tokens:extracted.inputTokens,output_tokens:extracted.outputTokens,provider_cost_usd:extracted.cost??providerCost});
+      usageDetails.push({component_type:"document_extraction",provider_model:extracted.model,provider_request_id:extracted.requestId,input_tokens:extracted.inputTokens,output_tokens:extracted.outputTokens,provider_cost_usd:extracted.cost??providerCost,cost_source:extracted.costSource});
       let embeddingVector:string|null=null,embeddingModel:string|null=null;
       try{
         const embedding=await createOpenRouterEmbedding(
@@ -105,7 +106,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         );
         embeddingVector=vectorLiteral(embedding.vector);embeddingModel=embedding.model;
         providerCost+=embedding.providerCost;inputTokens+=embedding.inputTokens;
-        usageDetails.push({component_type:"document_embedding",provider_model:embedding.model,provider_request_id:embedding.requestId,input_tokens:embedding.inputTokens,output_tokens:0,provider_cost_usd:embedding.providerCost});
+        if(embedding.costSource!=="provider")providerOutcomeUnknown=true;
+        usageDetails.push({component_type:"document_embedding",provider_model:embedding.model,provider_request_id:embedding.requestId,input_tokens:embedding.inputTokens,output_tokens:0,provider_cost_usd:embedding.providerCost,cost_source:embedding.costSource});
       }catch(embeddingError){providerOutcomeUnknown=true;console.warn("Artifact semantic indexing deferred; reservation held for reconciliation",embeddingError);}
       const retailValue=providerCost*Number(config.ai_retail_markup);
       const calculated=providerCost<=0?0:Math.max(1,Math.ceil(retailValue/Number(config.ai_credit_value_usd)));
