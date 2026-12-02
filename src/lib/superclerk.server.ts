@@ -41,7 +41,11 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
       let result:RunResult={};
       try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
       if(!poll.ok) throw new Error(String(result["message"]??"Could not read Meta run status."));
-      if(result.error || result.status==="failed") throw new Error(result.error?.message||"Meta operation failed.");
+      if(result["error"]){
+        const providerError=result["error"] as {message?:string;kind?:string};
+        throw new Error(providerError.message??providerError.kind??"Meta operation failed.");
+      }
+      if(result.status==="failed") throw new Error("Meta operation failed.");
       if(result.status==="succeeded" || result.status==="completed" || result.output) return result.output && typeof result.output==="object" ? result.output as RunResult : result;
     }
     throw new Error("The Meta operation is still processing. Check the campaign activity before retrying.");
