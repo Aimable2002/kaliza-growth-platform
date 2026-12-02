@@ -100,7 +100,7 @@ function completionUsage(payload:Completion,inputRate:number,outputRate:number){
   const providerReportedCost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0;
   const cost=providerReportedCost?payload.usage!.cost!:(input*inputRate+output*outputRate)/1_000_000;
   const known=providerReportedCost;
-  return {input,output,cost,known,costSource:providerReportedCost?"provider" as const:"rate_estimate" as const};
+  return {input,output,cost,known,costSource:providerReportedCost?"provider" as const:"estimated" as const};
 }
 
 async function settleAgentReservation(input:{
@@ -546,12 +546,12 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embeddingModel:String(config.ai_embedding_model),embeddingRate,
           });
           if(output["_needsAttention"]===true)providerOutcomeUnknown=true;
-          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number;requestId?:string|null;model?:string;costSource?:"provider"|"rate_estimate"}|undefined;
+          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number;requestId?:string|null;model?:string;costSource?:"provider"|"estimated"}|undefined;
           if(embeddingUsage){
             totalProviderCost+=Number(embeddingUsage.providerCost??0);
             totalInputTokens+=Number(embeddingUsage.inputTokens??0);
             if(embeddingUsage.costSource!=="provider")providerOutcomeUnknown=true;
-            providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0),cost_source:embeddingUsage.costSource??"rate_estimate"}));
+            providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0),cost_source:embeddingUsage.costSource??"estimated"}));
             const safeOutput={...output};delete safeOutput["_usage"];delete safeOutput["_needsAttention"];output=safeOutput;
           }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
