@@ -12,6 +12,9 @@ const createSchema=authSchema.extend({
   destinationUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a secure HTTPS destination URL."),
   imageUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a publicly accessible HTTPS image URL."),
   headline:z.string().trim().min(3).max(40),
+  primaryText:z.string().trim().min(5).max(4096),
+  callToAction:z.enum(["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]).default("LEARN_MORE"),
+  specialAdCategory:z.enum(["NONE","EMPLOYMENT","FINANCIAL_PRODUCTS_SERVICES","HOUSING","ISSUES_ELECTIONS_POLITICS","ONLINE_GAMBLING_AND_GAMING"]).default("NONE"),
   countryCode:z.string().regex(/^[A-Z]{2}$/),
   ageMin:z.number().int().min(18).max(65).default(18),
   ageMax:z.number().int().min(18).max(65).default(65),
@@ -56,6 +59,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   if(!business) throw new Error("Business access denied.");
   if(!config?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
   if(business.marketing_status==="withdrawal_pending") throw new Error("Marketing is frozen while a withdrawal is reconciled.");
+  if(data.specialAdCategory!=="NONE") throw new Error("This special-ad category requires its dedicated Meta compliance workflow. The standard traffic builder cannot safely launch it.");
   const accountId=centralMetaAccountId();
   const pageId=requiredEnv("SUPERCLERK_META_PAGE_ID");
   const durationDays=Number(config.campaign_default_duration_days);
@@ -68,6 +72,8 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   if(accountCurrency && accountCurrency!==config.currency) throw new Error("The central Meta ad account currency does not match Kaliza's advertising wallet currency.");
   const accountStatus=account?.["account_status"];
   if(accountStatus!==undefined && accountStatus!==1 && accountStatus!=="ACTIVE") throw new Error("The central Meta ad account is not active.");
+  const metaBudgetMinorUnits=Math.round(data.budgetMinor/Math.pow(10,Number(config.currency_precision))*Number(config.meta_currency_minor_unit_factor));
+  if(!Number.isSafeInteger(metaBudgetMinorUnits)||metaBudgetMinorUnits<=0) throw new Error("Campaign budget cannot be represented in Meta's currency units.");
 
   const {data:campaignId,error:reserveError}=await admin.rpc("kaliza_reserve_campaign_budget",{
     p_business_id:data.businessId,p_user_id:user.id,p_name:data.name,p_objective:"OUTCOME_TRAFFIC",p_budget_minor:data.budgetMinor,
@@ -76,8 +82,6 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     ?"This budget would take the business below its required active balance. Fund the wallet or reduce the budget."
     :"The campaign budget could not be reserved safely.");
 
-  const metaBudgetMinorUnits=Math.round(data.budgetMinor/Math.pow(10,Number(config.currency_precision))*Number(config.meta_currency_minor_unit_factor));
-  if(!Number.isSafeInteger(metaBudgetMinorUnits)||metaBudgetMinorUnits<=0) throw new Error("Campaign budget cannot be represented in Meta's currency units.");
   const created:{campaignId?:string;adSetId?:string;creativeId?:string;adId?:string}={};
   const startedAt=new Date(Date.now()+60_000);
   const endsAt=new Date(startedAt.getTime()+durationDays*24*60*60*1000);
@@ -97,6 +101,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
         publisher_platforms:["facebook","instagram"],
         targeting_automation:{advantage_audience:0},
       },
+      destinationType:"WEBSITE",bidStrategy:"LOWEST_COST_WITHOUT_CAP",
       startsAt:startedAt.toISOString(),endsAt:endsAt.toISOString(),
     });
     created.adSetId=resourceId(adSetOutput)??undefined;
@@ -104,7 +109,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
 
     const creativeOutput=await runMetaTool("meta_ads_create_ad_creative",{
       accountId,name:`${data.name} creative`,
-      content:{kind:"image",pageId,link:data.destinationUrl,imageUrl:data.imageUrl,headline:data.headline},
+      content:{kind:"image",pageId,link:data.destinationUrl,imageUrl:data.imageUrl,message:data.primaryText,headline:data.headline,callToAction:{type:data.callToAction,link:data.destinationUrl}},
       multiAdvertiser:"OPT_OUT",
     });
     created.creativeId=resourceId(creativeOutput)??undefined;
