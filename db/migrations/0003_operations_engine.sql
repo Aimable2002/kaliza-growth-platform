@@ -565,13 +565,13 @@ create policy "business owners delete their artifacts storage" on storage.object
 create or replace function public.kaliza_reserve_campaign_budget(
   p_business_id uuid,p_user_id uuid,p_name text,p_objective text,p_budget_minor bigint
 ) returns uuid language plpgsql security definer set search_path=public as $$
-declare cfg public.platform_config%rowtype; v_owner uuid; available bigint; campaign_id uuid;
+declare cfg public.platform_config%rowtype; v_owner uuid; v_status text; available bigint; campaign_id uuid;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   if p_budget_minor <= 0 then raise exception 'invalid campaign budget'; end if;
-  select owner_id,marketing_status into v_owner,available from public.businesses where id=p_business_id for update;
+  select owner_id,marketing_status into v_owner,v_status from public.businesses where id=p_business_id for update;
   if not found or v_owner <> p_user_id then raise exception 'business access denied'; end if;
-  if (select marketing_status from public.businesses where id=p_business_id) = 'withdrawal_pending' then raise exception 'marketing is frozen for withdrawal'; end if;
+  if v_status = 'withdrawal_pending' then raise exception 'marketing is frozen for withdrawal'; end if;
   select * into cfg from public.platform_config where id=true;
   select coalesce(sum(case
     when entry_type in ('net_allocation','adjustment','reservation_release') then amount_minor
