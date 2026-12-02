@@ -45,6 +45,7 @@ function AgentPage() {
   const { active } = useActiveBusiness();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,6 +60,18 @@ function AgentPage() {
         .order("updated_at", { ascending: false }).limit(30);
       if (error) throw error;
       return data ?? [];
+    },
+  });
+
+  const pendingTask = useQuery({
+    queryKey: ["agent-task", pendingTaskId],
+    enabled: !!pendingTaskId,
+    refetchInterval: 1500,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("agent_tasks")
+        .select("id,status,result_text,error_code").eq("id", pendingTaskId!).maybeSingle();
+      if (error) throw error;
+      return data;
     },
   });
 
@@ -80,11 +93,25 @@ function AgentPage() {
   }, [conversationId, storedMessages.data]);
 
   useEffect(() => {
+    const task = pendingTask.data;
+    if (!task || !pendingTaskId) return;
+    if (task.status === "completed" || task.status === "needs_attention") {
+      setPendingTaskId(null);
+      void qc.invalidateQueries({ queryKey: ["agent-messages", conversationId] });
+      if (task.status === "needs_attention") setNotice("Kaliza completed the response, but an operation needs administrator reconciliation.");
+    } else if (task.status === "failed") {
+      setPendingTaskId(null);
+      setNotice("Kaliza could not complete this request. Any reserved credits were handled by the configured failure policy.");
+    }
+  }, [pendingTask.data, pendingTaskId, conversationId, qc]);
+
+  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, notice]);
 
   useEffect(() => {
     setConversationId(null);
+    setPendingTaskId(null);
     setMessages([]);
     setNotice(null);
   }, [active?.id]);
@@ -119,7 +146,11 @@ function AgentPage() {
         return;
       }
       setConversationId(result.conversationId);
-      setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
+      if ("reply" in result && typeof result.reply === "string") {
+        setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
+      } else if ("taskId" in result && typeof result.taskId === "string") {
+        setPendingTaskId(result.taskId);
+      }
       if ("needsAttention" in result && result.needsAttention) setNotice("The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.");
       await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
     },
@@ -136,6 +167,7 @@ function AgentPage() {
 
   function newConversation() {
     setConversationId(null);
+    setPendingTaskId(null);
     setMessages([]);
     setNotice(null);
   }
@@ -210,7 +242,7 @@ function AgentPage() {
                   </div>
                 </div>
               ))}
-              {send.isPending && <div className="flex items-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Kaliza is thinking…</div>}
+              {(send.isPending || !!pendingTaskId) && <div className="flex items-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Kaliza is working on your request…</div>}
               <div ref={endRef} />
             </div>
           )}
@@ -221,10 +253,10 @@ function AgentPage() {
           <div className="mx-auto max-w-3xl rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/30">
             <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={12000}
               placeholder={active ? "Tell Kaliza what you're thinking…" : "Select a business first"}
-              disabled={!active || send.isPending} className="min-h-12 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0" aria-label="Message Kaliza" />
+              disabled={!active || send.isPending || !!pendingTaskId} className="min-h-12 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0" aria-label="Message Kaliza" />
             <div className="flex items-center justify-between gap-3 px-2 pb-1">
               <span className="text-[11px] text-muted-foreground">Kaliza will never claim an action it hasn't confirmed.</span>
-              <Button type="submit" size="icon" aria-label="Send message" disabled={!active || !draft.trim() || send.isPending}>
+              <Button type="submit" size="icon" aria-label="Send message" disabled={!active || !draft.trim() || send.isPending || !!pendingTaskId}>
                 {send.isPending ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
               </Button>
             </div>
