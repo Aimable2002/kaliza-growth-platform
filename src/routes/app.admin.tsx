@@ -53,7 +53,7 @@ function AdminPage() {
     queryKey:["admin-platform-config"],enabled:access.data===true,
     queryFn:async()=>{
       const {data,error}=await supabase.from("platform_config")
-        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_currency_minor_unit_factor,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
+        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_currency_minor_unit_factor,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
         .eq("id",true).single();
       if(error) throw error;
       return data as Config;
@@ -235,7 +235,7 @@ function AdminPage() {
         accessToken:session.session.access_token,
         marketing_fee_rate:fee/100,min_deposit_minor:Math.round(deposit*factor),min_active_balance_minor:Math.round(balance*factor),
         daily_free_ai_credits:daily,ai_credit_value_usd:value,ai_retail_markup:retail,
-        ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,ai_embedding_model:embeddingModel.trim(),ai_embedding_cost_per_million_usd:embedding,
+        ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,ai_embedding_model:embeddingModel.trim(),ai_embedding_cost_per_million_usd:embedding,subscription_credit_rollover_enabled:subscriptionRollover,
         ai_max_reservation_credits:reservation,ai_task_max_tokens:tokens,server_timezone:timezone.trim(),
         campaign_default_duration_days:days,campaign_optimizer_default_lookback_days:optLookback,campaign_optimizer_default_min_clicks:optClicks,campaign_optimizer_default_max_frequency:optFrequency,campaign_optimizer_default_cooldown_hours:optCooldown,campaign_optimizer_default_min_results:optResults,meta_currency_minor_unit_factor:metaUnit,
         image_generation_max_reservation_credits:imageMax,video_generation_max_reservation_credits:videoMax,ai_artifact_max_reservation_credits:artifactMax,
