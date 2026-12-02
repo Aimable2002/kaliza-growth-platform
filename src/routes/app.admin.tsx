@@ -1602,7 +1602,7 @@ function AdminPage() {
         </div>
         {(operations.data?.campaigns ?? []).length ? (
           <div className="divide-y divide-border/70 border-y border-border/70">
-            {(operations.data?.campaigns ?? []).map((campaign: any) => (
+            {(operations.data?.campaigns ?? []).map((campaign) => (
               <div
                 key={campaign.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
@@ -1650,7 +1650,7 @@ function AdminPage() {
         </div>
         {(operations.data?.payments ?? []).length ? (
           <div className="divide-y divide-border/70 border-y border-border/70">
-            {(operations.data?.payments ?? []).map((payment: any) => (
+            {(operations.data?.payments ?? []).map((payment) => (
               <div
                 key={payment.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
