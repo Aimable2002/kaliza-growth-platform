@@ -82,14 +82,14 @@ async function executeAgentTool(input:{
   if(name==="list_campaigns"){
     const parsed=campaignListSchema.parse(args);
     let query=admin.from("campaigns").select("id,name,objective,status,pause_reason,budget_minor,reserved_minor,currency,last_synced_at,created_at,campaign_performance(date,impressions,reach,clicks,spend_minor,results,result_type,frequency,cpc_minor,cost_per_result_minor)")
-      .eq("business_id",businessId).order("created_at",{ascending:false}).limit(30);
+      .eq("business_id",businessId).order("created_at",{ascending:false}).limit(10);
     if(parsed.status!=="all")query=query.eq("status",parsed.status);
     const {data,error}=await query;
     if(error)throw new Error("Campaign records could not be loaded.");
     return {campaigns:(data??[]).map(c=>({
       id:c.id,name:c.name,status:c.status,objective:c.objective,pauseReason:c.pause_reason,
       totalBudget:formatMoney(Number(c.budget_minor),c.currency),remainingReserved:formatMoney(Number(c.reserved_minor),c.currency),
-      lastSyncedAt:c.last_synced_at,createdAt:c.created_at,performance:c.campaign_performance??[],
+      lastSyncedAt:c.last_synced_at,createdAt:c.created_at,performance:(c.campaign_performance??[]).slice(-5),
     }))};
   }
   if(name==="get_advertising_wallet"){
@@ -167,10 +167,13 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     admin.from("agent_tasks").select("id,status,result_text,conversation_id").eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle(),
     admin.from("business_knowledge").select("category,knowledge_key,value,fact_status,confidence")
       .eq("business_id",business.id).in("fact_status",["confirmed","assumption","needs_confirmation"])
-      .order("updated_at",{ascending:false}).limit(60),
+      .order("updated_at",{ascending:false}).limit(30),
   ]);
   if(existingTask){
-    if(existingTask.status==="completed"&&existingTask.result_text)return {ok:true as const,conversationId:existingTask.conversation_id,reply:existingTask.result_text,creditsUsed:0,replayed:true};
+    if(["completed","needs_attention"].includes(existingTask.status)&&existingTask.result_text)
+      return {ok:true as const,conversationId:existingTask.conversation_id,reply:existingTask.result_text,creditsUsed:0,replayed:true,needsAttention:existingTask.status==="needs_attention"};
+    if(existingTask.status==="failed")
+      return {ok:false as const,code:"failed" as const,conversationId:existingTask.conversation_id,message:"The previous attempt failed. Send the message again to start a new task."};
     return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed. Refresh the conversation in a moment."};
   }
 
@@ -199,7 +202,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     business.goals&&"Goals: "+business.goals,business.challenges&&"Challenges: "+business.challenges,
     business.brand_preferences&&"Brand preferences: "+business.brand_preferences,
   ].filter(Boolean).join("\n");
-  const memoryContext=(knowledge??[]).map(item=>"["+item.fact_status+"; confidence "+item.confidence+"] "+item.category+"/"+item.knowledge_key+": "+JSON.stringify(item.value)).join("\n");
+  const memoryContext=(knowledge??[]).map(item=>"["+item.fact_status+"; confidence "+item.confidence+"] "+item.category+"/"+item.knowledge_key+": "+JSON.stringify(item.value).slice(0,800)).join("\n");
   const system="You are Kaliza, the business-growth manager for the selected business. You are an agent that can inspect business data, manage Meta campaigns and maintain business knowledge—not a generic chatbot. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n"+
     "You may execute tools only within this selected business. Never use information from another business. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n"+
     "EXECUTION RULES\n"+
@@ -273,6 +276,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
         if(existingEvent?.status==="succeeded"&&existingEvent.output){
           const output=existingEvent.output as Record<string,unknown>;
           toolResults.push({tool:call.function.name,output});
+          toolCallsLog.push({tool:call.function.name,status:"succeeded",output});
           messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
           continue;
         }
