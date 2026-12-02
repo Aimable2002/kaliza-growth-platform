@@ -88,13 +88,13 @@ export async function notifyKalizaUser(input:Parameters<typeof notifyKalizaUserI
 export async function notifyLowAdvertisingBalance(admin:SupabaseClient,businessId:string,userId:string){
   const [{data:entries,error:ledgerError},{data:config,error:configError}]=await Promise.all([
     admin.from("ledger_entries").select("entry_type,amount_minor").eq("business_id",businessId),
-    admin.from("platform_config").select("min_active_balance_minor,currency").eq("id",true).single(),
+    admin.from("platform_config").select("min_active_balance_minor,currency,server_timezone").eq("id",true).single(),
   ]);
   if(ledgerError||configError||!config)return;
   const summary=summariseLedger(entries??[]);
   const threshold=Number(config.min_active_balance_minor);
   if(summary.remainingMinor>threshold)return;
-  const day=new Date().toISOString().slice(0,10);
+  const day=new Date().toLocaleDateString("en-CA",{timeZone:config.server_timezone});
   await notifyKalizaUser({
     admin,userId,businessId,category:"balance",title:"Advertising balance is low",
     body:"Your available advertising allocation is "+formatMoney(summary.remainingMinor,config.currency)+
