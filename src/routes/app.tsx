@@ -1,6 +1,8 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
+import { Plus } from "lucide-react";
 import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, Wallet } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -25,13 +27,14 @@ const nav = [
 ] as const;
 
 function BusinessSwitcher() {
+  const { businesses, active } = useActiveBusiness();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-2.5 text-left hover:bg-sidebar-accent">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint/15 font-display text-sm font-bold text-mint">?</span>
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint/15 font-display text-sm font-bold text-mint">{active ? active.name.charAt(0).toUpperCase() : "+"}</span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-cloud">No business yet</span>
+            <span className="block truncate text-sm font-semibold text-cloud">{active?.name ?? "No business yet"}</span>
             <span className="block truncate text-xs text-sidebar-foreground/70">Switch business</span>
           </span>
           <ChevronsUpDown className="h-4 w-4 text-sidebar-foreground/60" />
@@ -40,10 +43,19 @@ function BusinessSwitcher() {
       <DropdownMenuContent className="w-60">
         <DropdownMenuLabel>Your businesses</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>Businesses appear after onboarding</DropdownMenuItem>
+        {businesses.map((b) => (
+          <DropdownMenuItem key={b.id} onSelect={() => setActiveBusiness(b.id)} className={b.id === active?.id ? "font-semibold" : ""}>{b.name}</DropdownMenuItem>
+        ))}
+        <DropdownMenuItem asChild><Link to="/app/onboarding"><Plus /> Add a business</Link></DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function MarketingStatus() {
+  const { active } = useActiveBusiness();
+  const label = active ? active.marketing_status.replace("_", " ") : "No business yet";
+  return <span className="hidden text-sm text-muted-foreground lg:block">Marketing status: <span className="font-medium capitalize text-foreground">{label}</span></span>;
 }
 
 function SignOutButton() {
@@ -100,7 +112,7 @@ function AppLayout() {
       <div className="flex min-w-0 flex-col pb-20 lg:pb-0">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/85 px-5 backdrop-blur-md">
           <Link to="/" className="lg:hidden"><Logo /></Link>
-          <span className="hidden text-sm text-muted-foreground lg:block">Marketing status: <span className="font-medium text-foreground">Not started</span></span>
+          <MarketingStatus />
           <div className="flex items-center gap-1">
             <Button asChild variant="ghost" size="icon" aria-label="Wallet"><Link to="/app/wallet"><Wallet /></Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Notifications"><Link to="/app/notifications"><Bell /></Link></Button>

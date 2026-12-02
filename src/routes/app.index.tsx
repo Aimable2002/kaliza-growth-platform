@@ -2,6 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Activity, Bot, LineChart, Megaphone, Sparkles, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, StatCard } from "@/components/app/kit";
+import { useActiveBusiness, walletQuery } from "@/lib/business";
+import { formatMoney } from "@/lib/finance";
+import { useQuery } from "@tanstack/react-query";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/app/")({
   head: () => ({
@@ -18,15 +22,27 @@ export const Route = createFileRoute("/app/")({
 });
 
 function HomePage() {
+  const { active, isLoading, error } = useActiveBusiness();
+  const wallet = useQuery({ ...walletQuery(active?.id ?? ""), enabled: !!active });
+  if (isLoading) return <Skeleton className="h-40 w-full rounded-2xl" />;
+  if (error) return <Panel><EmptyState icon={Activity} title="Couldn't load your business" description="Please refresh the page to try again." /></Panel>;
+  if (!active)
+    return (
+      <>
+        <PageHeader title="Good to see you" description="Let's set up your business so your agent can get to work." />
+        <Panel><EmptyState icon={Sparkles} title="Set up your first business" description="Tell Kaliza what you sell and who your customers are. It takes a few minutes." action={<Button asChild><Link to="/app/onboarding">Start setup</Link></Button>} /></Panel>
+      </>
+    );
+  const remaining = wallet.data ? formatMoney(wallet.data.summary.remainingMinor) : null;
   return (
     <>
       <PageHeader
-        title="Good to see you"
+        title={active.name}
         description="Here's where your business growth stands today."
         actions={<Button asChild><Link to="/app/agent"><Bot /> Ask your agent</Link></Button>}
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Available ad balance" value={null} hint="Net allocation after fees, minus spend" icon={Wallet} accent />
+        <StatCard label="Available ad balance" value={remaining} hint="Net allocation after fees, minus spend" icon={Wallet} accent />
         <StatCard label="Active campaigns" value={null} icon={Megaphone} />
         <StatCard label="Spend this month" value={null} hint="Actual Meta spend" icon={LineChart} />
         <StatCard label="Results this month" value={null} icon={Activity} />

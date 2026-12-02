@@ -13,3 +13,23 @@ describe("marketing fee deduction", () => {
     expect(() => calculateDeposit(1000, 1.2)).toThrow();
   });
 });
+
+import { summariseLedger } from "@/lib/finance";
+describe("wallet summary", () => {
+  it("$10 deposit at 2% leaves $9.80 remaining, not $10", () => {
+    const s = summariseLedger([
+      { entry_type: "deposit_gross", amount_minor: 1000 },
+      { entry_type: "marketing_fee", amount_minor: 20 },
+      { entry_type: "net_allocation", amount_minor: 980 },
+    ]);
+    expect(s.remainingMinor).toBe(980);
+  });
+  it("spend and reservations reduce the remaining balance", () => {
+    const s = summariseLedger([
+      { entry_type: "net_allocation", amount_minor: 980 },
+      { entry_type: "reservation", amount_minor: 500 },
+      { entry_type: "ad_spend", amount_minor: 100 },
+    ]);
+    expect(s.remainingMinor).toBe(380);
+  });
+});
