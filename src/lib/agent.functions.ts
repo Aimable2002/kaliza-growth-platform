@@ -16,7 +16,7 @@ const agentSchema=z.object({
   accessToken:z.string().min(20),requestId:z.string().uuid(),businessId:z.string().uuid(),
   conversationId:z.string().uuid().nullable().optional(),messages:z.array(messageSchema).min(1).max(16),
 });
-type AgentRequest=z.infer<typeof agentSchema>;
+export type AgentRequest=z.infer<typeof agentSchema>;
 type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
 type JsonObject={[key:string]:JsonValue};
 function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
