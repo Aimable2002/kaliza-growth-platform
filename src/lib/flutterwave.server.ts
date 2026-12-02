@@ -16,7 +16,7 @@ function baseUrl() {
   return (configured || "https://developersandbox-api.flutterwave.com").replace(/\/$/, "");
 }
 
-export async function flutterwaveRequest<T extends Record<string, unknown>>(
+export async function flutterwaveRequest<T extends object>(
   path: string,
   options: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {},
 ): Promise<FlutterwaveEnvelope<T>> {
