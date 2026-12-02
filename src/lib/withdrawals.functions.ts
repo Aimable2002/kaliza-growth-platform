@@ -60,7 +60,7 @@ export const adminWithdrawalAction=createServerFn({method:"POST"}).inputValidato
     p_withdrawal_id:data.withdrawalId,p_action:data.action,p_admin_note:data.note??null,p_payout_reference:data.payoutReference??null,
   });
   if(error) throw new Error(error.message);
-  const {data:withdrawal}=await admin.from("withdrawal_requests").select("user_id,business_id,requested_minor,currency").eq("id",data.withdrawalId).maybeSingle();
+  const {data:withdrawal}=await admin.from("withdrawal_requests").select("user_id,business_id,requested_minor,currency,status").eq("id",data.withdrawalId).maybeSingle();
   if(withdrawal){
     const messages={
       resolve:["Withdrawal reconciliation completed","Your withdrawal is ready for administrator approval."],
@@ -72,5 +72,9 @@ export const adminWithdrawalAction=createServerFn({method:"POST"}).inputValidato
     const [title,body]=messages[data.action];
     await notifyKalizaUser({admin,userId:withdrawal.user_id,businessId:withdrawal.business_id,category:"withdrawal",title,body,idempotencyKey:`withdrawal:${data.withdrawalId}:${data.action}`});
   }
+  await admin.from("admin_audit_log").insert({
+    actor_user_id:user.id,action:"withdrawal_"+data.action,entity_type:"withdrawal",entity_id:data.withdrawalId,
+    details:{status:withdrawal?.status??null,note:data.note??"",payout_reference:data.payoutReference??""},
+  });
   return {ok:true as const,action:data.action};
 });
