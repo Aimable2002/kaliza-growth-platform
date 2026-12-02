@@ -6,6 +6,8 @@ The authenticated application creates a business-scoped conversation and queues 
 
 The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
 
+The scheduled function `kaliza-maintenance-schedule` dispatches the longer-running `kaliza-maintenance` background worker every 15 minutes (UTC). It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. Netlify scheduled functions run automatically only on published deploys; use the Netlify Functions UI **Run now** action for a manual check on a deploy preview.
+
 ## Database
 
 Apply these migrations in numeric order before enabling the agent:
