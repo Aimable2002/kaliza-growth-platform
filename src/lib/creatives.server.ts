@@ -17,7 +17,7 @@ function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
 let imageModelCache:{models:Array<Record<string,unknown>>;expiresAt:number}|null=null;
-async function fetchOpenRouterImageModels(){
+export async function fetchOpenRouterImageModels(){
   if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
   const response=await fetch("https://openrouter.ai/api/v1/images/models",{
     headers:{Accept:"application/json",Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},
