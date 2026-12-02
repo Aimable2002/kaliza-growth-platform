@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
 import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
+import { adminReconcilePaymentIntent } from "@/lib/payments.functions";
 import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import { getAdminOperations, listAdminUsers, updateAdminUserRole, savePlatformConfig } from "@/lib/admin.functions";
@@ -136,6 +137,19 @@ function AdminPage() {
       return data??[];
     },
   });
+  const paymentReconcile=useMutation({
+    mutationFn:async(paymentIntentId:string)=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return adminReconcilePaymentIntent({data:{accessToken:session.session.access_token,paymentIntentId}});
+    },
+    onSuccess:async result=>{
+      if(result.ok){setNotice("Payment provider status verified and account allocation completed.");setErrorText(null);}
+      else{setNotice(null);setErrorText(result.message);}
+      await qc.invalidateQueries({queryKey:["admin-operations"]});await qc.invalidateQueries({queryKey:["admin-overview"]});
+    },
+    onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Payment reconciliation failed.");},
+  });
+
   const withdrawalAction=useMutation({
     mutationFn:async(input:{id:string;action:"resolve"|"approve"|"processing"|"reject"|"paid"})=>{
       const {data:session}=await supabase.auth.getSession();
@@ -440,6 +454,24 @@ function AdminPage() {
             </div>)}
           </div>
         ):<p className="text-sm text-muted-foreground">No agent tasks have been recorded.</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Payment reconciliation</h2><p className="mt-1 text-sm text-muted-foreground">Pending checkouts and provider outcomes that need verification before funds or credits are allocated.</p></div>
+        {(operations.data?.payments??[]).length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.payments??[]).map((payment:any)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div className="min-w-0">
+                <p className="font-medium">{payment.businesses?.name??payment.purpose.replaceAll("_"," ")} · {formatMoney(Number(payment.amount_minor)/Math.pow(10,Number(payment.currency_precision??2)),payment.currency)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{payment.reference} · {payment.provider_version} · {payment.status}{payment.provider_status==="outcome_unknown"?" · provider outcome unknown":""}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{new Date(payment.created_at).toLocaleString()}</p>
+              </div>
+              <Button size="sm" variant="outline" disabled={paymentReconcile.isPending} onClick={()=>paymentReconcile.mutate(payment.id)}>
+                {paymentReconcile.isPending?"Verifying…":"Verify provider"}
+              </Button>
+            </div>)}
+          </div>
+        ):<p className="text-sm text-muted-foreground">No pending payment checkouts.</p>}
       </section>
 
       <section className="space-y-5 border-t border-border/70 pt-7">
