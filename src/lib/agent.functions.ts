@@ -319,6 +319,22 @@ export const runBusinessAgent=createServerFn({method:"POST"})
         );
       }
       toolCallsLog.push({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model});
+      const {data:pendingFacts}=await admin.from("business_knowledge").select("id,category,knowledge_key,value")
+        .eq("business_id",business.id).is("embedding",null).in("fact_status",["confirmed","assumption","needs_confirmation"])
+        .order("updated_at",{ascending:false}).limit(3);
+      for(const fact of pendingFacts??[]){
+        try{
+          const factEmbedding=await createOpenRouterEmbedding(
+            String(fact.category)+" "+String(fact.knowledge_key)+" "+JSON.stringify(fact.value).slice(0,4000),
+            String(config.ai_embedding_model),embeddingRate,
+          );
+          const {error:indexError}=await admin.from("business_knowledge").update({
+            embedding:vectorLiteral(factEmbedding.vector),embedding_model:factEmbedding.model,
+          }).eq("id",fact.id).eq("business_id",business.id);
+          totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
+          if(indexError)console.warn("Business fact embedding could not be saved",indexError);
+        }catch(indexError){console.warn("Business fact indexing deferred",indexError);}
+      }
       await recordOpenRouterHealth(admin,"healthy");
     }catch(memoryError){
       console.warn("Semantic business memory retrieval fell back to recent facts",memoryError);
