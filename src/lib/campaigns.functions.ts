@@ -93,7 +93,7 @@ export async function executeMetaTrafficCampaign(
     const {data:existing}=await admin.from("campaigns").select("status,provider_campaign_id,provider_data").eq("id",campaignId).single();
     if(existing?.status==="active"){
       const providerData=existing.provider_data as Record<string,unknown>|null;
-      return {ok:true as const,campaignId,providerCampaignId:existing.provider_campaign_id,adSetId:providerData?.["adSetId"],adId:providerData?.["adId"],status:"active"};
+      return {ok:true as const,campaignId,providerCampaignId:existing.provider_campaign_id,adSetId:typeof providerData?.["adSetId"]==="string"?providerData["adSetId"]:null,adId:typeof providerData?.["adId"]==="string"?providerData["adId"]:null,status:"active"};
     }
     throw new Error("This campaign request is already being processed or needs reconciliation. Refresh the campaign list before retrying.");
   }
@@ -158,7 +158,7 @@ export async function executeMetaTrafficCampaign(
     }
     await admin.from("businesses").update({marketing_status:"active"}).eq("id",data.businessId);
     await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign is live",body:`Meta confirmed that "${data.name}" is active. Kaliza will monitor its delivery and performance.`,idempotencyKey:`campaign:${campaignId}:active`});
-    return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId,adId:created.adId,status:"active"};
+    return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId??null,adId:created.adId??null,status:"active"};
   }catch(error){
     let providerPauseConfirmed=!created.campaignId;
     if(created.campaignId){
