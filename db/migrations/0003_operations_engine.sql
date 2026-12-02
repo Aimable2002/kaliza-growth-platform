@@ -1211,3 +1211,14 @@ alter table public.platform_config
   add column if not exists business_artifact_max_size_bytes bigint not null default 20971520 check (business_artifact_max_size_bytes between 1048576 and 52428800),
   add column if not exists business_memory_retention_days integer not null default 0 check (business_memory_retention_days between 0 and 3650);
 
+
+
+alter table public.agent_tasks drop constraint if exists agent_tasks_status_check;
+alter table public.agent_tasks add constraint agent_tasks_status_check
+  check (status in ('queued','processing','completed','failed','needs_attention'));
+alter table public.agent_tasks alter column status set default 'queued';
+alter table public.agent_tasks
+  add column if not exists input_message_id uuid references public.business_messages(id) on delete set null,
+  add column if not exists reservation_id uuid references public.ai_credit_reservations(id) on delete set null,
+  add column if not exists claimed_at timestamptz;
+
