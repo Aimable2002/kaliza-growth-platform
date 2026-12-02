@@ -601,7 +601,9 @@ begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   select * into w from public.withdrawal_requests where id=p_withdrawal_id for update;
   if not found then raise exception 'withdrawal not found'; end if;
-  if p_action='approve' and w.status in ('requested','reconciling') then
+  if p_action='resolve' and w.status='reconciling' then
+    update public.withdrawal_requests set status='requested',admin_note=p_admin_note where id=w.id;
+  elsif p_action='approve' and w.status='requested' then
     update public.withdrawal_requests set status='approved',approved_minor=requested_minor,admin_note=p_admin_note where id=w.id;
   elsif p_action='processing' and w.status='approved' then
     update public.withdrawal_requests set status='processing',admin_note=p_admin_note where id=w.id;
