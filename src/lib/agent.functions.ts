@@ -264,7 +264,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     inputRate<=0||outputRate<=0||embeddingRate<=0||!config.ai_embedding_model||creditValue<=0||markup<1||maxTokens<128||maxReservation<1){
     return {ok:false as const,code:"pricing_unconfigured" as const,message:"AI usage pricing is not configured. An administrator must configure positive provider rates, markup and credit value."};
   }
-  const estimatedEmbeddingTokens=Math.ceil(latestUserMessage.content.length/4)+3*1250;
+  const estimatedEmbeddingTokens=Math.ceil(latestUserMessage.content.length/4)+6*1250;
   const estimatedProviderCost=(estimatedInputTokens*2*inputRate+maxTokens*outputRate+estimatedEmbeddingTokens*embeddingRate)/1_000_000;
   const reservationCredits=Math.max(1,Math.ceil(estimatedProviderCost*markup/creditValue));
   if(!Number.isFinite(reservationCredits)||reservationCredits>maxReservation)return {ok:false as const,code:"reservation_limit" as const,message:"This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy."};
