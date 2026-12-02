@@ -7,7 +7,7 @@ import { requiredEnv } from "./provider-http.server";
 export const reviewBusinessKnowledge=createServerFn({method:"POST"})
 .inputValidator(v=>z.object({
   accessToken:z.string().min(20),businessId:z.string().uuid(),knowledgeId:z.string().uuid(),
-  status:z.enum(["confirmed","assumption","needs_confirmation","rejected"]),note:z.string().max(1000).optional(),
+  status:z.enum(["confirmed","assumption","needs_confirmation","conflicted","stale"]),note:z.string().max(1000).optional(),
 }).parse(v))
 .handler(async ({data})=>{
   const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
