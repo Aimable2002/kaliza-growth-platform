@@ -23,7 +23,7 @@ export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputVali
   const {data:activeCampaigns,error:campaignError}=await admin.from("campaigns")
     .select("id,provider_campaign_id").eq("business_id",data.businessId).eq("status","active").not("provider_campaign_id","is",null);
   if(campaignError) throw new Error("Active campaign state could not be checked.");
-  const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_business_id:data.businessId,p_amount_minor:data.amountMinor});
+  const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_user_id:user.id,p_business_id:data.businessId,p_amount_minor:data.amountMinor});
   if(error||!withdrawalId) throw new Error(error?.message??"Withdrawal request could not be created.");
 
   const failures:string[]=[];
