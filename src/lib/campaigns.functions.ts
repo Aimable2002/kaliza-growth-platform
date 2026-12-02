@@ -109,7 +109,9 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     },`campaign:${campaignId}:create-ad-set`);
     created.adSetId=resourceId(adSetOutput)??undefined;
     if(!created.adSetId) throw new Error("Meta did not return an ad set ID.");
-    const {error:persistStepError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    const {error:persistStepError}=const {error:persistCreativeError}=const {error:persistAdError}=await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(persistAdError) throw new Error("Meta created the ad but Kaliza could not persist its reference.");
+    if(persistCreativeError) throw new Error("Meta created the creative but Kaliza could not persist its reference.");
     if(persistStepError) throw new Error("Meta created a campaign asset but Kaliza could not persist its reference.");
 
     const creativeOutput=await runMetaTool("meta_ads_create_ad_creative",{
