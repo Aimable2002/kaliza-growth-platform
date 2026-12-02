@@ -175,6 +175,7 @@ export interface FileRoutesById {
   '/app/wallet': typeof AppWalletRoute
   '/app/admin': typeof AppAdminRoute
   '/app/billing': typeof AppBillingRoute
+  '/app/creatives': typeof AppCreativesRoute
   '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
 }
