@@ -12,10 +12,3 @@ alter table public.platform_config add column if not exists meta_sync_interval_m
 alter table public.platform_config drop constraint if exists platform_config_meta_sync_interval_minutes_check;
 alter table public.platform_config add constraint platform_config_meta_sync_interval_minutes_check check (meta_sync_interval_minutes between 5 and 1440);
 
--- Document extraction and embedding input limits are administrator-controlled.
-alter table public.platform_config add column if not exists business_artifact_max_text_chars integer not null default 60000;
-alter table public.platform_config drop constraint if exists platform_config_business_artifact_max_text_chars_check;
-alter table public.platform_config add constraint platform_config_business_artifact_max_text_chars_check check (business_artifact_max_text_chars between 1000 and 250000);
-alter table public.platform_config add column if not exists business_artifact_embedding_max_chars integer not null default 12000;
-alter table public.platform_config drop constraint if exists platform_config_business_artifact_embedding_max_chars_check;
-alter table public.platform_config add constraint platform_config_business_artifact_embedding_max_chars_check check (business_artifact_embedding_max_chars between 1000 and 50000);
