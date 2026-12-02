@@ -5,6 +5,8 @@ import { notifyKalizaUser } from "./notifications.server";
 
 const bucket="business-artifacts";
 
+class ArtifactProviderOutcomeUnknown extends Error { constructor(message:string){super(message);this.name="ArtifactProviderOutcomeUnknown";} }
+
 function textFromResponse(payload:{
   output_text?:string;output?:Array<{content?:Array<{type?:string;text?:string}>}>;
 }){
@@ -24,19 +26,25 @@ async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array)
     const raw=new TextDecoder().decode(bytes).slice(0,60000);
     content=[{type:"input_text",text:instruction+"\n\nFILE: "+fileName+"\n\nCONTENT:\n"+raw}];
   }
-  const response=await fetch("https://openrouter.ai/api/v1/responses",{
+  let response:Response;
+  try{response=await fetch("https://openrouter.ai/api/v1/responses",{
     method:"POST",headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json",
       ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
     body:JSON.stringify({model:"openrouter/auto",input:[{role:"user",content}],max_output_tokens:3000,user:fileName}),
     signal:AbortSignal.timeout(90000),
-  });
-  if(!response.ok)throw new Error("OpenRouter could not process this business document ("+response.status+").");
-  const payload=await response.json() as {
+  });}catch{throw new ArtifactProviderOutcomeUnknown("OpenRouter did not confirm whether document extraction was accepted. Reserved credits remain held for reconciliation.");}
+  if(!response.ok){
+    const message="OpenRouter could not process this business document ("+response.status+").";
+    if(response.status>=500)throw new ArtifactProviderOutcomeUnknown(message+" Provider outcome is unknown; reserved credits remain held.");
+    throw new Error(message);
+  }
+  let payload:{
     id?:string;model?:string;output_text?:string;output?:Array<{content?:Array<{type?:string;text?:string}>}>;
     usage?:{input_tokens?:number;output_tokens?:number;cost?:number};
   };
+  try{payload=await response.json() as typeof payload;}catch{throw new ArtifactProviderOutcomeUnknown("OpenRouter accepted document extraction but returned an unreadable response. Reserved credits remain held.");}
   const extracted=textFromResponse(payload);
-  if(!extracted)throw new Error("OpenRouter returned no usable text from this file.");
+  if(!extracted)throw new ArtifactProviderOutcomeUnknown("OpenRouter accepted document extraction but returned no usable text. Reserved credits remain held.");
   return {text:extracted,requestId:payload.id??null,model:payload.model??"openrouter/auto",
     inputTokens:Number(payload.usage?.input_tokens??Math.ceil(bytes.length/3)),outputTokens:Number(payload.usage?.output_tokens??Math.min(3000,Math.ceil(extracted.length/4))),
     cost:typeof payload.usage?.cost==="number"?payload.usage.cost:null};
@@ -50,10 +58,13 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
   for(const artifact of artifacts??[]){
     const taskId=crypto.randomUUID();
     const {data:claimed}=await admin.from("business_artifacts").update({
-      processing_status:"processing",processing_task_id:taskId,last_error:null,
+      processing_status:"processing",processing_task_id:taskId,last_error:null,updated_at:new Date().toISOString(),
     }).eq("id",artifact.id).eq("processing_status","pending").select("id").maybeSingle();
     if(!claimed)continue;
     let reservationId:string|null=null;
+    let providerUsed=false;
+    let providerOutcomeUnknown=false;
+    let reservationSettled=false;
     try{
       const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
       if(!supportedTypes.includes(artifact.mime_type))throw new Error("This file type is not supported.");
@@ -75,7 +86,9 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const {data:file,error:fileError}=await admin.storage.from(bucket).download(artifact.storage_path);
       if(fileError||!file)throw new Error("The uploaded business document could not be downloaded.");
       const bytes=new Uint8Array(await file.arrayBuffer());
-      const extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes);
+      let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number|null};
+      try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes);providerUsed=true;}
+      catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
       let providerCost=extracted.cost??(
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
         extracted.outputTokens*Number(config.ai_output_cost_per_million_usd)
@@ -89,7 +102,19 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         );
         embeddingVector=vectorLiteral(embedding.vector);embeddingModel=embedding.model;
         providerCost+=embedding.providerCost;inputTokens+=embedding.inputTokens;
-      }catch(embeddingError){console.warn("Artifact semantic indexing deferred",embeddingError);}
+      }catch(embeddingError){providerOutcomeUnknown=true;console.warn("Artifact semantic indexing deferred; reservation held for reconciliation",embeddingError);}
+      const retailValue=providerCost*Number(config.ai_retail_markup);
+      const calculated=providerCost<=0?0:Math.max(1,Math.ceil(retailValue/Number(config.ai_credit_value_usd)));
+      const actualCredits=Math.min(calculated,reservationCredits);
+      let needsAttention=calculated>reservationCredits||providerOutcomeUnknown;
+      if(!providerOutcomeUnknown){
+        const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
+          p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:extracted.model,
+          p_provider_request_id:extracted.requestId,p_input_tokens:inputTokens,p_output_tokens:outputTokens,
+          p_provider_cost_usd:providerCost,p_retail_value_usd:retailValue,p_task_type:"artifact_processing",
+        });
+        if(settleError)needsAttention=true;else reservationSettled=true;
+      }
       const {data:latest}=await admin.from("business_knowledge").select("id,version")
         .eq("business_id",artifact.business_id).eq("category","document").eq("knowledge_key","artifact:"+artifact.id)
         .order("version",{ascending:false}).limit(1).maybeSingle();
@@ -101,20 +126,11 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         ...(embeddingVector?{embedding:embeddingVector,embedding_model:embeddingModel}:{}),
       }).select("id").single();
       if(knowledgeError||!knowledge)throw new Error("Extracted business knowledge could not be stored.");
-      const retailValue=providerCost*Number(config.ai_retail_markup);
-      const calculated=providerCost<=0?0:Math.max(1,Math.ceil(retailValue/Number(config.ai_credit_value_usd)));
-      const actualCredits=Math.min(calculated,reservationCredits);
-      let needsAttention=calculated>reservationCredits;
-      const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
-        p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:extracted.model,
-        p_provider_request_id:extracted.requestId,p_input_tokens:inputTokens,p_output_tokens:outputTokens,
-        p_provider_cost_usd:providerCost,p_retail_value_usd:retailValue,p_task_type:"artifact_processing",
-      });
-      if(settleError)needsAttention=true;
       const {error:updateError}=await admin.from("business_artifacts").update({
         extracted_text:extracted.text.slice(0,60000),processing_status:needsAttention?"needs_attention":"ready",
         provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:actualCredits,
-        last_error:needsAttention?"Credit settlement or reservation limit requires administrator review.":null,
+        last_error:needsAttention?"Provider outcome, credit settlement or reservation limit requires administrator review.":null,
+        updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
       if(updateError)needsAttention=true;
       await notifyKalizaUser({
@@ -126,14 +142,23 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       if(needsAttention)attention++;else ready++;
     }catch(error){
       const message=error instanceof Error?error.message:"Artifact processing failed.";
-      if(reservationId)await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Business document processing failed."});
-      await admin.from("business_artifacts").update({processing_status:"failed",last_error:message.slice(0,500)}).eq("id",artifact.id);
+      let releaseFailed=false;
+      if(reservationId&&!providerUsed&&!providerOutcomeUnknown&&!reservationSettled){
+        const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Business document processing failed before provider usage."});
+        releaseFailed=!!releaseError;
+      }
+      const requiresReview=providerUsed||providerOutcomeUnknown||reservationSettled||releaseFailed;
+      await admin.from("business_artifacts").update({
+        processing_status:requiresReview?"needs_attention":"failed",
+        last_error:(releaseFailed?"Reserved credits could not be released. ":message).slice(0,500),
+        updated_at:new Date().toISOString(),
+      }).eq("id",artifact.id);
       await notifyKalizaUser({
         admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",
         title:"Business document could not be processed",body:message,
         idempotencyKey:"artifact:"+artifact.id+":failed",
       });
-      failed++;
+      if(requiresReview)attention++;else failed++;
     }
   }
   return {ready,failed,needsAttention:attention};
