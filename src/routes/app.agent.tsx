@@ -16,6 +16,21 @@ const starters = [
   "What should I focus on first to grow this business?",
 ];
 
+
+function renderMessageContent(content:string){
+  const nodes:React.ReactNode[]=[];
+  const pattern=/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+  let cursor=0,index=0;
+  for(const match of content.matchAll(pattern)){
+    const start=match.index??0;
+    if(start>cursor)nodes.push(<p key={"text-"+index++} className="whitespace-pre-wrap">{content.slice(cursor,start)}</p>);
+    nodes.push(<img key={"image-"+index++} src={match[2]} alt={match[1]||"Generated creative"} loading="lazy" className="mt-3 max-h-[520px] w-full rounded-xl border border-border/70 object-contain"/>);
+    cursor=start+match[0].length;
+  }
+  if(cursor<content.length||nodes.length===0)nodes.push(<p key={"text-"+index} className="whitespace-pre-wrap">{content.slice(cursor)}</p>);
+  return nodes;
+}
+
 export const Route = createFileRoute("/app/agent")({
   head: () => ({
     meta: [
