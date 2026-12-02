@@ -179,6 +179,81 @@ async function executeAgentTool(input:{
   throw new Error("Kaliza does not allow this tool.");
 }
 
+
+async function dispatchAgentTask(payload:AgentRequest){
+  const appUrl=(process.env["KALIZA_APP_URL"]??process.env["URL"]??"").replace(/\/+$/,"");
+  if(!appUrl)throw new Error("KALIZA_APP_URL is required to dispatch the agent background task.");
+  const response=await fetch(appUrl+"/.netlify/functions/kaliza-agent-task",{
+    method:"POST",headers:{"Content-Type":"application/json","x-kaliza-worker-secret":requiredEnv("KALIZA_WORKER_SECRET")},
+    body:JSON.stringify(payload),signal:AbortSignal.timeout(10000),
+  });
+  if(response.status!==202&&!response.ok)throw new Error("The agent background task could not be queued ("+response.status+").");
+}
+
+export const runBusinessAgent=createServerFn({method:"POST"})
+.inputValidator(v=>agentSchema.parse(v))
+.handler(async ({data})=>{
+  if(process.env["KALIZA_AGENT_ENABLED"]!=="true"||process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true")
+    return {ok:false as const,code:"disabled" as const,message:"The agent is not enabled for production use until credit enforcement is enabled."};
+  if(!process.env["OPENROUTER_API_KEY"])return {ok:false as const,code:"configuration" as const,message:"The agent service is missing its OpenRouter API key."};
+  const user=await getUser(data.accessToken);
+  const admin=getAdminClient();
+  const [{data:business},{data:config}]=await Promise.all([
+    admin.from("businesses").select("id,owner_id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
+    admin.from("platform_config").select("agent_enabled").eq("id",true).single(),
+  ]);
+  if(!business)return {ok:false as const,code:"forbidden" as const,message:"This business is not available to your account."};
+  if(!config?.agent_enabled)return {ok:false as const,code:"disabled" as const,message:"The agent is currently disabled by an administrator."};
+  const latestUserMessage=[...data.messages].reverse().find(message=>message.role==="user");
+  if(!latestUserMessage)return {ok:false as const,code:"invalid" as const,message:"Write a message before sending."};
+  const {data:existingTask}=await admin.from("agent_tasks").select("id,status,result_text,conversation_id")
+    .eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle();
+  if(existingTask){
+    if(["completed","needs_attention"].includes(existingTask.status)&&existingTask.result_text)
+      return {ok:true as const,conversationId:existingTask.conversation_id,taskId:existingTask.id,status:existingTask.status,reply:existingTask.result_text,creditsUsed:0,replayed:true};
+    if(existingTask.status==="failed")return {ok:false as const,code:"failed" as const,conversationId:existingTask.conversation_id,message:"The previous attempt failed. Send the message again to start a new task."};
+    if(existingTask.status==="processing")return {ok:true as const,conversationId:existingTask.conversation_id,taskId:existingTask.id,status:"processing" as const};
+    try{
+      await dispatchAgentTask({...data,conversationId:existingTask.conversation_id});
+      return {ok:true as const,conversationId:existingTask.conversation_id,taskId:existingTask.id,status:"queued" as const};
+    }catch(error){
+      return {ok:false as const,code:"dispatch" as const,conversationId:existingTask.conversation_id,message:error instanceof Error?error.message:"The agent could not be started."};
+    }
+  }
+  let conversationId=data.conversationId??null;
+  if(conversationId){
+    const {data:conversation}=await admin.from("business_conversations").select("id")
+      .eq("id",conversationId).eq("business_id",business.id).eq("user_id",user.id).maybeSingle();
+    if(!conversation)return {ok:false as const,code:"forbidden" as const,message:"This conversation does not belong to the selected business."};
+  }else{
+    const {data:conversation,error}=await admin.from("business_conversations").insert({
+      business_id:business.id,user_id:user.id,title:latestUserMessage.content.slice(0,90),
+    }).select("id").single();
+    if(error||!conversation)return {ok:false as const,code:"storage" as const,message:"The conversation could not be saved."};
+    conversationId=conversation.id;
+  }
+  const {error:taskError}=await admin.from("agent_tasks").insert({
+    id:data.requestId,business_id:business.id,user_id:user.id,conversation_id:conversationId,request_id:data.requestId,
+    status:"queued",input_text:latestUserMessage.content,reserved_credits:0,
+  });
+  if(taskError)return {ok:false as const,code:"storage" as const,message:"The agent task could not be initialized. Try again."};
+  const {data:userMessage,error:messageError}=await admin.from("business_messages").insert({
+    conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"user",content:latestUserMessage.content,
+  }).select("id").single();
+  if(messageError||!userMessage){
+    await admin.from("agent_tasks").update({status:"failed",error_code:"message_storage",completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:false as const,code:"storage" as const,conversationId,message:"Your message could not be saved. No AI credits were consumed."};
+  }
+  await admin.from("agent_tasks").update({input_message_id:userMessage.id}).eq("id",data.requestId);
+  try{
+    await dispatchAgentTask({...data,conversationId});
+    return {ok:true as const,conversationId,taskId:data.requestId,status:"queued" as const};
+  }catch(error){
+    await admin.from("agent_tasks").update({status:"failed",error_code:"dispatch",completed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:false as const,code:"dispatch" as const,conversationId,message:error instanceof Error?error.message:"The agent could not be started."};
+  }
+});
+
 export const processBusinessAgentRequest=createServerFn({method:"POST"})
 .inputValidator(v=>agentSchema.parse(v))
 .handler(async ({data})=>{
