@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const migrationPath = resolve(process.cwd(), "db/migrations/0003_operations_engine.sql");
 const migration = readFileSync(migrationPath, "utf8");
-const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql"]
+const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql", "0004_video_duration_model_range.sql"]
   .map(file => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8")).join("\n");
 function collectSourceFiles(directory: string): string[] {
   return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(entry => {
@@ -43,6 +43,7 @@ describe("operations migration contract", () => {
 
   it("defines the campaign reservation RPC used by the application", () => {
     expect(migration).toContain("create or replace function public.kaliza_reserve_campaign_budget");
+    expect(migration).toContain("create or replace function public.kaliza_claim_video_generation_jobs");
     expect(migration).toContain("grant execute on function public.kaliza_reserve_campaign_budget");
   });
 
