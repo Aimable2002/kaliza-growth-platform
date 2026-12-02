@@ -57,7 +57,7 @@ function BusinessPage() {
     queryKey:["business-knowledge",active?.id],enabled:!!active,
     queryFn:async()=>{
       const {data,error}=await supabase.from("business_knowledge").select("id,category,knowledge_key,value,confidence,fact_status,source_type,source_id,version,created_at,updated_at")
-        .eq("business_id",active!.id).neq("fact_status","superseded").order("updated_at",{ascending:false}).limit(60);
+        .eq("business_id",active!.id).order("updated_at",{ascending:false}).limit(60);
       if(error)throw new Error("Business knowledge could not be loaded.");
       return data??[];
     },
@@ -205,12 +205,12 @@ function BusinessPage() {
         {knowledge.isLoading?<p className="text-sm text-muted-foreground">Loading business knowledge…</p>:knowledge.isError?<p className="text-sm text-destructive">Business knowledge could not be loaded.</p>:knowledge.data?.length?(
           <div className="divide-y divide-border/70 border-y border-border/70">
             {knowledge.data.map((item:any)=><article key={item.id} className="space-y-2 py-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{item.category.replaceAll("_"," ")} · {item.knowledge_key}</p><StatusBadge status={item.fact_status==="confirmed"?"active":item.fact_status==="rejected"?"failed":"pending"}>{item.fact_status.replaceAll("_"," ")}</StatusBadge></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{item.category.replaceAll("_"," ")} · {item.knowledge_key}</p><StatusBadge status={item.fact_status==="confirmed"?"active":item.fact_status==="stale"?"failed":"pending"}>{item.fact_status.replaceAll("_"," ")}</StatusBadge></div>
               <p className="whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{typeof item.value==="string"?item.value:JSON.stringify(item.value,null,2).slice(0,1600)}</p>
               <p className="text-xs text-muted-foreground">Confidence {Math.round(Number(item.confidence)*100)}% · Version {item.version} · Source {item.source_type}</p>
               <div className="flex flex-wrap gap-2">
                 {item.fact_status!=="confirmed"&&<Button size="sm" variant="outline" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"confirmed"})} disabled={reviewKnowledge.isPending}>Confirm fact</Button>}
-                {item.fact_status!=="rejected"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"rejected"})} disabled={reviewKnowledge.isPending}>Reject / outdated</Button>}
+                {item.fact_status!=="stale"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"stale"})} disabled={reviewKnowledge.isPending}>Mark stale / outdated</Button>}
                 {item.fact_status==="rejected"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"needs_confirmation"})} disabled={reviewKnowledge.isPending}>Restore for review</Button>}
               </div>
             </article>)}
