@@ -96,6 +96,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       )/1_000_000;
       let inputTokens=extracted.inputTokens;
       const outputTokens=extracted.outputTokens;
+      usageDetails.push({component_type:"document_extraction",provider_model:extracted.model,provider_request_id:extracted.requestId,input_tokens:extracted.inputTokens,output_tokens:extracted.outputTokens,provider_cost_usd:extracted.cost??providerCost});
       let embeddingVector:string|null=null,embeddingModel:string|null=null;
       try{
         const embedding=await createOpenRouterEmbedding(
@@ -104,6 +105,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         );
         embeddingVector=vectorLiteral(embedding.vector);embeddingModel=embedding.model;
         providerCost+=embedding.providerCost;inputTokens+=embedding.inputTokens;
+        usageDetails.push({component_type:"document_embedding",provider_model:embedding.model,provider_request_id:embedding.requestId,input_tokens:embedding.inputTokens,output_tokens:0,provider_cost_usd:embedding.providerCost});
       }catch(embeddingError){providerOutcomeUnknown=true;console.warn("Artifact semantic indexing deferred; reservation held for reconciliation",embeddingError);}
       const retailValue=providerCost*Number(config.ai_retail_markup);
       const calculated=providerCost<=0?0:Math.max(1,Math.ceil(retailValue/Number(config.ai_credit_value_usd)));
@@ -131,13 +133,13 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       if(knowledgeError||!knowledge)throw new Error("Extracted business knowledge could not be stored.");
       const {error:updateError}=await admin.from("business_artifacts").update({
         extracted_text:extracted.text.slice(0,Number(config.business_artifact_max_text_chars)),processing_status:needsAttention?"needs_attention":"ready",
-        provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:actualCredits,
+        provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:actualCredits,provider_usage_details:usageDetails,
         last_error:needsAttention?"Provider outcome, credit settlement or reservation limit requires administrator review.":null,
         updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
       if(updateError){
         needsAttention=true;
-        await admin.from("business_artifacts").update({processing_status:"needs_attention",last_error:"Knowledge was extracted but the artifact record could not be finalized.",updated_at:new Date().toISOString()}).eq("id",artifact.id);
+        await admin.from("business_artifacts").update({processing_status:"needs_attention",last_error:"Knowledge was extracted but the artifact record could not be finalized.",provider_usage_details:usageDetails,updated_at:new Date().toISOString()}).eq("id",artifact.id);
       }
       await notifyKalizaUser({
         admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",
