@@ -97,10 +97,10 @@ async function openRouterCompletion(key:string,messages:Record<string,unknown>[]
 function completionUsage(payload:Completion,inputRate:number,outputRate:number){
   const input=Number(payload.usage?.prompt_tokens??0);
   const output=Number(payload.usage?.completion_tokens??0);
-  const cost=typeof payload.usage?.cost==="number"&&payload.usage.cost>0
-    ?payload.usage.cost:(input*inputRate+output*outputRate)/1_000_000;
-  const known=Boolean(payload.usage&&(input>0||output>0||typeof payload.usage.cost==="number"));
-  return {input,output,cost,known};
+  const providerReportedCost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0;
+  const cost=providerReportedCost?payload.usage!.cost!:(input*inputRate+output*outputRate)/1_000_000;
+  const known=providerReportedCost;
+  return {input,output,cost,known,costSource:providerReportedCost?"provider" as const:"rate_estimate" as const};
 }
 
 async function settleAgentReservation(input:{
@@ -188,7 +188,8 @@ async function executeAgentTool(input:{
         embedding:vectorLiteral(embedded.vector),embedding_model:embedded.model,
       }).eq("id",saved.id).eq("business_id",businessId);
       embeddingIndexed=!embeddingError;
-      usage={providerCost:embedded.providerCost,inputTokens:embedded.inputTokens,requestId:embedded.requestId,model:embedded.model};
+      usage={providerCost:embedded.providerCost,inputTokens:embedded.inputTokens,requestId:embedded.requestId,model:embedded.model,costSource:embedded.costSource};
+      if(embedded.costSource!=="provider")embeddingOutcomeUnknown=true;
     }catch(embeddingError){embeddingOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",embeddingError instanceof Error?embeddingError.message:"Business knowledge embedding failed");console.warn("Business knowledge embedding deferred; agent credits remain reserved",embeddingError);}
     return {saved:true,version:saved.version,factStatus:saved.fact_status,embeddingIndexed,...(usage?{_usage:usage}:{}),...(embeddingOutcomeUnknown?{_needsAttention:true}:{})};
   }
@@ -464,7 +465,8 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
       const embedded=await createOpenRouterEmbedding(latestUserMessage.content,String(config.ai_embedding_model),embeddingRate);
       totalInputTokens+=embedded.inputTokens;
       totalProviderCost+=embedded.providerCost;
-      providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embedded.model,provider_request_id:embedded.requestId,input_tokens:embedded.inputTokens,output_tokens:0,provider_cost_usd:embedded.providerCost}));
+      if(embedded.costSource!=="provider")providerOutcomeUnknown=true;
+      providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embedded.model,provider_request_id:embedded.requestId,input_tokens:embedded.inputTokens,output_tokens:0,provider_cost_usd:embedded.providerCost,cost_source:embedded.costSource}));
       const {data:semanticMemory,error:memoryError}=await admin.rpc("kaliza_search_business_knowledge",{
         p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:Number(config.ai_memory_semantic_matches),
       });
@@ -493,7 +495,8 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embedding:vectorLiteral(factEmbedding.vector),embedding_model:factEmbedding.model,
           }).eq("id",fact.id).eq("business_id",business.id);
           totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
-          providerUsageDetails.push(toJsonObject({component_type:"embedding_backfill",provider_model:factEmbedding.model,provider_request_id:factEmbedding.requestId,input_tokens:factEmbedding.inputTokens,output_tokens:0,provider_cost_usd:factEmbedding.providerCost}));
+          if(factEmbedding.costSource!=="provider")providerOutcomeUnknown=true;
+          providerUsageDetails.push(toJsonObject({component_type:"embedding_backfill",provider_model:factEmbedding.model,provider_request_id:factEmbedding.requestId,input_tokens:factEmbedding.inputTokens,output_tokens:0,provider_cost_usd:factEmbedding.providerCost,cost_source:factEmbedding.costSource}));
           if(indexError)console.warn("Business fact embedding could not be saved",indexError);
         }catch(indexError){providerOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",indexError instanceof Error?indexError.message:"Business fact embedding failed");console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
       }
@@ -509,7 +512,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     if(!usage.known)providerOutcomeUnknown=true;
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
-    providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:first.model??"openrouter/auto",provider_request_id:first.id??null,input_tokens:usage.input,output_tokens:usage.output,provider_cost_usd:usage.cost}));
+    providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:first.model??"openrouter/auto",provider_request_id:first.id??null,input_tokens:usage.input,output_tokens:usage.output,provider_cost_usd:usage.cost,cost_source:usage.costSource}));
     const assistant=first.choices?.[0]?.message;
     const calls=(assistant?.tool_calls??[]).slice(0,Number(config.agent_max_tool_calls_per_task));
     if(calls.length){
@@ -543,10 +546,11 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embeddingModel:String(config.ai_embedding_model),embeddingRate,
           });
           if(output["_needsAttention"]===true)providerOutcomeUnknown=true;
-          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number;requestId?:string|null;model?:string}|undefined;
+          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number;requestId?:string|null;model?:string;costSource?:"provider"|"rate_estimate"}|undefined;
           if(embeddingUsage){
             totalProviderCost+=Number(embeddingUsage.providerCost??0);
             totalInputTokens+=Number(embeddingUsage.inputTokens??0);
+            if(embeddingUsage.costSource!=="provider")providerOutcomeUnknown=true;
             providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0)}));
             const safeOutput={...output};delete safeOutput["_usage"];delete safeOutput["_needsAttention"];output=safeOutput;
           }
@@ -570,7 +574,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         if(!secondUsage.known)providerOutcomeUnknown=true;
         totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
         lastModel=second.model??lastModel;
-        providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:second.model??"openrouter/auto",provider_request_id:second.id??null,input_tokens:secondUsage.input,output_tokens:secondUsage.output,provider_cost_usd:secondUsage.cost}));
+        providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:second.model??"openrouter/auto",provider_request_id:second.id??null,input_tokens:secondUsage.input,output_tokens:secondUsage.output,provider_cost_usd:secondUsage.cost,cost_source:secondUsage.costSource}));
         reply=second.choices?.[0]?.message?.content?.trim()??"";
       }catch(error){
         if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
