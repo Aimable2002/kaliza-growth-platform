@@ -47,6 +47,8 @@ Bird:
 - `BIRD_BASE_URL` — matching regional host, e.g. `https://eu1.platform.bird.com`
 - `BIRD_SMS_ORIGINATOR` — sender ID/number approved for the destination country
 
+Bird must also have the destination country enabled in SMS → Destinations and a sender approved for that destination. Bird returns `202 Accepted`; Kaliza records the SMS as queued, not delivered.
+
 ## Feature gates
 
 Keep all gates false until migrations, credentials, provider connections and live workflow tests are verified:
