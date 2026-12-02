@@ -22,7 +22,7 @@ export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputVali
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
   if(!business) throw new Error("Business access denied.");
   const {data:activeCampaigns,error:campaignError}=await admin.from("campaigns")
-    .select("id,provider_campaign_id").eq("business_id",data.businessId).eq("status","active").not("provider_campaign_id","is",null);
+    .select("id,provider_campaign_id").eq("business_id",data.businessId).in("status",["active","paused"]).not("provider_campaign_id","is",null);
   if(campaignError) throw new Error("Active campaign state could not be checked.");
   const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_user_id:user.id,p_business_id:data.businessId,p_amount_minor:data.amountMinor});
   if(error||!withdrawalId) throw new Error(error?.message??"Withdrawal request could not be created.");
@@ -32,17 +32,21 @@ export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputVali
     try{
       await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
       await admin.from("campaigns").update({status:"paused",pause_reason:"withdrawal_request",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+      await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign paused for customer withdrawal; unused budget released"});
     }catch(error){
       failures.push(campaign.id);
       await admin.from("campaigns").update({status:"active",pause_reason:"provider_pause_pending",updated_at:new Date().toISOString()}).eq("id",campaign.id);
       console.error("Campaign pause needs reconciliation",campaign.id,error);
     }
   }
-  if(failures.length){
-    await admin.from("withdrawal_requests").update({status:"reconciling",admin_note:"One or more Meta campaigns did not confirm pause. Marketing remains frozen; manual reconciliation is required."}).eq("id",withdrawalId);
-  }
-  await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"withdrawal",title:"Withdrawal request received",body:failures.length?"Your withdrawal is frozen for reconciliation. Marketing is stopped in Kaliza, but a Meta campaign still needs manual pause confirmation.":"Your withdrawal request is recorded. Marketing is frozen and active campaigns were asked to pause.",idempotencyKey:`withdrawal:${withdrawalId}:requested`});
-  return {ok:true as const,withdrawalId,status:failures.length?"reconciling":"requested",campaignsRequiringPause:failures.length};
+  await admin.from("withdrawal_requests").update({
+    status:"reconciling",
+    admin_note:failures.length
+      ?"One or more Meta campaigns did not confirm pause. Marketing remains frozen; manually pause those campaigns and reconcile delayed Meta spend before approval."
+      :"Meta pause requests were confirmed. Reconcile delayed Meta spend and verify recoverable funds before approval.",
+  }).eq("id",withdrawalId);
+  await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"withdrawal",title:"Withdrawal request received",body:failures.length?"Your withdrawal is frozen for reconciliation. Marketing is stopped in Kaliza, but a Meta campaign still needs manual pause confirmation.":"Your withdrawal request is recorded. Marketing is frozen, campaigns were asked to pause and Meta spend must be reconciled before payout.",idempotencyKey:`withdrawal:${withdrawalId}:requested`});
+  return {ok:true as const,withdrawalId,status:"reconciling" as const,campaignsRequiringPause:failures.length};
 });
 
 export const adminWithdrawalAction=createServerFn({method:"POST"}).inputValidator(v=>adminSchema.parse(v)).handler(async ({data})=>{
