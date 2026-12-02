@@ -982,3 +982,58 @@ create index if not exists phone_verification_user_created_idx on public.phone_v
 alter table public.phone_verification_challenges enable row level security;
 grant all on public.phone_verification_challenges to service_role;
 
+
+
+-- Semantic business memory uses the same OpenRouter account and a globally configurable embedding model.
+create extension if not exists vector with schema extensions;
+alter table public.platform_config
+  add column if not exists ai_embedding_model text not null default 'openai/text-embedding-3-small',
+  add column if not exists ai_embedding_cost_per_million_usd numeric(18,10) not null default 0.02 check (ai_embedding_cost_per_million_usd > 0);
+alter table public.business_knowledge
+  add column if not exists embedding extensions.vector,
+  add column if not exists embedding_model text;
+alter table public.business_artifacts
+  add column if not exists embedding extensions.vector,
+  add column if not exists embedding_model text,
+  add column if not exists processing_task_id uuid,
+  add column if not exists reservation_id uuid references public.ai_credit_reservations(id) on delete set null,
+  add column if not exists provider_model text,
+  add column if not exists provider_cost_usd numeric(18,10),
+  add column if not exists credits_charged integer not null default 0,
+  add column if not exists last_error text;
+
+create or replace function public.kaliza_search_business_knowledge(
+  p_business_id uuid,p_embedding extensions.vector,p_embedding_model text,p_limit integer default 12
+) returns table(
+  id uuid,category text,knowledge_key text,value jsonb,confidence numeric,fact_status text,
+  source_type text,source_id text,version integer,similarity double precision
+) language sql stable security definer set search_path=public,extensions as $$
+  select k.id,k.category,k.knowledge_key,k.value,k.confidence,k.fact_status,k.source_type,k.source_id,k.version,
+    1-(k.embedding <=> p_embedding) as similarity
+  from public.business_knowledge k
+  where k.business_id=p_business_id and k.embedding is not null and k.embedding_model=p_embedding_model
+    and k.fact_status in ('confirmed','assumption','needs_confirmation')
+  order by k.embedding <=> p_embedding
+  limit greatest(1,least(coalesce(p_limit,12),50))
+$$;
+revoke all on function public.kaliza_search_business_knowledge(uuid,extensions.vector,text,integer) from public,anon,authenticated;
+grant execute on function public.kaliza_search_business_knowledge(uuid,extensions.vector,text,integer) to service_role;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('business-artifacts','business-artifacts',false,20971520,
+  array['text/plain','text/markdown','text/csv','application/json','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','image/png','image/jpeg','image/webp'])
+on conflict(id) do update set public=false,file_size_limit=20971520,
+  allowed_mime_types=array['text/plain','text/markdown','text/csv','application/json','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','image/png','image/jpeg','image/webp'];
+drop policy if exists "owners upload business artifacts" on storage.objects;
+create policy "owners upload business artifacts" on storage.objects for insert to authenticated
+  with check (bucket_id='business-artifacts' and (storage.foldername(name))[1] in
+    (select b.id::text from public.businesses b where b.owner_id=auth.uid()));
+drop policy if exists "owners read business artifacts storage" on storage.objects;
+create policy "owners read business artifacts storage" on storage.objects for select to authenticated
+  using (bucket_id='business-artifacts' and (storage.foldername(name))[1] in
+    (select b.id::text from public.businesses b where b.owner_id=auth.uid()));
+drop policy if exists "owners delete business artifacts storage" on storage.objects;
+create policy "owners delete business artifacts storage" on storage.objects for delete to authenticated
+  using (bucket_id='business-artifacts' and (storage.foldername(name))[1] in
+    (select b.id::text from public.businesses b where b.owner_id=auth.uid()));
+
