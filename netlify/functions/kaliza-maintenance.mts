@@ -99,7 +99,8 @@ export default async function maintenance(request: Request) {
     await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation needs reconciliation",body:"The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"video:"+job.id+":stale-submission"});
   }
   results["mediaReconciliationRequired"]={images:staleImageJobs?.length??0,videos:staleVideoJobs?.length??0};
-  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("updated_at", staleBefore).limit(50);
+  const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("updated_at", staleTaskBefore).limit(50);
   for (const task of staleTasks ?? []) {
     await admin.from("agent_tasks").update({
       status: "needs_attention", error_code: "stale_task", updated_at: checkedAt,
