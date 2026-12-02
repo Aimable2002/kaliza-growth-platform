@@ -128,7 +128,7 @@ export async function createFlutterwavePaymentPlan(input:{
   name:string;amount:number;currency:string;interval:"monthly"|"yearly";duration?:number;
 }){
   const result=await flutterwaveV3Request<{id:number;status:string;currency:string;amount:number}>("/payment-plans",{
-    method:"POST",body:{name:input.name,amount:input.amount,interval:input.interval,...(input.duration?{duration:input.duration}:{})},
+    method:"POST",body:{name:input.name,amount:input.amount,currency:input.currency,interval:input.interval,...(input.duration?{duration:input.duration}:{})},
   });
   if(result.status==="failed"||!result.data?.id) throw new Error(result.message||"Flutterwave could not create the recurring payment plan.");
   if(result.data.currency&&result.data.currency!==input.currency) throw new Error("Flutterwave payment-plan currency does not match Kaliza platform currency.");
