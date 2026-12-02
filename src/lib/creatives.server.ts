@@ -147,7 +147,7 @@ export async function generateBusinessImage(input:{
         p_output_tokens:Number(payload.usage?.output_tokens??payload.usage?.completion_tokens??0),p_provider_cost_usd:providerCost,
         p_retail_value_usd:providerCost*markup,p_task_type:"image_generation",
       });
-      if(settleError)needsAttention=true;
+      if(settleError)needsAttention=true;else reservationSettled=true;
     }
     const {error:creativeError}=await admin.from("business_creatives").insert({
       business_id:businessId,created_by:userId,agent_task_id:agentTaskId,image_job_id:jobId,
