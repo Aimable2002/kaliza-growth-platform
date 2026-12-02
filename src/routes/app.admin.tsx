@@ -26,6 +26,11 @@ export const Route = createFileRoute("/app/admin")({
 
 function AdminPage() {
   const qc=useQueryClient();
+  const [payoutReferences,setPayoutReferences]=useState<Record<string,string>>({});
+  const [withdrawalNotes,setWithdrawalNotes]=useState<Record<string,string>>({});
+  const [notice,setNotice]=useState<string|null>(null);
+  const [errorText,setErrorText]=useState<string|null>(null);
+
   const access=useQuery({
     queryKey:["admin-access"],
     queryFn:async()=>{
@@ -104,11 +109,6 @@ function AdminPage() {
   const [paymentsEnabled,setPaymentsEnabled]=useState(false);
   const [metaEnabled,setMetaEnabled]=useState(false);
   const [notificationsEnabled,setNotificationsEnabled]=useState(false);
-  const [payoutReferences,setPayoutReferences]=useState<Record<string,string>>({});
-  const [withdrawalNotes,setWithdrawalNotes]=useState<Record<string,string>>({});
-  const [notice,setNotice]=useState<string|null>(null);
-  const [errorText,setErrorText]=useState<string|null>(null);
-
   useEffect(()=>{
     if(!config.data) return;
     const c=config.data;
