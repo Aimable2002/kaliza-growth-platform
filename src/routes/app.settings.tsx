@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Check, LoaderCircle, UserRound } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app/kit";
 import { supabase } from "@/lib/supabase";
+import { startPhoneVerification, verifyPhoneNumber } from "@/lib/phone-verification.functions";
 
 type Preferences = { lowBalance: boolean; campaignUpdates: boolean; paymentUpdates: boolean; inAppEnabled: boolean; smsEnabled: boolean };
 
@@ -20,6 +22,10 @@ export const Route = createFileRoute("/app/settings")({
 function SettingsPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [verifiedPhone,setVerifiedPhone]=useState("");
+  const [phoneVerified,setPhoneVerified]=useState(false);
+  const [challengeId,setChallengeId]=useState<string|null>(null);
+  const [verificationCode,setVerificationCode]=useState("");
   const [preferences, setPreferences] = useState<Preferences>(defaults);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,6 +42,8 @@ function SettingsPage() {
       if (!mounted) return;
       setName(String(data.user?.user_metadata?.["full_name"] ?? ""));
       setPhone(String(data.user?.phone ?? ""));
+      setVerifiedPhone(String(data.user?.phone ?? ""));
+      setPhoneVerified(Boolean(data.user?.phone_confirmed_at));
       if (stored.data) setPreferences({
         lowBalance:stored.data.low_balance,campaignUpdates:stored.data.campaign_updates,paymentUpdates:stored.data.payment_updates,
         inAppEnabled:stored.data.in_app_enabled,smsEnabled:stored.data.sms_enabled,
@@ -44,6 +52,27 @@ function SettingsPage() {
     })();
     return () => { mounted = false; };
   }, []);
+
+  const sendVerification=useMutation({
+    mutationFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return startPhoneVerification({data:{accessToken:session.session.access_token,phone:phone.trim()}});
+    },
+    onSuccess:result=>{
+      if(result.alreadyVerified){setPhoneVerified(true);setVerifiedPhone(phone.trim());setNotice("This phone number is already verified.");return;}
+      setChallengeId(result.challengeId);setVerificationCode("");setNotice("A verification code was sent through Bird. It expires in 10 minutes.");setError(null);
+    },
+    onError:error=>setError(error instanceof Error?error.message:"Verification code could not be sent."),
+  });
+  const verifyPhone=useMutation({
+    mutationFn:async()=>{
+      if(!challengeId)throw new Error("Request a verification code first.");
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return verifyPhoneNumber({data:{accessToken:session.session.access_token,challengeId,code:verificationCode}});
+    },
+    onSuccess:result=>{setPhoneVerified(true);setVerifiedPhone(result.phone);setPhone(result.phone);setChallengeId(null);setVerificationCode("");setNotice("Your phone number is verified. Bird SMS notifications can now be delivered.");setError(null);},
+    onError:error=>setError(error instanceof Error?error.message:"Phone verification failed."),
+  });
 
   async function save() {
     setSaving(true); setNotice(null); setError(null);
@@ -80,7 +109,14 @@ function SettingsPage() {
         <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-muted"><UserRound className="h-5 w-5" /></span><div><h2 className="font-semibold">Account details</h2><p className="text-xs text-muted-foreground">Used for your Kaliza account and service updates.</p></div></div>
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="name">Full name</Label><Input id="name" value={name} onChange={(e) => setName(e.target.value)} disabled={loading} /></div>
-          <div className="space-y-2"><Label htmlFor="phone">Phone for SMS alerts</Label><Input id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={loading} placeholder="+250…" /></div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="phone">Verified phone number for SMS alerts</Label>
+            <div className="flex flex-col gap-2 sm:flex-row"><Input id="phone" type="tel" value={phone} onChange={e=>{setPhone(e.target.value);if(e.target.value!==verifiedPhone)setPhoneVerified(false);setChallengeId(null);}} disabled={loading} placeholder="+250…" />
+              <Button type="button" variant="outline" onClick={()=>sendVerification.mutate()} disabled={loading||sendVerification.isPending||!/^\+[1-9]\d{7,14}$/.test(phone.trim())||(phoneVerified&&phone.trim()===verifiedPhone)}>{sendVerification.isPending?"Sending code…":phoneVerified&&phone===verifiedPhone?"Verified":"Send verification code"}</Button>
+            </div>
+            {phoneVerified&&phone===verifiedPhone?<p className="text-xs text-success">This number is verified and eligible for Bird SMS notifications.</p>:<p className="text-xs text-muted-foreground">Enter an international number in E.164 format, for example +2507XXXXXXXX, then verify it before enabling SMS.</p>}
+            {challengeId&&<div className="flex flex-col gap-2 sm:flex-row"><Input aria-label="Six digit verification code" inputMode="numeric" maxLength={6} value={verificationCode} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="6-digit code"/><Button type="button" onClick={()=>verifyPhone.mutate()} disabled={verifyPhone.isPending||verificationCode.length!==6}>{verifyPhone.isPending?"Verifying…":"Verify number"}</Button></div>}
+          </div>
         </div>
       </section>
       <section className="space-y-5">
