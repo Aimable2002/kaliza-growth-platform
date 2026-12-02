@@ -327,7 +327,7 @@ function AdminPage() {
         {operations.isLoading?<p className="text-sm text-muted-foreground">Loading provider health…</p>:operations.isError?<p className="text-sm text-destructive">Provider health could not be loaded.</p>:(
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.health??[]).map((item:any)=><div key={item.provider} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div><p className="font-medium capitalize">{item.provider}</p><p className="mt-1 text-xs text-muted-foreground">{item.last_checked_at?"Checked "+new Date(item.last_checked_at).toLocaleString():"No check recorded"}{item.last_error?" · "+item.last_error:""}</p></div>
+              <div><p className="font-medium capitalize">{item.provider}</p><p className="mt-1 text-xs text-muted-foreground">{item.last_checked_at?"Checked "+new Date(item.last_checked_at).toLocaleString():"No check recorded"}{item.last_error_code?" · "+item.last_error_code:""}{item.metadata?.message?" · "+item.metadata.message:""}</p></div>
               <StatusBadge status={item.status==="healthy"?"active":item.status==="disabled"||item.status==="not_configured"?"pending":"failed"}>{item.status}</StatusBadge>
             </div>)}
             {!(operations.data?.health??[]).length&&<p className="py-4 text-sm text-muted-foreground">No provider health checks have been recorded yet.</p>}
