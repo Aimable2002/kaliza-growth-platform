@@ -210,7 +210,7 @@ export default async function maintenance(request: Request) {
   const { data: staleTasks } = await admin
     .from("agent_tasks")
     .select("id")
-    .eq("status", "processing")
+    .in("status", ["queued", "processing"])
     .lt("updated_at", staleTaskBefore)
     .limit(50);
   for (const task of staleTasks ?? []) {
@@ -222,7 +222,12 @@ export default async function maintenance(request: Request) {
         updated_at: checkedAt,
       })
       .eq("id", task.id)
-      .eq("status", "processing");
+      .in("status", ["queued", "processing"]);
+  }
+  const staleTaskIds = (staleTasks ?? []).map((task) => task.id);
+  if (staleTaskIds.length) {
+    await admin.from("business_rate_limit_events").update({ completed_at: checkedAt })
+      .in("request_id", staleTaskIds).eq("bucket_key", "agent").is("completed_at", null);
   }
 
   await admin.from("integration_health").upsert({
