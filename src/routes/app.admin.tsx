@@ -17,6 +17,9 @@ type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
   daily_free_ai_credits:number;ai_credit_value_usd:number;ai_retail_markup:number;
   ai_input_cost_per_million_usd:number|null;ai_output_cost_per_million_usd:number|null;
+  ai_embedding_model:string|null;ai_embedding_cost_per_million_usd:number|null;subscription_credit_rollover_enabled:boolean;
+  ai_memory_recent_facts_limit:number;ai_memory_semantic_matches:number;ai_memory_backfill_per_task:number;
+  agent_max_tool_calls_per_task:number;agent_max_conversation_messages:number;business_artifact_max_size_bytes:number;business_memory_retention_days:number;
   ai_max_reservation_credits:number;ai_task_max_tokens:number;server_timezone:string;
   agent_enabled:boolean;payments_enabled:boolean;meta_execution_enabled:boolean;notifications_enabled:boolean;
   campaign_default_duration_days:number;campaign_optimizer_default_lookback_days:number;campaign_optimizer_default_min_clicks:number;campaign_optimizer_default_max_frequency:number;campaign_optimizer_default_cooldown_hours:number;campaign_optimizer_default_min_results:number;meta_currency_minor_unit_factor:number;
@@ -180,6 +183,11 @@ function AdminPage() {
   const [outputRate,setOutputRate]=useState("");
   const [maxReservation,setMaxReservation]=useState("50");
   const [maxTokens,setMaxTokens]=useState("1200");
+  const [embeddingModel,setEmbeddingModel]=useState("");const [embeddingRate,setEmbeddingRate]=useState("");
+  const [memoryRecentLimit,setMemoryRecentLimit]=useState("30");const [memorySemanticMatches,setMemorySemanticMatches]=useState("12");const [memoryBackfill,setMemoryBackfill]=useState("3");
+  const [maxToolCalls,setMaxToolCalls]=useState("6");const [maxConversationMessages,setMaxConversationMessages]=useState("20");
+  const [maxArtifactSize,setMaxArtifactSize]=useState(String(20*1024*1024));const [memoryRetentionDays,setMemoryRetentionDays]=useState("0");
+  const [subscriptionRollover,setSubscriptionRollover]=useState(false);
   const [timezone,setTimezone]=useState("Africa/Kigali");
   const [campaignDays,setCampaignDays]=useState("7");const [optimizerLookback,setOptimizerLookback]=useState("7");const [optimizerMinClicks,setOptimizerMinClicks]=useState("30");const [optimizerMaxFrequency,setOptimizerMaxFrequency]=useState("4");const [optimizerCooldown,setOptimizerCooldown]=useState("12");const [optimizerMinResults,setOptimizerMinResults]=useState("1");
   const [metaFactor,setMetaFactor]=useState("100");
@@ -201,6 +209,10 @@ function AdminPage() {
     setOutputRate(c.ai_output_cost_per_million_usd==null?"":String(c.ai_output_cost_per_million_usd));
     setMaxReservation(String(c.ai_max_reservation_credits));
     setMaxTokens(String(c.ai_task_max_tokens));
+    setEmbeddingModel(c.ai_embedding_model??"");setEmbeddingRate(c.ai_embedding_cost_per_million_usd==null?"":String(c.ai_embedding_cost_per_million_usd));
+    setMemoryRecentLimit(String(c.ai_memory_recent_facts_limit));setMemorySemanticMatches(String(c.ai_memory_semantic_matches));setMemoryBackfill(String(c.ai_memory_backfill_per_task));
+    setMaxToolCalls(String(c.agent_max_tool_calls_per_task));setMaxConversationMessages(String(c.agent_max_conversation_messages));
+    setMaxArtifactSize(String(c.business_artifact_max_size_bytes));setMemoryRetentionDays(String(c.business_memory_retention_days));setSubscriptionRollover(c.subscription_credit_rollover_enabled);
     setTimezone(c.server_timezone);
     setCampaignDays(String(c.campaign_default_duration_days));setOptimizerLookback(String(c.campaign_optimizer_default_lookback_days));setOptimizerMinClicks(String(c.campaign_optimizer_default_min_clicks));setOptimizerMaxFrequency(String(c.campaign_optimizer_default_max_frequency));setOptimizerCooldown(String(c.campaign_optimizer_default_cooldown_hours));setOptimizerMinResults(String(c.campaign_optimizer_default_min_results));
     setMetaFactor(String(c.meta_currency_minor_unit_factor));
@@ -217,7 +229,10 @@ function AdminPage() {
       if(!c) throw new Error("Configuration is not loaded.");
       const fee=Number(feePercent),deposit=Number(minimumDeposit),balance=Number(minimumBalance);
       const daily=Number(dailyCredits),value=Number(creditValue),retail=Number(markup);
-      const input=Number(inputRate),output=Number(outputRate),reservation=Number(maxReservation),tokens=Number(maxTokens);
+      const input=Number(inputRate),output=Number(outputRate),embedding=Number(embeddingRate),reservation=Number(maxReservation),tokens=Number(maxTokens);
+      const memRecent=Number(memoryRecentLimit),memMatches=Number(memorySemanticMatches),memBackfill=Number(memoryBackfill),tools=Number(maxToolCalls),messages=Number(maxConversationMessages),artifactSize=Number(maxArtifactSize),retention=Number(memoryRetentionDays);
+      const optLookback=Number(optimizerLookback),optClicks=Number(optimizerMinClicks),optFrequency=Number(optimizerMaxFrequency),optCooldown=Number(optimizerCooldown),optResults=Number(optimizerMinResults);
+      const artifactMax=Number(artifactMaxCredits);
       const days=Number(campaignDays),metaUnit=Number(metaFactor),imageMax=Number(imageMaxCredits),videoMax=Number(videoMaxCredits),videoSeconds=Number(videoDuration);
       if(!Number.isFinite(fee)||fee<0||fee>=100) throw new Error("Marketing fee must be between 0 and 100 percent.");
       if(!Number.isFinite(deposit)||deposit<=0||!Number.isFinite(balance)||balance<0) throw new Error("Deposit and balance thresholds are invalid.");
