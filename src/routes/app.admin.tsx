@@ -53,7 +53,7 @@ function AdminPage() {
     queryKey:["admin-platform-config"],enabled:access.data===true,
     queryFn:async()=>{
       const {data,error}=await supabase.from("platform_config")
-        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,meta_currency_minor_unit_factor,image_generation_max_reservation_credits,video_generation_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
+        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,meta_currency_minor_unit_factor,image_generation_max_reservation_credits,video_generation_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio")
         .eq("id",true).single();
       if(error) throw error;
       return data as Config;
@@ -223,7 +223,7 @@ function AdminPage() {
       if(!Number.isFinite(deposit)||deposit<=0||!Number.isFinite(balance)||balance<0) throw new Error("Deposit and balance thresholds are invalid.");
       if(!Number.isInteger(daily)||daily<0) throw new Error("Daily free credits must be a non-negative whole number.");
       if(!Number.isFinite(value)||value<=0||!Number.isFinite(retail)||retail<1) throw new Error("Credit value must be positive and retail markup must be at least 1×.");
-      if(!Number.isFinite(input)||input<=0||!Number.isFinite(output)||output<=0) throw new Error("OpenRouter input and output cost rates per million tokens must be positive.");
+      if(!Number.isFinite(input)||input<=0||!Number.isFinite(output)||output<=0||!Number.isFinite(embedding)||embedding<=0||!embeddingModel.trim()) throw new Error("OpenRouter text and embedding models and their cost rates must be configured.");
       if(!Number.isInteger(reservation)||reservation<1||!Number.isInteger(tokens)||tokens<128||tokens>32000) throw new Error("AI reservation or maximum token limit is invalid.");
       if(!timezone.trim()||!Number.isInteger(days)||days<1||days>90||!Number.isInteger(metaUnit)||metaUnit<1) throw new Error("Timezone, campaign duration or Meta currency unit factor is invalid.");
       if(!Number.isInteger(imageMax)||imageMax<1||!Number.isInteger(videoMax)||videoMax<1||!Number.isInteger(videoSeconds)||videoSeconds<1||videoSeconds>30) throw new Error("Image/video credit reservations or video duration are invalid.");
@@ -234,7 +234,7 @@ function AdminPage() {
         accessToken:session.session.access_token,
         marketing_fee_rate:fee/100,min_deposit_minor:Math.round(deposit*factor),min_active_balance_minor:Math.round(balance*factor),
         daily_free_ai_credits:daily,ai_credit_value_usd:value,ai_retail_markup:retail,
-        ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,
+        ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,ai_embedding_model:embeddingModel.trim(),ai_embedding_cost_per_million_usd:embedding,
         ai_max_reservation_credits:reservation,ai_task_max_tokens:tokens,server_timezone:timezone.trim(),
         campaign_default_duration_days:days,meta_currency_minor_unit_factor:metaUnit,
         image_generation_max_reservation_credits:imageMax,video_generation_max_reservation_credits:videoMax,
