@@ -178,6 +178,8 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
     package_id:packageId,subscription_plan_id:planId,provider_version:providerVersion,reference,status:"pending",
   }).select("id").single();
   if(insertError||!intent) throw new Error("The payment could not be initialized.");
+  let providerMayHaveCreated=false;
+  let providerOrderId:string|null=null,providerCheckoutUrl:string|null=null,providerPayload:unknown=null;
   try{
     const origin=process.env["KALIZA_APP_URL"]||"";
     if(!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
@@ -191,7 +193,7 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
         amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,redirectUrl,
         planId:String(plan.flutterwave_plan_id),customer,
       });
-      checkoutUrl=checkout.checkoutUrl;
+      checkoutUrl=checkout.checkoutUrl;providerMayHaveCreated=true;providerCheckoutUrl=checkoutUrl;providerPayload=checkout.raw;
       const {error:updateError}=await admin.from("payment_intents").update({checkout_url:checkoutUrl,status:"processing",provider_status:"pending",provider_payload:checkout.raw}).eq("id",intent.id);
       if(updateError) throw new Error("The recurring checkout was created but could not be recorded. Contact support before retrying.");
     }else{
@@ -200,7 +202,7 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
         paymentMethod:"card",customer:data.customer,
       });
       if(!order.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
-      checkoutUrl=order.checkoutUrl;
+      checkoutUrl=order.checkoutUrl;providerMayHaveCreated=true;providerOrderId=order.orderId;providerCheckoutUrl=checkoutUrl;providerPayload=order.raw;
       const {error:updateError}=await admin.from("payment_intents").update({
         provider_order_id:order.orderId,checkout_url:checkoutUrl,provider_status:order.status,status:"processing",provider_payload:order.raw,
       }).eq("id",intent.id);
@@ -210,7 +212,15 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
     return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
   }catch(error){
     await recordFlutterwaveHealth(admin,"degraded",error instanceof Error?error.message:"Checkout failed");
-    await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",intent.id);
+    const outcomeUnknown=providerMayHaveCreated||(error instanceof ProviderRequestError&&error.outcomeUnknown);
+    await admin.from("payment_intents").update({
+      status:outcomeUnknown?"processing":"failed",
+      provider_status:outcomeUnknown?"outcome_unknown":"failed",
+      ...(providerOrderId?{provider_order_id:providerOrderId}:{}),
+      ...(providerCheckoutUrl?{checkout_url:providerCheckoutUrl}:{}),
+      ...(providerPayload?{provider_payload:providerPayload}:{provider_payload:{error:error instanceof Error?error.message:"Checkout failed"}}),
+    }).eq("id",intent.id);
+    if(outcomeUnknown)throw new Error("Flutterwave may have accepted this payment request. Retry using the same checkout request; do not start a second payment.");
     throw error;
   }
 });
