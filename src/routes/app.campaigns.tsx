@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Megaphone, Pause, Play, RefreshCw, LoaderCircle, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,6 +59,13 @@ function CampaignsPage(){
   const [cooldownHours,setCooldownHours]=useState("12");
 
 
+  const config=useQuery({
+    queryKey:["campaign-config"],
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("platform_config").select("currency,currency_precision,min_active_balance_minor").eq("id",true).single();
+      if(error) throw error; return data;
+    },
+  });
   const optimizationPolicy=useQuery({
     queryKey:["campaign-optimization-policy",active?.id],enabled:!!active,
     queryFn:async()=>{
@@ -103,13 +110,6 @@ function CampaignsPage(){
     },
   });
 
-  const config=useQuery({
-    queryKey:["campaign-config"],
-    queryFn:async()=>{
-      const {data,error}=await supabase.from("platform_config").select("currency,currency_precision,min_active_balance_minor").eq("id",true).single();
-      if(error) throw error; return data;
-    },
-  });
   const campaigns=useQuery({
     queryKey:["business-campaigns",active?.id],
     enabled:!!active,
