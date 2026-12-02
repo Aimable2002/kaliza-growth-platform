@@ -76,9 +76,11 @@ export async function generateBusinessImage(input:{
   if(aspectValues.length&&!aspectValues.includes(aspectRatio))throw new Error("The selected image model does not support the requested aspect ratio.");
   const qualitySupported=!qualityValues.length||qualityValues.includes(quality);
   const qualityToSend=qualitySupported?quality:undefined;
+  const reservationCredits=Number(config.image_generation_max_reservation_credits);
+  if(!Number.isInteger(reservationCredits)||reservationCredits<1)throw new Error("Image generation credit reservation policy is invalid.");
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
-    p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
+    p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:reservationCredits,
   });
   if(reserveError||!reservationId)throw new Error("There are not enough AI credits reserved for image generation.");
   const {error:insertError}=await admin.from("image_generation_jobs").insert({
