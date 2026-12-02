@@ -50,7 +50,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
     }
     throw new Error("The Meta operation is still processing. Check the campaign activity before retrying.");
   }
-  if (body.status === "failed") throw new Error(body.error?.message || "Superclerk operation failed.");
+  if (body.status === "failed") throw new Error("Superclerk operation failed.");
   return body.output && typeof body.output === "object" ? body.output as RunResult : body;
 }
 
