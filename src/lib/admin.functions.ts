@@ -98,7 +98,7 @@ const platformConfigSchema=tokenSchema.extend({
   ai_max_reservation_credits:z.number().int().positive(),ai_task_max_tokens:z.number().int().min(128).max(32000),
   server_timezone:z.string().min(1),campaign_default_duration_days:z.number().int().min(1).max(90),campaign_optimizer_default_lookback_days:z.number().int().min(1).max(30),campaign_optimizer_default_min_clicks:z.number().int().positive(),campaign_optimizer_default_max_frequency:z.number().gt(1),campaign_optimizer_default_cooldown_hours:z.number().int().min(1).max(168),campaign_optimizer_default_min_results:z.number().int().positive(),meta_sync_interval_minutes:z.number().int().min(5).max(1440),
   meta_currency_minor_unit_factor:z.number().int().positive(),
-  image_default_model:z.string().min(3),image_generation_max_reservation_credits:z.number().int().positive(),video_generation_max_reservation_credits:z.number().int().positive(),ai_artifact_max_reservation_credits:z.number().int().positive(),
+  image_default_model:z.string().min(3).nullable(),image_generation_max_reservation_credits:z.number().int().positive(),video_generation_max_reservation_credits:z.number().int().positive(),ai_artifact_max_reservation_credits:z.number().int().positive(),
   video_default_model:z.string().nullable(),video_default_duration_seconds:z.number().int().min(1).max(300),
   video_default_resolution:z.string().min(1),video_default_aspect_ratio:z.string().min(1),video_generate_audio:z.boolean(),
   agent_enabled:z.boolean(),payments_enabled:z.boolean(),meta_execution_enabled:z.boolean(),notifications_enabled:z.boolean(),
@@ -109,7 +109,7 @@ export const savePlatformConfig=createServerFn({method:"POST"})
   const {admin,user}=await requireAdmin(data.accessToken);
   try{new Intl.DateTimeFormat("en-US",{timeZone:data.server_timezone});}catch{throw new Error("The server reset timezone is invalid.");}
   if(data.agent_enabled&&(process.env["KALIZA_AGENT_ENABLED"]!=="true"||process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true"))throw new Error("AI agent cannot be enabled until both deployment gates and server-side credit enforcement are enabled.");
-  if(process.env["OPENROUTER_API_KEY"]){const models=await fetchOpenRouterImageModels();if(!models.some(model=>model["id"]===data.image_default_model))throw new Error("Choose an image model currently available through OpenRouter.");}
+  if(data.image_default_model&&process.env["OPENROUTER_API_KEY"]){const models=await fetchOpenRouterImageModels();if(!models.some(model=>model["id"]===data.image_default_model))throw new Error("Choose an image model currently available through OpenRouter.");}
   if(data.payments_enabled&&process.env["KALIZA_PAYMENTS_ENABLED"]!=="true")throw new Error("Payments cannot be enabled until the payment provider environment switch is enabled.");
   if(data.meta_execution_enabled&&process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta execution cannot be enabled until the Superclerk environment switch is enabled.");
   if(data.notifications_enabled&&process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true")throw new Error("Notifications cannot be enabled until the Bird environment switch is enabled.");
