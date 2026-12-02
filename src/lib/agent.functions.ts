@@ -74,23 +74,30 @@ async function recordOpenRouterHealth(admin:ReturnType<typeof getAdminClient>,st
 }
 
 async function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
-  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
-    method:"POST",
-    headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
-    body:JSON.stringify({model:"openrouter/auto",messages,temperature:0.3,max_tokens:maxTokens,usage:{include:true},...(tools?{tools:agentTools,tool_choice:"auto"}:{tool_choice:"none"})}),
-    signal:AbortSignal.timeout(45000),
-  });
+  let response:Response;
+  try{
+    response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+      method:"POST",
+      headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
+      body:JSON.stringify({model:"openrouter/auto",messages,temperature:0.3,max_tokens:maxTokens,usage:{include:true},...(tools?{tools:agentTools,tool_choice:"auto"}:{tool_choice:"none"})}),
+      signal:AbortSignal.timeout(45000),
+    });
+  }catch{
+    throw new Error("The AI provider did not confirm whether this request was processed. Reserved credits remain held for reconciliation.");
+  }
   if(!response.ok){
     const detail=await response.text().catch(()=>"");
     console.error("OpenRouter request failed",response.status,detail.slice(0,500));
-    throw new Error("The AI service is temporarily unavailable.");
+    if(response.status>=500)throw new Error("The AI provider returned an uncertain server error. Reserved credits remain held for reconciliation.");
+    throw new Error("The AI service rejected this request ("+response.status+").");
   }
-  return await response.json() as Completion;
+  try{return await response.json() as Completion;}
+  catch{throw new Error("The AI provider accepted the request but returned an unreadable response. Reserved credits remain held for reconciliation.");}
 }
 function completionUsage(payload:Completion,inputRate:number,outputRate:number){
   const input=Number(payload.usage?.prompt_tokens??0);
   const output=Number(payload.usage?.completion_tokens??0);
-  const cost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0
+  const cost=typeof payload.usage?.cost==="number"&&payload.usage.cost>0
     ?payload.usage.cost:(input*inputRate+output*outputRate)/1_000_000;
   return {input,output,cost};
 }
