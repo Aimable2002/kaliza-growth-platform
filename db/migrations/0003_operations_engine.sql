@@ -982,7 +982,7 @@ create policy "owners read business video jobs" on public.video_generation_jobs 
 create or replace function public.kaliza_claim_video_generation_jobs(
   p_limit integer default 2,p_lease_seconds integer default 900
 ) returns setof public.video_generation_jobs
-language plpgsql security definer set search_path=public as $
+language plpgsql security definer set search_path=public as $$
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then
     raise exception 'service role required';
@@ -1003,7 +1003,7 @@ begin
   from candidates
   where jobs.id=candidates.id
   returning jobs.*;
-end $;
+end $$;
 revoke all on function public.kaliza_claim_video_generation_jobs(integer,integer) from public,anon,authenticated;
 grant execute on function public.kaliza_claim_video_generation_jobs(integer,integer) to service_role;
 
