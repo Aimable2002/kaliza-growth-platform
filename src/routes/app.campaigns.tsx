@@ -37,6 +37,9 @@ function CampaignsPage(){
   const [destinationUrl,setDestinationUrl]=useState("");
   const [imageUrl,setImageUrl]=useState("");
   const [headline,setHeadline]=useState("");
+  const [primaryText,setPrimaryText]=useState("");
+  const [callToAction,setCallToAction]=useState("LEARN_MORE");
+  const [specialAdCategory,setSpecialAdCategory]=useState("NONE");
   const [countryCode,setCountryCode]=useState("RW");
   const [ageMin,setAgeMin]=useState("18");
   const [ageMax,setAgeMax]=useState("65");
@@ -69,13 +72,13 @@ function CampaignsPage(){
       if(!session.session) throw new Error("Sign in again.");
       return await createMetaCampaign({data:{
         accessToken:session.session.access_token,businessId:active.id,name,budgetMinor:Math.round(amount*factor),
-        destinationUrl,imageUrl,headline,countryCode:countryCode.toUpperCase(),
+        destinationUrl,imageUrl,headline,primaryText,callToAction,specialAdCategory,countryCode:countryCode.toUpperCase(),
         ageMin:Number(ageMin),ageMax:Number(ageMax),
       }});
     },
     onSuccess:async result=>{
       setFormError(null);setNotice("Campaign created and activated in Meta.");
-      setName("");setBudget("");setDestinationUrl("");setImageUrl("");setHeadline("");
+      setName("");setBudget("");setDestinationUrl("");setImageUrl("");setHeadline("");setPrimaryText("");setCallToAction("LEARN_MORE");setSpecialAdCategory("NONE");
       await qc.invalidateQueries({queryKey:["business-campaigns",active?.id]});
       await qc.invalidateQueries({queryKey:["business-wallet",active?.id]});
       if(!result.ok) setNotice("Campaign execution did not start.");
@@ -154,8 +157,11 @@ function CampaignsPage(){
             <div className="space-y-2 md:col-span-2"><Label htmlFor="destination">Destination website</Label><Input id="destination" type="url" required value={destinationUrl} onChange={e=>setDestinationUrl(e.target.value)} placeholder="https://example.com/offer"/></div>
             <div className="space-y-2 md:col-span-2"><Label htmlFor="creative-image">Public HTTPS image URL</Label><Input id="creative-image" type="url" required value={imageUrl} onChange={e=>setImageUrl(e.target.value)} placeholder="https://.../campaign-image.jpg"/></div>
             <div className="space-y-2 md:col-span-2"><Label htmlFor="creative-headline">Ad headline (max 40 characters)</Label><Input id="creative-headline" required maxLength={40} value={headline} onChange={e=>setHeadline(e.target.value)} placeholder="Your offer headline"/></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="creative-message">Primary ad text</Label><textarea id="creative-message" required minLength={5} maxLength={4096} rows={4} value={primaryText} onChange={e=>setPrimaryText(e.target.value)} className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Explain the offer and why the right customer should act."/></div>
+            <div className="space-y-2"><Label htmlFor="creative-cta">Call to action</Label><select id="creative-cta" value={callToAction} onChange={e=>setCallToAction(e.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="LEARN_MORE">Learn more</option><option value="SHOP_NOW">Shop now</option><option value="SIGN_UP">Sign up</option><option value="BOOK_NOW">Book now</option><option value="CONTACT_US">Contact us</option><option value="GET_QUOTE">Get quote</option><option value="ORDER_NOW">Order now</option><option value="BUY_NOW">Buy now</option></select></div>
+            <div className="space-y-2"><Label htmlFor="special-category">Special ad category</Label><select id="special-category" value={specialAdCategory} onChange={e=>setSpecialAdCategory(e.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="NONE">None</option><option value="EMPLOYMENT">Employment</option><option value="FINANCIAL_PRODUCTS_SERVICES">Financial products/services</option><option value="HOUSING">Housing</option><option value="ISSUES_ELECTIONS_POLITICS">Social issues, elections or politics</option><option value="ONLINE_GAMBLING_AND_GAMING">Online gambling and gaming</option></select></div>
             <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
-              <p className="max-w-xl text-xs leading-5 text-muted-foreground">This first builder supports traffic campaigns. The Meta connection and Page must be configured by the Kaliza administrator. Campaign duration and currency-unit conversion are controlled centrally.</p>
+              <p className="max-w-xl text-xs leading-5 text-muted-foreground">This builder launches standard traffic campaigns. Special-category campaigns are blocked until their dedicated compliance targeting workflow is implemented. The Meta connection and Page are configured centrally.</p>
               <Button type="submit" disabled={create.isPending||!config.data}>{create.isPending?<LoaderCircle className="mr-2 h-4 w-4 animate-spin"/>:<Megaphone className="mr-2 h-4 w-4"/>} Create and launch</Button>
             </div>
           </form>
