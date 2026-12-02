@@ -32,6 +32,7 @@ async function getFlutterwaveAccessToken() {
         grant_type: "client_credentials",
       }).toString(),
     },
+    {outcomeUnknownOnNetwork:false,outcomeUnknownOnHttpError:false},
   );
   if (!response.access_token) throw new Error("Flutterwave OAuth did not return an access token.");
   const expiresIn = Math.max(60, Number(response.expires_in ?? 600));
@@ -46,8 +47,9 @@ export async function flutterwaveRequest<T extends object>(
 ): Promise<FlutterwaveEnvelope<T>> {
   const accessToken = await getFlutterwaveAccessToken();
   const trace = requestId();
+  const method=options.method??"GET";
   return providerJson<FlutterwaveEnvelope<T>>(`${baseUrl()}${path}`, {
-    method: options.method ?? "GET",
+    method,
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
@@ -56,7 +58,7 @@ export async function flutterwaveRequest<T extends object>(
       ...(options.idempotencyKey ? { "X-Idempotency-Key": options.idempotencyKey } : {}),
     },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
-  });
+  },{outcomeUnknownOnNetwork:method!=="GET",outcomeUnknownOnHttpError:method!=="GET"});
 }
 
 export async function createFlutterwaveOrder(input: {
@@ -73,7 +75,7 @@ export async function createFlutterwaveOrder(input: {
   const paymentMethod = { type: "card" };
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-orders", {
     method: "POST",
-    idempotencyKey: input.reference,
+    idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g,""),
     body: {
       amount: input.amount,
       currency: input.currency,
@@ -117,11 +119,12 @@ export async function flutterwaveV3Request<T extends object>(
   options:{method?:"GET"|"POST"|"PUT";body?:unknown}={}
 ):Promise<FlutterwaveEnvelope<T>>{
   const key=requiredEnv("FLUTTERWAVE_SECRET_KEY");
+  const method=options.method??"GET";
   return providerJson<FlutterwaveEnvelope<T>>(`${v3BaseUrl()}${path}`,{
-    method:options.method??"GET",
+    method,
     headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json",Accept:"application/json"},
     ...(options.body?{body:JSON.stringify(options.body)}:{}),
-  });
+  },{outcomeUnknownOnNetwork:method!=="GET",outcomeUnknownOnHttpError:method!=="GET"});
 }
 
 export async function createFlutterwavePaymentPlan(input:{
