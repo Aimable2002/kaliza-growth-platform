@@ -51,7 +51,7 @@ export const listOpenRouterImageModels=createServerFn({method:"POST"})
 
 export async function generateBusinessImage(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
-  aspectRatio:"1:1"|"4:5"|"9:16"|"16:9";quality:"low"|"medium"|"high";
+  aspectRatio:string;quality:"low"|"medium"|"high";
 }){
   const {admin,userId,businessId,agentTaskId,prompt,aspectRatio,quality}=input;
   const {data:existing}=await admin.from("image_generation_jobs").select("id,status,public_url,actual_credits,error_message")
@@ -212,7 +212,7 @@ export const listOpenRouterVideoModels=createServerFn({method:"POST"})
 
 export async function queueBusinessVideo(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
-  durationSeconds?:number;aspectRatio?:"1:1"|"4:5"|"9:16"|"16:9";
+  durationSeconds?:number;aspectRatio?:string;
 }){
   const {admin,userId,businessId,agentTaskId,prompt}=input;
   const {data:existing}=await admin.from("video_generation_jobs").select("id,status,provider_job_id,public_url,error_message")
