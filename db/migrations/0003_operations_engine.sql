@@ -962,52 +962,18 @@ create table if not exists public.video_generation_jobs (
   storage_path text,
   public_url text,
   error_message text,
-  claim_token uuid,
-  claimed_at timestamptz,
-  lease_expires_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   completed_at timestamptz
 );
-alter table public.video_generation_jobs add column if not exists claim_token uuid;
-alter table public.video_generation_jobs add column if not exists claimed_at timestamptz;
-alter table public.video_generation_jobs add column if not exists lease_expires_at timestamptz;
 create index if not exists video_generation_jobs_status_idx on public.video_generation_jobs(status,created_at);
-create index if not exists video_generation_jobs_lease_idx on public.video_generation_jobs(status,lease_expires_at,created_at);
 create index if not exists video_generation_jobs_business_idx on public.video_generation_jobs(business_id,created_at desc);
 alter table public.video_generation_jobs enable row level security;
 grant select on public.video_generation_jobs to authenticated;
 grant all on public.video_generation_jobs to service_role;
 create policy "owners read business video jobs" on public.video_generation_jobs for select to authenticated
   using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
--- Atomically lease queued video jobs so concurrent scheduled workers cannot process the same job.
-create or replace function public.kaliza_claim_video_generation_jobs(
-  p_limit integer default 2,p_lease_seconds integer default 900
-) returns setof public.video_generation_jobs
-language plpgsql security definer set search_path=public as $$
-begin
-  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then
-    raise exception 'service role required';
-  end if;
-  return query
-  with candidates as (
-    select id from public.video_generation_jobs
-    where status in ('pending','processing')
-      and (lease_expires_at is null or lease_expires_at < now())
-    order by created_at
-    for update skip locked
-    limit least(greatest(coalesce(p_limit,2),1),10)
-  )
-  update public.video_generation_jobs jobs
-  set status='processing',claim_token=gen_random_uuid(),claimed_at=now(),
-      lease_expires_at=now()+make_interval(secs=>least(greatest(coalesce(p_lease_seconds,900),60),1800)),
-      updated_at=now()
-  from candidates
-  where jobs.id=candidates.id
-  returning jobs.*;
-end $$;
-revoke all on function public.kaliza_claim_video_generation_jobs(integer,integer) from public,anon,authenticated;
-grant execute on function public.kaliza_claim_video_generation_jobs(integer,integer) to service_role;
+
 
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
