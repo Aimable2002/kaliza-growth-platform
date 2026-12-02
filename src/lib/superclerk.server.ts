@@ -9,7 +9,9 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
     "meta_ads_list_accounts", "meta_ads_list_campaigns", "meta_ads_get_insights",
     "meta_ads_get_campaign", "meta_ads_create_campaign", "meta_ads_set_campaign_status",
     "meta_ads_update_campaign", "meta_ads_list_ad_sets", "meta_ads_list_ads",
-    "meta_ads_check_setup", "meta_ads_launch_campaign",
+    "meta_ads_check_setup", "meta_ads_launch_campaign", "meta_ads_get_account",
+    "meta_ads_create_ad_set", "meta_ads_create_ad_creative", "meta_ads_create_ad",
+    "meta_ads_set_ad_set_status", "meta_ads_set_ad_status",
   ]);
   if (!allowed.has(tool)) throw new Error("This Meta operation is not enabled in Kaliza.");
   const connectionID = requiredEnv("SUPERCLERK_META_CONNECTION_ID");
@@ -40,12 +42,12 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
       try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
       if(!poll.ok) throw new Error(typeof result["message"]==="string"?result.message:"Could not read Meta run status.");
       if(result.error || result.status==="failed") throw new Error(result.error?.message||"Meta operation failed.");
-      if(result.status==="succeeded" || result.status==="completed" || result.output) return result;
+      if(result.status==="succeeded" || result.status==="completed" || result.output) return result.output && typeof result.output==="object" ? result.output as RunResult : result;
     }
     throw new Error("The Meta operation is still processing. Check the campaign activity before retrying.");
   }
   if (body.status === "failed") throw new Error(body.error?.message || "Superclerk operation failed.");
-  return body;
+  return body.output && typeof body.output === "object" ? body.output as RunResult : body;
 }
 
 export function centralMetaAccountId() {
