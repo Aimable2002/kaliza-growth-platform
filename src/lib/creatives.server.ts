@@ -992,27 +992,6 @@ export const editBusinessImage = createServerFn({ method: "POST" })
       .eq("owner_id", user.id)
       .maybeSingle();
     if (!business) throw new Error("Business access denied.");
-    const { data: rateConfig, error: rateConfigError } = await admin
-      .from("platform_config")
-      .select("agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business")
-      .eq("id", true)
-      .single();
-    if (rateConfigError || !rateConfig) throw new Error("The business rate-limit policy is unavailable.");
-    const { data: rateLimitData, error: rateLimitError } = await admin.rpc("kaliza_consume_business_rate_limit", {
-      p_business_id: data.businessId,
-      p_request_id: data.requestId,
-      p_bucket_key: "creative_edit",
-      p_hourly_limit: Number(rateConfig.agent_max_requests_per_business_per_hour),
-      p_concurrent_limit: Number(rateConfig.agent_max_concurrent_tasks_per_business),
-    });
-    if (rateLimitError || !rateLimitData) throw new Error("Kaliza could not verify the creative editing rate limit.");
-    const rateLimit = rateLimitData as { allowed?: boolean; reason?: string; retry_after_seconds?: number };
-    if (!rateLimit.allowed) {
-      const retryMinutes = Math.max(1, Math.ceil(Number(rateLimit.retry_after_seconds ?? 60) / 60));
-      throw new Error(rateLimit.reason === "concurrency"
-        ? "This business already has the maximum number of active AI tasks. Try again in about a minute."
-        : `This business has reached its hourly creative editing limit. Try again in about ${retryMinutes} minute(s).`);
-    }
     const { data: source, error: sourceError } = await admin
       .from("business_creatives")
       .select("id,business_id,status,storage_path,content_type,file_size_bytes,image_job_id")
@@ -1050,15 +1029,41 @@ export const editBusinessImage = createServerFn({ method: "POST" })
         .maybeSingle();
       if (sourceJob?.aspect_ratio) aspectRatio = sourceJob.aspect_ratio;
     }
-    return generateBusinessImage({
-      admin,
-      userId: user.id,
-      businessId: data.businessId,
-      agentTaskId: data.requestId,
-      prompt: data.prompt,
-      aspectRatio,
-      quality: "auto",
-      referenceImageDataUrl,
-      sourceCreativeId: source.id,
+    const { data: rateConfig, error: rateConfigError } = await admin
+      .from("platform_config")
+      .select("agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business")
+      .eq("id", true)
+      .single();
+    if (rateConfigError || !rateConfig) throw new Error("The business rate-limit policy is unavailable.");
+    const { data: rateLimitData, error: rateLimitError } = await admin.rpc("kaliza_consume_business_rate_limit", {
+      p_business_id: data.businessId,
+      p_request_id: data.requestId,
+      p_bucket_key: "creative_edit",
+      p_hourly_limit: Number(rateConfig.agent_max_requests_per_business_per_hour),
+      p_concurrent_limit: Number(rateConfig.agent_max_concurrent_tasks_per_business),
     });
+    if (rateLimitError || !rateLimitData) throw new Error("Kaliza could not verify the creative editing rate limit.");
+    const rateLimit = rateLimitData as { allowed?: boolean; reason?: string; retry_after_seconds?: number };
+    if (!rateLimit.allowed) {
+      const retryMinutes = Math.max(1, Math.ceil(Number(rateLimit.retry_after_seconds ?? 60) / 60));
+      throw new Error(rateLimit.reason === "concurrency"
+        ? "This business already has the maximum number of active AI tasks. Try again in about a minute."
+        : `This business has reached its hourly creative editing limit. Try again in about ${retryMinutes} minute(s).`);
+    }
+    try {
+      return await generateBusinessImage({
+        admin,
+        userId: user.id,
+        businessId: data.businessId,
+        agentTaskId: data.requestId,
+        prompt: data.prompt,
+        aspectRatio,
+        quality: "auto",
+        referenceImageDataUrl,
+        sourceCreativeId: source.id,
+      });
+    } finally {
+      await admin.from("business_rate_limit_events").update({completed_at:new Date().toISOString()})
+        .eq("request_id",data.requestId).eq("bucket_key","creative_edit").is("completed_at",null);
+    }
   });
