@@ -723,7 +723,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         .eq("id", data.businessId)
         .eq("owner_id", user.id)
         .maybeSingle(),
-      admin.from("platform_config").select("agent_enabled").eq("id", true).single(),
+      admin.from("platform_config").select("agent_enabled,agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business").eq("id", true).single(),
     ]);
     if (!business)
       return {
@@ -797,6 +797,26 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
           message: error instanceof Error ? error.message : "The agent could not be started.",
         };
       }
+    }
+    const hourlyLimit = Number(config.agent_max_requests_per_business_per_hour);
+    const concurrentLimit = Number(config.agent_max_concurrent_tasks_per_business);
+    if (!Number.isInteger(hourlyLimit) || hourlyLimit < 1 || !Number.isInteger(concurrentLimit) || concurrentLimit < 1)
+      return { ok: false as const, code: "rate_limit_configuration" as const, message: "The business agent rate-limit policy is not configured. An administrator must review it." };
+    const { data: rateLimitData, error: rateLimitError } = await admin.rpc("kaliza_consume_business_rate_limit", {
+      p_business_id: business.id, p_request_id: data.requestId, p_bucket_key: "agent",
+      p_hourly_limit: hourlyLimit, p_concurrent_limit: concurrentLimit,
+    });
+    if (rateLimitError || !rateLimitData)
+      return { ok: false as const, code: "rate_limit_unavailable" as const, message: "Kaliza could not verify this business's request limit. No AI task was started; please try again." };
+    const rateLimit = rateLimitData as { allowed?: boolean; reason?: string; retry_after_seconds?: number };
+    if (!rateLimit.allowed) {
+      const retryMinutes = Math.max(1, Math.ceil(Number(rateLimit.retry_after_seconds ?? 60) / 60));
+      return {
+        ok: false as const, code: "rate_limited" as const,
+        message: rateLimit.reason === "concurrency"
+          ? "This business already has the maximum number of active AI tasks. Try again in about a minute."
+          : `This business has reached its hourly AI request limit. Try again in about ${retryMinutes} minute(s).`,
+      };
     }
     let conversationId = data.conversationId ?? null;
     if (conversationId) {
