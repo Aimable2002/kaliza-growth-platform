@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
 import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
 import { listOpenRouterVideoModels } from "@/lib/creatives.server";
-import { getAdminOperations, listAdminUsers, updateAdminUserRole } from "@/lib/admin.functions";
+import { getAdminOperations, listAdminUsers, updateAdminUserRole, savePlatformConfig } from "@/lib/admin.functions";
 
 type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
@@ -223,13 +223,15 @@ function AdminPage() {
       if(!Number.isFinite(deposit)||deposit<=0||!Number.isFinite(balance)||balance<0) throw new Error("Deposit and balance thresholds are invalid.");
       if(!Number.isInteger(daily)||daily<0) throw new Error("Daily free credits must be a non-negative whole number.");
       if(!Number.isFinite(value)||value<=0||!Number.isFinite(retail)||retail<1) throw new Error("Credit value must be positive and retail markup must be at least 1×.");
-      if(!Number.isFinite(input)||input<0||!Number.isFinite(output)||output<0) throw new Error("Configure valid OpenRouter input and output cost rates per million tokens.");
+      if(!Number.isFinite(input)||input<=0||!Number.isFinite(output)||output<=0) throw new Error("OpenRouter input and output cost rates per million tokens must be positive.");
       if(!Number.isInteger(reservation)||reservation<1||!Number.isInteger(tokens)||tokens<128||tokens>32000) throw new Error("AI reservation or maximum token limit is invalid.");
       if(!timezone.trim()||!Number.isInteger(days)||days<1||days>90||!Number.isInteger(metaUnit)||metaUnit<1) throw new Error("Timezone, campaign duration or Meta currency unit factor is invalid.");
       if(!Number.isInteger(imageMax)||imageMax<1||!Number.isInteger(videoMax)||videoMax<1||!Number.isInteger(videoSeconds)||videoSeconds<1||videoSeconds>30) throw new Error("Image/video credit reservations or video duration are invalid.");
       if(videoModel&&!videoModels.data?.some((model:any)=>model.id===videoModel)) throw new Error("Choose a currently available OpenRouter video model.");
       const factor=10**c.currency_precision;
-      const {error}=await supabase.from("platform_config").update({
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      await savePlatformConfig({data:{
+        accessToken:session.session.access_token,
         marketing_fee_rate:fee/100,min_deposit_minor:Math.round(deposit*factor),min_active_balance_minor:Math.round(balance*factor),
         daily_free_ai_credits:daily,ai_credit_value_usd:value,ai_retail_markup:retail,
         ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,
@@ -239,9 +241,7 @@ function AdminPage() {
         video_default_model:videoModel||null,video_default_duration_seconds:videoSeconds,video_default_resolution:videoResolution,
         video_default_aspect_ratio:videoAspect,video_generate_audio:videoAudio,
         agent_enabled:agentEnabled,payments_enabled:paymentsEnabled,meta_execution_enabled:metaEnabled,notifications_enabled:notificationsEnabled,
-        updated_at:new Date().toISOString(),
-      }).eq("id",true);
-      if(error) throw new Error("Configuration could not be saved. Confirm that this account has admin access and migration 0003 is applied.");
+      }});
     },
     onSuccess:async()=>{setNotice("Platform configuration saved.");setErrorText(null);await qc.invalidateQueries({queryKey:["admin-platform-config"]});},
     onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Save failed.");},
