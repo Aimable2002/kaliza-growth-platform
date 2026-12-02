@@ -5,13 +5,20 @@ export async function notifyKalizaUser(input:{
   admin:SupabaseClient;userId:string;businessId?:string|null;category:string;title:string;body:string;idempotencyKey:string;
 }) {
   const {admin,userId,businessId,category,title,body,idempotencyKey}=input;
-  const {error:inAppError}=await admin.from("notifications").upsert({
-    user_id:userId,business_id:businessId??null,channel:"in_app",category,title,body,
-    idempotency_key:`${idempotencyKey}:in-app`,status:"sent",sent_at:new Date().toISOString(),
-  },{onConflict:"idempotency_key",ignoreDuplicates:true});
-  if(inAppError) console.error("Kaliza in-app notification could not be saved",inAppError.message);
+  const {data:preferences}=await admin.from("notification_preferences")
+    .select("low_balance,campaign_updates,payment_updates,in_app_enabled,sms_enabled").eq("user_id",userId).maybeSingle();
+  const categoryEnabled=category==="balance"?(preferences?.low_balance!==false)
+    :category==="campaign"?(preferences?.campaign_updates!==false)
+    :(["payment","withdrawal","subscription"].includes(category)?preferences?.payment_updates!==false:true);
+  if(categoryEnabled&&preferences?.in_app_enabled!==false){
+    const {error:inAppError}=await admin.from("notifications").upsert({
+      user_id:userId,business_id:businessId??null,channel:"in_app",category,title,body,
+      idempotency_key:`${idempotencyKey}:in-app`,status:"sent",sent_at:new Date().toISOString(),
+    },{onConflict:"idempotency_key",ignoreDuplicates:true});
+    if(inAppError)console.error("Kaliza in-app notification could not be saved",inAppError.message);
+  }
 
-  if(process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true") return;
+  if(!categoryEnabled||preferences?.sms_enabled===false||process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true") return;
   const {data:config}=await admin.from("platform_config").select("notifications_enabled").eq("id",true).single();
   if(!config?.notifications_enabled) return;
   const {data:authUser,error:userError}=await admin.auth.admin.getUserById(userId);
@@ -23,7 +30,7 @@ export async function notifyKalizaUser(input:{
     });
     const result=sent as Record<string,unknown>;
     const messageId=typeof result["id"]==="string"?result["id"]:typeof result["messageId"]==="string"?result["messageId"]:null;
-    await admin.from("integration_health").upsert({provider:"bird",status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}).then(()=>undefined).catch(error=>console.error("Bird health logging failed",error));
+    await admin.from("integration_health").upsert({provider:"bird",status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}});
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
       idempotency_key:`${idempotencyKey}:sms`,status:"sent",provider_message_id:messageId,
@@ -31,11 +38,10 @@ export async function notifyKalizaUser(input:{
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }catch(error){
     const message=error instanceof Error?error.message:"Bird SMS failed";
-    await admin.from("integration_health").upsert({provider:"bird",status:"degraded",last_checked_at:new Date().toISOString(),last_error_code:"bird_sms_failed",metadata:{message:message.slice(0,500)}}).then(()=>undefined).catch(logError=>console.error("Bird health logging failed",logError));
+    await admin.from("integration_health").upsert({provider:"bird",status:"degraded",last_checked_at:new Date().toISOString(),last_error_code:"bird_sms_failed",metadata:{message:message.slice(0,500)}});
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
-      idempotency_key:`${idempotencyKey}:sms`,status:"failed",
-      metadata:{error:message},
+      idempotency_key:`${idempotencyKey}:sms`,status:"failed",metadata:{error:message},
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }
 }
