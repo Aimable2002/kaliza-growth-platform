@@ -70,6 +70,12 @@ function BusinessPage() {
     onSuccess:()=>qc.invalidateQueries({queryKey:["business-knowledge",active?.id]}),
   });
 
+  const artifactConfig=useQuery({
+    queryKey:["business-artifact-config"],queryFn:async()=>{
+      const {data,error}=await supabase.from("platform_config").select("business_artifact_max_size_bytes").eq("id",true).single();
+      if(error)throw new Error("Document upload policy could not be loaded.");return data;
+    },
+  });
   const artifacts=useQuery({
     queryKey:["business-artifacts",active?.id],enabled:!!active,
     queryFn:async()=>{
@@ -83,7 +89,9 @@ function BusinessPage() {
   const uploadArtifact=useMutation({
     mutationFn:async()=>{
       if(!active||!selectedFile)throw new Error("Choose a document first.");
-      if(selectedFile.size>20*1024*1024)throw new Error("Documents must be 20 MB or smaller.");
+      const maxFileSize=Number(artifactConfig.data?.business_artifact_max_size_bytes??0);
+      if(!maxFileSize)throw new Error("Document upload policy is unavailable.");
+      if(selectedFile.size>maxFileSize)throw new Error("This document exceeds the configured "+(maxFileSize/1048576).toFixed(0)+" MB limit.");
       const extension=selectedFile.name.toLowerCase().split(".").pop()??"";
       const inferredMime:Record<string,string>={pdf:"application/pdf",txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp"};
       const mimeType=selectedFile.type||inferredMime[extension]||"";
@@ -223,8 +231,8 @@ function BusinessPage() {
         <div className="flex items-start gap-3"><FileText className="mt-1 h-5 w-5 text-muted-foreground"/><div><h2 className="text-xl font-semibold">Business documents and knowledge</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Upload business documents, price lists, menus, product catalogues or brand guides. Kaliza extracts useful information, stores the original file privately and indexes the knowledge for this business only.</p></div></div>
         <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><Label htmlFor="business-artifact">Add a business document</Label><Input id="business-artifact" type="file" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,text/csv,application/json,image/png,image/jpeg,image/webp" onChange={e=>setSelectedFile(e.target.files?.[0]??null)} className="mt-2 max-w-xl"/>
-            <p className="mt-1 text-xs text-muted-foreground">{selectedFile?selectedFile.name+" · "+(selectedFile.size/1024/1024).toFixed(2)+" MB":"PDF, TXT, Markdown, CSV, JSON or PNG/JPEG/WebP · max 20 MB"}</p></div>
-          <Button onClick={()=>uploadArtifact.mutate()} disabled={!selectedFile||uploadArtifact.isPending} className="shrink-0"><Upload className="h-4 w-4"/>{uploadArtifact.isPending?"Uploading…":"Upload document"}</Button>
+            <p className="mt-1 text-xs text-muted-foreground">{selectedFile?selectedFile.name+" · "+(selectedFile.size/1024/1024).toFixed(2)+" MB":"PDF, TXT, Markdown, CSV, JSON or PNG/JPEG/WebP · max "+((Number(artifactConfig.data?.business_artifact_max_size_bytes??0)/1048576)||"—")+" MB"}</p></div>
+          <Button onClick={()=>uploadArtifact.mutate()} disabled={!selectedFile||uploadArtifact.isPending||artifactConfig.isLoading||artifactConfig.isError} className="shrink-0"><Upload className="h-4 w-4"/>{uploadArtifact.isPending?"Uploading…":"Upload document"}</Button>
         </div>
         {uploadArtifact.error&&<p role="alert" className="text-sm text-destructive">{uploadArtifact.error.message}</p>}
         {artifacts.isLoading?<p className="text-sm text-muted-foreground">Loading documents…</p>:artifacts.isError?<p className="text-sm text-destructive">Documents could not be loaded.</p>:(artifacts.data?.length?(
