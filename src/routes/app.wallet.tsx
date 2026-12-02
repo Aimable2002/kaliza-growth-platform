@@ -115,8 +115,9 @@ function WalletPage(){
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
       const requestKey=JSON.stringify({businessId:active.id,amount:numeric,currency:config.data.currency,customer:{fullName,phoneCountryCode,phoneNumber,city,country,line1,postalCode,state}});
       if(!fundRequestRef.current||fundRequestRef.current.key!==requestKey)fundRequestRef.current={key:requestKey,id:crypto.randomUUID()};
+      const requestId=fundRequestRef.current.id;
       const result=await createPaymentIntent({data:{
-        accessToken:session.session.access_token,requestId:fundRequestRef.current.id,businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
+        accessToken:session.session.access_token,requestId,businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
         amountMinor:Math.round(numeric*Math.pow(10,config.data.currency_precision)),currency:config.data.currency,
         customer:{fullName,phoneCountryCode,phoneNumber,city,country:country.toUpperCase(),line1,postalCode,state},
       }});
@@ -137,7 +138,8 @@ function WalletPage(){
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
       const requestKey=JSON.stringify({businessId:active.id,amountMinor});
       if(!withdrawRequestRef.current||withdrawRequestRef.current.key!==requestKey)withdrawRequestRef.current={key:requestKey,id:crypto.randomUUID()};
-      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,requestId:withdrawRequestRef.current.id,amountMinor}});
+      const requestId=withdrawRequestRef.current.id;
+      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,requestId,amountMinor}});
     },
     onSuccess:async result=>{
       withdrawRequestRef.current=null;setWithdrawError(null);setWithdrawAmount("");
