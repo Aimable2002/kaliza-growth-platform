@@ -131,7 +131,7 @@ function WalletPage(){
       if(!Number.isFinite(numeric)||numeric<=0) throw new Error("Enter a valid withdrawal amount.");
       const amountMinor=Math.round(numeric*Math.pow(10,config.data.currency_precision));
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
-      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,amountMinor}});
+      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,requestId:crypto.randomUUID(),amountMinor}});
     },
     onSuccess:async result=>{
       setWithdrawError(null);setWithdrawAmount("");
