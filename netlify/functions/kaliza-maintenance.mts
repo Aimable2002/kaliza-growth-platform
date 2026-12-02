@@ -111,6 +111,9 @@ export default async function maintenance(request: Request) {
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
+  const rateLimitEventsCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count: rateLimitEventsPruned } = await admin.from("business_rate_limit_events").delete({ count: "exact" }).lt("created_at", rateLimitEventsCutoff);
+  results["rateLimitEventsPruned"] = rateLimitEventsPruned ?? 0;
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const { data: staleImageJobs } = await admin
     .from("image_generation_jobs")
