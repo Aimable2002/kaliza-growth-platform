@@ -35,6 +35,16 @@ async function fetchOpenRouterImageModels(){
   return models;
 }
 
+export const listOpenRouterImageModels=createServerFn({method:"POST"})
+.inputValidator(v=>z.object({accessToken:z.string().min(20)}).parse(v))
+.handler(async ({data})=>{
+  const user=await userFromToken(data.accessToken);
+  const admin=getAdminClient();
+  const {data:role}=await admin.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle();
+  if(!role)throw new Error("Administrator access required.");
+  return await fetchOpenRouterImageModels();
+});
+
 
 export async function generateBusinessImage(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
