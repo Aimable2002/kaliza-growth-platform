@@ -70,7 +70,8 @@ function BillingPage(){
     const params=new URLSearchParams(window.location.search);
     const paymentId=params.get("payment");
     if(!paymentId)return;
-    void verify.mutateAsync({paymentId,transactionId:params.get("transaction_id")??undefined}).then(result=>{
+    const transactionId=params.get("transaction_id");
+    void verify.mutateAsync({paymentId,...(transactionId?{transactionId}:{})}).then(result=>{
       if(result.ok&&result.status==="succeeded"){
         const url=new URL(window.location.href);url.searchParams.delete("payment");url.searchParams.delete("transaction_id");url.searchParams.delete("status");
         window.history.replaceState({},"",url.toString());
