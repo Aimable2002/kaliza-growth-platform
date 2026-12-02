@@ -359,6 +359,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
           let output=await executeAgentTool({
             name:call.function.name,args:parsedArgs,admin,userId:user.id,businessId:business.id,
             conversationId,taskId:data.requestId,accessToken:data.accessToken,currency:config.currency,
+            embeddingModel:String(config.ai_embedding_model),embeddingRate,
           });
           const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number}|undefined;
           if(embeddingUsage){
