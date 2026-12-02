@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendBirdSms } from "./bird.server";
 import { summariseLedger, formatMoney } from "./finance";
 
-export async function notifyKalizaUser(input:{
+async function notifyKalizaUserInternal(input:{
   admin:SupabaseClient;userId:string;businessId?:string|null;category:string;title:string;body:string;idempotencyKey:string;
 }) {
   const {admin,userId,businessId,category,title,body,idempotencyKey}=input;
@@ -79,6 +79,11 @@ export const markNotificationRead=createServerFn({method:"POST"})
   if(error)throw new Error("Notification could not be marked as read.");
   return {ok:true as const};
 });
+
+export async function notifyKalizaUser(input:Parameters<typeof notifyKalizaUserInternal>[0]){
+  try{await notifyKalizaUserInternal(input);}
+  catch(error){console.error("Kaliza notification delivery failed",error);}
+}
 
 export async function notifyLowAdvertisingBalance(admin:SupabaseClient,businessId:string,userId:string){
   const [{data:entries,error:ledgerError},{data:config,error:configError}]=await Promise.all([
