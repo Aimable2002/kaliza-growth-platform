@@ -462,7 +462,7 @@ function AdminPage() {
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.payments??[]).map((payment:any)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="min-w-0">
-                <p className="font-medium">{payment.businesses?.name??payment.purpose.replaceAll("_"," ")} · {formatMoney(Number(payment.amount_minor)/Math.pow(10,Number(payment.currency_precision??2)),payment.currency)}</p>
+                <p className="font-medium">{payment.businesses?.name??payment.purpose.replaceAll("_"," ")} · {formatMoney(Number(payment.amount_minor),payment.currency)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{payment.reference} · {payment.provider_version} · {payment.status}{payment.provider_status==="outcome_unknown"?" · provider outcome unknown":""}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{new Date(payment.created_at).toLocaleString()}</p>
               </div>
