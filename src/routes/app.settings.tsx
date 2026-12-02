@@ -75,7 +75,8 @@ function SettingsPage() {
   });
 
   async function save() {
-    if(preferences.smsEnabled&&!phoneVerified){setError("Verify your phone number before enabling SMS notifications.");return;}\n    setSaving(true); setNotice(null); setError(null);
+    if(preferences.smsEnabled&&!phoneVerified){setError("Verify your phone number before enabling SMS notifications.");return;}
+    setSaving(true); setNotice(null); setError(null);
     const { error: authError } = await supabase.auth.updateUser({ data: { full_name: name.trim() } });
     if (authError) {
       setError("Account details could not be saved. Please try again.");
@@ -130,9 +131,10 @@ function SettingsPage() {
         ] as const).map(([key, title, description]) => (
           <div key={key} className="flex items-center justify-between gap-4 border-b border-border/60 pb-4">
             <div><p className="text-sm font-medium">{title}</p><p className="mt-1 text-xs text-muted-foreground">{description}</p></div>
-            <Switch checked={preferences[key]} onCheckedChange={(checked) => updatePreference(key, checked)} aria-label={title} disabled={loading} />
+            <Switch checked={preferences[key]} onCheckedChange={(checked) => updatePreference(key, checked)} aria-label={title} disabled={loading || (key==="smsEnabled" && !phoneVerified)} />
           </div>
         ))}
+        {!phoneVerified&&<p className="text-xs text-muted-foreground">SMS notifications remain unavailable until your phone number is verified.</p>}
       </section>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="flex items-center gap-2 text-sm text-success"><Check className="h-4 w-4" /> {notice}</p>}
