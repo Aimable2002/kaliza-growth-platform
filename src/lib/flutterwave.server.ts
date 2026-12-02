@@ -12,7 +12,7 @@ type FlutterwaveOrder = {
 };
 
 function baseUrl() {
-  const configured = process.env.FLUTTERWAVE_BASE_URL?.trim();
+  const configured = process.env["FLUTTERWAVE_BASE_URL"]?.trim();
   return (configured || "https://developersandbox-api.flutterwave.com").replace(/\/$/, "");
 }
 
