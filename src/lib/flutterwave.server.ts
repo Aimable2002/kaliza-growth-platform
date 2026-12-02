@@ -101,7 +101,7 @@ export async function flutterwaveV3Request<T extends object>(
 }
 
 export async function createFlutterwavePaymentPlan(input:{
-  name:string;amount:number;currency:string;interval:"monthly"|"yearly";duration?:number;
+  name:string;amount:number;currency:string;interval:"monthly"|"annually";duration?:number;
 }){
   const result=await flutterwaveV3Request<{id:number;status:string;currency:string;amount:number}>("/payment-plans",{
     method:"POST",body:{name:input.name,amount:input.amount,currency:input.currency,interval:input.interval,...(input.duration?{duration:input.duration}:{})},
