@@ -15,20 +15,24 @@ Netlify does not upload local files. Add the required variables to **Site config
 ## Variable scope
 
 Browser-visible configuration:
+
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 
 Server-only Supabase:
+
 - `KALIZA_SUPABASE_URL`
 - `KALIZA_SUPABASE_PUBLISHABLE_KEY`
 - `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
 
 AI and worker:
+
 - `OPENROUTER_API_KEY`
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET`
 
 Flutterwave:
+
 - `FLUTTERWAVE_CLIENT_ID`
 - `FLUTTERWAVE_CLIENT_SECRET`
 - `FLUTTERWAVE_SECRET_KEY` — v3 recurring plans/subscriptions only
@@ -37,12 +41,14 @@ Flutterwave:
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
 Superclerk / Meta:
+
 - `SUPERCLERK_API_KEY`
 - `SUPERCLERK_META_CONNECTION_ID`
 - `SUPERCLERK_META_AD_ACCOUNT_ID`
 - `SUPERCLERK_META_PAGE_ID`
 
 Bird:
+
 - `BIRD_API_KEY` — regional workspace API key (`bk_{region}_...`)
 - `BIRD_BASE_URL` — matching regional host, e.g. `https://eu1.platform.bird.com`
 - `BIRD_SMS_ORIGINATOR` — sender ID/number approved for the destination country

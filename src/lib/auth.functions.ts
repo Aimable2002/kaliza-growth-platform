@@ -22,7 +22,12 @@ export const registerAccount = createServerFn({ method: "POST" })
     if (error) {
       const taken = /already|registered|exists/i.test(error.message);
       if (!taken) console.error("registerAccount failed", error.message);
-      return { ok: false as const, error: taken ? "An account with this email already exists." : "We couldn't create your account. Please try again." };
+      return {
+        ok: false as const,
+        error: taken
+          ? "An account with this email already exists."
+          : "We couldn't create your account. Please try again.",
+      };
     }
     return { ok: true as const };
   });

@@ -16,7 +16,7 @@ export default async function processAgentTask(request: Request) {
 
   let payload: AgentRequest;
   try {
-    payload = await request.json() as AgentRequest;
+    payload = (await request.json()) as AgentRequest;
   } catch {
     return new Response("Invalid task payload", { status: 400 });
   }

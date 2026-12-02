@@ -29,6 +29,6 @@ export async function sendBirdSms(input: { to: string; body: string; idempotency
         category: "transactional",
       }),
     },
-    {outcomeUnknownOnNetwork:true,outcomeUnknownOnHttpError:true},
+    { outcomeUnknownOnNetwork: true, outcomeUnknownOnHttpError: true },
   );
 }

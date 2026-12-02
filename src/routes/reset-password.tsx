@@ -33,7 +33,10 @@ function ResetPassword() {
     setBusy(true);
     const { error: err } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (err) return setError("This reset link is invalid or has expired. Request a new one from the log-in page.");
+    if (err)
+      return setError(
+        "This reset link is invalid or has expired. Request a new one from the log-in page.",
+      );
     navigate({ to: "/app", replace: true });
   }
 
@@ -42,9 +45,27 @@ function ResetPassword() {
       <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5">
         <Logo />
         <h1 className="text-2xl font-bold">Choose a new password</h1>
-        <div className="space-y-2"><Label htmlFor="password">New password</Label><Input id="password" name="password" type="password" autoComplete="new-password" required /></div>
-        {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        <Button type="submit" className="w-full" disabled={busy}>Save password</Button>
+        <div className="space-y-2">
+          <Label htmlFor="password">New password</Label>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+          />
+        </div>
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          Save password
+        </Button>
       </form>
     </div>
   );

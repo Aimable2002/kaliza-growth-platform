@@ -83,13 +83,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Kaliza — AI business-growth manager" },
-      { name: "description", content: "Kaliza is an AI business-growth agent that plans marketing and manages Meta advertising for small businesses." },
-      
+      {
+        name: "description",
+        content:
+          "Kaliza is an AI business-growth agent that plans marketing and manages Meta advertising for small businesses.",
+      },
+
       { property: "og:title", content: "Kaliza — AI business-growth manager" },
-      { property: "og:description", content: "Plan smarter marketing, manage Meta advertising and turn opportunities into action." },
+      {
+        property: "og:description",
+        content:
+          "Plan smarter marketing, manage Meta advertising and turn opportunities into action.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      
     ],
     links: [
       {

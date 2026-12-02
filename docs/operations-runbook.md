@@ -28,6 +28,7 @@ The browser publishable key is not a secret. The service-role key is a secret an
 Set server variables in Site configuration → Environment variables. Do not add secrets to source control.
 
 Required before any authenticated server workflow:
+
 - `VITE_SUPABASE_URL` (public browser configuration)
 - `VITE_SUPABASE_PUBLISHABLE_KEY` (public browser configuration)
 - `KALIZA_SUPABASE_URL`
@@ -35,6 +36,7 @@ Required before any authenticated server workflow:
 - `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
 
 Provider variables:
+
 - `OPENROUTER_API_KEY`
 - `SUPERCLERK_API_KEY`
 - `SUPERCLERK_META_CONNECTION_ID`
@@ -51,6 +53,7 @@ Provider variables:
 - `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 
 Feature gates:
+
 - `KALIZA_AGENT_ENABLED=false`
 - `KALIZA_AGENT_BILLING_ENFORCED=false`
 - `KALIZA_META_EXECUTION_ENABLED=false`
@@ -62,15 +65,19 @@ Enable a feature only after its provider credentials, database migrations, webho
 ## Provider setup
 
 ### OpenRouter
+
 Configure the API key. The agent uses OpenRouter Auto Router for text inference. Image generation uses OpenRouter's image-generation tool. Video generation requires a concrete model because the OpenRouter video endpoint requires a model ID; an administrator selects one global default from the live OpenRouter video-model catalogue. Customers do not select models per task.
 
 ### Superclerk / Meta
+
 Configure the central Superclerk connection, central ad account and Page. Keep Meta execution disabled until the central connection, permissions, account currency, campaign creation, pause, reporting and spend reconciliation are tested against a non-production budget.
 
 ### Flutterwave
+
 Configure the server secret and webhook verification secret. Register the production webhook endpoint shown by the application. Test checkout, verified webhook, duplicate webhook delivery, top-up settlement, subscription renewal and cancellation before enabling payments.
 
 ### Bird
+
 Configure the Bird workspace, API key and SMS originator. Users must verify their phone number with a Bird-delivered OTP before SMS alerts can be sent. In-app notification preferences are stored separately.
 
 ## Scheduled maintenance

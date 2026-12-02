@@ -5,70 +5,153 @@ import { getAdminClient } from "./supabase-admin.server";
 import { createFlutterwavePaymentPlan } from "./flutterwave.server";
 import { requiredEnv } from "./provider-http.server";
 
-const auth=z.object({accessToken:z.string().min(20)});
-const planSchema=auth.extend({
-  code:z.string().trim().min(2).max(40).regex(/^[a-z0-9_-]+$/),
-  name:z.string().trim().min(2).max(100),
-  description:z.string().trim().max(500).optional(),
-  priceMinor:z.number().int().positive(),
-  currency:z.string().regex(/^[A-Z]{3}$/),
-  currencyPrecision:z.number().int().min(0).max(8),
-  billingPeriod:z.enum(["monthly","yearly"]),
-  includedCredits:z.number().int().min(0),
+const auth = z.object({ accessToken: z.string().min(20) });
+const planSchema = auth.extend({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .regex(/^[a-z0-9_-]+$/),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional(),
+  priceMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  currencyPrecision: z.number().int().min(0).max(8),
+  billingPeriod: z.enum(["monthly", "yearly"]),
+  includedCredits: z.number().int().min(0),
 });
-const packageSchema=auth.extend({
-  code:z.string().trim().min(2).max(40).regex(/^[a-z0-9_-]+$/),
-  name:z.string().trim().min(2).max(100),
-  description:z.string().trim().max(500).optional(),
-  priceMinor:z.number().int().positive(),
-  currency:z.string().regex(/^[A-Z]{3}$/),
-  currencyPrecision:z.number().int().min(0).max(8),
-  credits:z.number().int().positive(),
+const packageSchema = auth.extend({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .regex(/^[a-z0-9_-]+$/),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional(),
+  priceMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  currencyPrecision: z.number().int().min(0).max(8),
+  credits: z.number().int().positive(),
 });
-const activeSchema=auth.extend({id:z.string().uuid(),active:z.boolean(),kind:z.enum(["plan","package"])});
+const activeSchema = auth.extend({
+  id: z.string().uuid(),
+  active: z.boolean(),
+  kind: z.enum(["plan", "package"]),
+});
 
-async function requireAdmin(token:string){
-  const authClient=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data,error}=await authClient.auth.getUser(token);
-  if(error||!data.user) throw new Error("Your session has expired.");
-  const admin=getAdminClient();
-  const {data:role}=await admin.from("user_roles").select("role").eq("user_id",data.user.id).eq("role","admin").maybeSingle();
-  if(!role) throw new Error("Administrator access required.");
-  return {admin,user:data.user};
+async function requireAdmin(token: string) {
+  const authClient = createClient(
+    requiredEnv("KALIZA_SUPABASE_URL"),
+    requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { data, error } = await authClient.auth.getUser(token);
+  if (error || !data.user) throw new Error("Your session has expired.");
+  const admin = getAdminClient();
+  const { data: role } = await admin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", data.user.id)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (!role) throw new Error("Administrator access required.");
+  return { admin, user: data.user };
 }
 
-export const createSubscriptionPlan=createServerFn({method:"POST"}).inputValidator(v=>planSchema.parse(v)).handler(async ({data})=>{
-  const {admin,user}=await requireAdmin(data.accessToken);
-  const amount=data.priceMinor/Math.pow(10,data.currencyPrecision);
-  const providerPlan=await createFlutterwavePaymentPlan({
-    name:`Kaliza ${data.name}`,amount,currency:data.currency,interval:data.billingPeriod==="yearly"?"yearly":"monthly",
+export const createSubscriptionPlan = createServerFn({ method: "POST" })
+  .inputValidator((v) => planSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const amount = data.priceMinor / Math.pow(10, data.currencyPrecision);
+    const providerPlan = await createFlutterwavePaymentPlan({
+      name: `Kaliza ${data.name}`,
+      amount,
+      currency: data.currency,
+      interval: data.billingPeriod === "yearly" ? "yearly" : "monthly",
+    });
+    const { data: plan, error } = await admin
+      .from("subscription_plans")
+      .insert({
+        code: data.code,
+        name: data.name,
+        description: data.description ?? null,
+        price_minor: data.priceMinor,
+        currency: data.currency,
+        currency_precision: data.currencyPrecision,
+        billing_period: data.billingPeriod,
+        included_credits: data.includedCredits,
+        flutterwave_plan_id: String(providerPlan.id),
+        active: true,
+      })
+      .select("id,code,name,flutterwave_plan_id")
+      .single();
+    if (error || !plan)
+      throw new Error(
+        "Flutterwave created the recurring plan, but Kaliza could not save it. Do not create another plan until this is reconciled.",
+      );
+    await admin
+      .from("admin_audit_log")
+      .insert({
+        actor_user_id: user.id,
+        action: "subscription_plan_created",
+        entity_type: "subscription_plan",
+        entity_id: plan.id,
+        details: { code: plan.code, provider_plan_id: plan.flutterwave_plan_id },
+      });
+    return plan;
   });
-  const {data:plan,error}=await admin.from("subscription_plans").insert({
-    code:data.code,name:data.name,description:data.description??null,price_minor:data.priceMinor,
-    currency:data.currency,currency_precision:data.currencyPrecision,billing_period:data.billingPeriod,
-    included_credits:data.includedCredits,flutterwave_plan_id:String(providerPlan.id),active:true,
-  }).select("id,code,name,flutterwave_plan_id").single();
-  if(error||!plan) throw new Error("Flutterwave created the recurring plan, but Kaliza could not save it. Do not create another plan until this is reconciled.");
-  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"subscription_plan_created",entity_type:"subscription_plan",entity_id:plan.id,details:{code:plan.code,provider_plan_id:plan.flutterwave_plan_id}});
-  return plan;
-});
 
-export const createAiCreditPackage=createServerFn({method:"POST"}).inputValidator(v=>packageSchema.parse(v)).handler(async ({data})=>{
-  const {admin,user}=await requireAdmin(data.accessToken);
-  const {data:pack,error}=await admin.from("ai_credit_packages").insert({
-    code:data.code,name:data.name,description:data.description??null,price_minor:data.priceMinor,
-    currency:data.currency,currency_precision:data.currencyPrecision,credits:data.credits,active:true,
-  }).select("id,code,name,credits").single();
-  if(error||!pack) throw new Error("AI credit package could not be saved.");
-  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"ai_credit_package_created",entity_type:"ai_credit_package",entity_id:pack.id,details:{code:pack.code,credits:pack.credits}});
-  return pack;
-});
+export const createAiCreditPackage = createServerFn({ method: "POST" })
+  .inputValidator((v) => packageSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: pack, error } = await admin
+      .from("ai_credit_packages")
+      .insert({
+        code: data.code,
+        name: data.name,
+        description: data.description ?? null,
+        price_minor: data.priceMinor,
+        currency: data.currency,
+        currency_precision: data.currencyPrecision,
+        credits: data.credits,
+        active: true,
+      })
+      .select("id,code,name,credits")
+      .single();
+    if (error || !pack) throw new Error("AI credit package could not be saved.");
+    await admin
+      .from("admin_audit_log")
+      .insert({
+        actor_user_id: user.id,
+        action: "ai_credit_package_created",
+        entity_type: "ai_credit_package",
+        entity_id: pack.id,
+        details: { code: pack.code, credits: pack.credits },
+      });
+    return pack;
+  });
 
-export const setBillingItemActive=createServerFn({method:"POST"}).inputValidator(v=>activeSchema.parse(v)).handler(async ({data})=>{
-  const {admin,user}=await requireAdmin(data.accessToken);
-  const table=data.kind==="plan"?"subscription_plans":"ai_credit_packages";
-  const {error}=await admin.from(table).update({active:data.active,updated_at:new Date().toISOString()}).eq("id",data.id);
-  if(error) throw new Error("Billing item could not be updated.");
-  await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"billing_item_status_changed",entity_type:data.kind,entity_id:data.id,details:{active:data.active}});
-  return {ok:true as const};
-});
+export const setBillingItemActive = createServerFn({ method: "POST" })
+  .inputValidator((v) => activeSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const table = data.kind === "plan" ? "subscription_plans" : "ai_credit_packages";
+    const { error } = await admin
+      .from(table)
+      .update({ active: data.active, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) throw new Error("Billing item could not be updated.");
+    await admin
+      .from("admin_audit_log")
+      .insert({
+        actor_user_id: user.id,
+        action: "billing_item_status_changed",
+        entity_type: data.kind,
+        entity_id: data.id,
+        details: { active: data.active },
+      });
+    return { ok: true as const };
+  });

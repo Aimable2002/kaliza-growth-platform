@@ -15,13 +15,24 @@ export function calculateDeposit(grossMinor: number, feeRate: number): DepositBr
 }
 
 export function formatMoney(minor: number, currency = "USD") {
-  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / Math.pow(10, digits));
+  const digits =
+    new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
+    minor / Math.pow(10, digits),
+  );
 }
 
 export type LedgerType =
-  | "deposit_gross" | "marketing_fee" | "net_allocation" | "reservation" | "reservation_release"
-  | "ad_spend" | "withdrawal_freeze" | "withdrawal_paid" | "adjustment";
+  | "deposit_gross"
+  | "marketing_fee"
+  | "net_allocation"
+  | "reservation"
+  | "reservation_release"
+  | "ad_spend"
+  | "withdrawal_freeze"
+  | "withdrawal_paid"
+  | "adjustment";
 
 export interface WalletSummary {
   grossMinor: number;
@@ -34,13 +45,24 @@ export interface WalletSummary {
 }
 
 /** Remaining balance starts from the NET allocation, never the gross deposit. */
-export function summariseLedger(entries: { entry_type: LedgerType; amount_minor: number }[]): WalletSummary {
-  const sum = (t: LedgerType) => entries.filter((e) => e.entry_type === t).reduce((a, e) => a + Number(e.amount_minor), 0);
+export function summariseLedger(
+  entries: { entry_type: LedgerType; amount_minor: number }[],
+): WalletSummary {
+  const sum = (t: LedgerType) =>
+    entries.filter((e) => e.entry_type === t).reduce((a, e) => a + Number(e.amount_minor), 0);
   const grossMinor = sum("deposit_gross");
   const feesMinor = sum("marketing_fee");
   const netMinor = sum("net_allocation") + sum("adjustment");
   const reservedMinor = sum("reservation") - sum("reservation_release");
   const spendMinor = sum("ad_spend");
   const frozenMinor = sum("withdrawal_freeze") + sum("withdrawal_paid");
-  return { grossMinor, feesMinor, netMinor, reservedMinor, spendMinor, frozenMinor, remainingMinor: netMinor - reservedMinor - spendMinor - frozenMinor };
+  return {
+    grossMinor,
+    feesMinor,
+    netMinor,
+    reservedMinor,
+    spendMinor,
+    frozenMinor,
+    remainingMinor: netMinor - reservedMinor - spendMinor - frozenMinor,
+  };
 }

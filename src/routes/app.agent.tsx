@@ -1,7 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Bot, CircleDot, History, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles } from "lucide-react";
+import {
+  Bot,
+  CircleDot,
+  History,
+  LoaderCircle,
+  MessageSquarePlus,
+  SendHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KSymbol } from "@/components/brand/Logo";
@@ -16,18 +24,36 @@ const starters = [
   "What should I focus on first to grow this business?",
 ];
 
-
-function renderMessageContent(content:string){
-  const nodes:ReactNode[]=[];
-  const pattern=/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
-  let cursor=0,index=0;
-  for(const match of content.matchAll(pattern)){
-    const start=match.index??0;
-    if(start>cursor)nodes.push(<p key={"text-"+index++} className="whitespace-pre-wrap">{content.slice(cursor,start)}</p>);
-    nodes.push(<img key={"image-"+index++} src={match[2]} alt={match[1]||"Generated creative"} loading="lazy" className="mt-3 max-h-[520px] w-full rounded-xl border border-border/70 object-contain"/>);
-    cursor=start+match[0].length;
+function renderMessageContent(content: string) {
+  const nodes: ReactNode[] = [];
+  const pattern = /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+  let cursor = 0,
+    index = 0;
+  for (const match of content.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    if (start > cursor)
+      nodes.push(
+        <p key={"text-" + index++} className="whitespace-pre-wrap">
+          {content.slice(cursor, start)}
+        </p>,
+      );
+    nodes.push(
+      <img
+        key={"image-" + index++}
+        src={match[2]}
+        alt={match[1] || "Generated creative"}
+        loading="lazy"
+        className="mt-3 max-h-[520px] w-full rounded-xl border border-border/70 object-contain"
+      />,
+    );
+    cursor = start + match[0].length;
   }
-  if(cursor<content.length||nodes.length===0)nodes.push(<p key={"text-"+index} className="whitespace-pre-wrap">{content.slice(cursor)}</p>);
+  if (cursor < content.length || nodes.length === 0)
+    nodes.push(
+      <p key={"text-" + index} className="whitespace-pre-wrap">
+        {content.slice(cursor)}
+      </p>,
+    );
   return nodes;
 }
 
@@ -35,7 +61,10 @@ export const Route = createFileRoute("/app/agent")({
   head: () => ({
     meta: [
       { title: "Agent — Kaliza" },
-      { name: "description", content: "Your business-growth manager, grounded in your business context." },
+      {
+        name: "description",
+        content: "Your business-growth manager, grounded in your business context.",
+      },
     ],
   }),
   component: AgentPage,
@@ -55,9 +84,12 @@ function AgentPage() {
     queryKey: ["agent-conversations", active?.id],
     enabled: !!active,
     queryFn: async () => {
-      const { data, error } = await supabase.from("business_conversations")
-        .select("id, title, updated_at").eq("business_id", active!.id)
-        .order("updated_at", { ascending: false }).limit(30);
+      const { data, error } = await supabase
+        .from("business_conversations")
+        .select("id, title, updated_at")
+        .eq("business_id", active!.id)
+        .order("updated_at", { ascending: false })
+        .limit(30);
       if (error) throw error;
       return data ?? [];
     },
@@ -68,8 +100,11 @@ function AgentPage() {
     enabled: !!pendingTaskId,
     refetchInterval: 1500,
     queryFn: async () => {
-      const { data, error } = await supabase.from("agent_tasks")
-        .select("id,status,result_text,error_code").eq("id", pendingTaskId!).maybeSingle();
+      const { data, error } = await supabase
+        .from("agent_tasks")
+        .select("id,status,result_text,error_code")
+        .eq("id", pendingTaskId!)
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -79,9 +114,12 @@ function AgentPage() {
     queryKey: ["agent-messages", conversationId],
     enabled: !!conversationId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("business_messages")
-        .select("role, content").eq("conversation_id", conversationId!)
-        .order("created_at", { ascending: true }).limit(100);
+      const { data, error } = await supabase
+        .from("business_messages")
+        .select("role, content")
+        .eq("conversation_id", conversationId!)
+        .order("created_at", { ascending: true })
+        .limit(100);
       if (error) throw error;
       return (data ?? []) as Message[];
     },
@@ -98,10 +136,15 @@ function AgentPage() {
     if (task.status === "completed" || task.status === "needs_attention") {
       setPendingTaskId(null);
       void qc.invalidateQueries({ queryKey: ["agent-messages", conversationId] });
-      if (task.status === "needs_attention") setNotice("Kaliza completed the response, but an operation needs administrator reconciliation.");
+      if (task.status === "needs_attention")
+        setNotice(
+          "Kaliza completed the response, but an operation needs administrator reconciliation.",
+        );
     } else if (task.status === "failed") {
       setPendingTaskId(null);
-      setNotice("Kaliza could not complete this request. Any reserved credits were handled by the configured failure policy.");
+      setNotice(
+        "Kaliza could not complete this request. Any reserved credits were handled by the configured failure policy.",
+      );
     }
   }, [pendingTask.data, pendingTaskId, conversationId, qc]);
 
@@ -151,10 +194,14 @@ function AgentPage() {
       } else if ("taskId" in result && typeof result.taskId === "string") {
         setPendingTaskId(result.taskId);
       }
-      if ("needsAttention" in result && result.needsAttention) setNotice("The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.");
+      if ("needsAttention" in result && result.needsAttention)
+        setNotice(
+          "The response is available, but an operation needs billing or provider reconciliation. The task has been flagged for review.",
+        );
       await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : "The message could not be sent."),
+    onError: (error) =>
+      setNotice(error instanceof Error ? error.message : "The message could not be sent."),
   });
 
   function submit(e: FormEvent) {
@@ -184,14 +231,24 @@ function AgentPage() {
           </p>
           <div className="space-y-1">
             {conversations.data?.map((item) => (
-              <button key={item.id} onClick={() => { setNotice(null); setConversationId(item.id); }}
-                className={`w-full rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>
+              <button
+                key={item.id}
+                onClick={() => {
+                  setNotice(null);
+                  setConversationId(item.id);
+                }}
+                className={`w-full rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+              >
                 <span className="block truncate font-medium">{item.title}</span>
-                <span className="mt-1 block text-[11px] opacity-65">{new Date(item.updated_at).toLocaleDateString()}</span>
+                <span className="mt-1 block text-[11px] opacity-65">
+                  {new Date(item.updated_at).toLocaleDateString()}
+                </span>
               </button>
             ))}
             {!conversations.isLoading && !conversations.data?.length && (
-              <p className="px-2 text-xs leading-5 text-muted-foreground">Your business conversations will appear here.</p>
+              <p className="px-2 text-xs leading-5 text-muted-foreground">
+                Your business conversations will appear here.
+              </p>
             )}
           </div>
         </div>
@@ -200,10 +257,14 @@ function AgentPage() {
       <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
         <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-midnight"><KSymbol tone="dark" className="h-5 w-5" /></span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-midnight">
+              <KSymbol tone="dark" className="h-5 w-5" />
+            </span>
             <div className="min-w-0">
               <p className="font-semibold tracking-tight">Kaliza</p>
-              <p className="truncate text-xs text-muted-foreground">{active ? `Growth manager · ${active.name}` : "Select a business to begin"}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {active ? `Growth manager · ${active.name}` : "Select a business to begin"}
+              </p>
             </div>
           </div>
           <span className="hidden items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
@@ -216,18 +277,38 @@ function AgentPage() {
             <div className="mx-auto max-w-md py-16 text-center">
               <Bot className="mx-auto h-8 w-8 text-muted-foreground" />
               <h1 className="mt-4 text-xl font-semibold">Your business comes first</h1>
-              <p className="mt-2 text-sm text-muted-foreground">Create or select a business to give Kaliza the right context.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Create or select a business to give Kaliza the right context.
+              </p>
             </div>
           ) : messages.length === 0 ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center py-12 text-center sm:py-20">
-              <span className="grid h-14 w-14 place-items-center rounded-[1.25rem] bg-accent text-accent-foreground"><Sparkles className="h-6 w-6" /></span>
-              <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your growth workspace</p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">What should we grow?</h1>
-              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Ask about your customers, offer, marketing or next move. Kaliza uses the selected business profile as its context and keeps conversations separate for each business.</p>
+              <span className="grid h-14 w-14 place-items-center rounded-[1.25rem] bg-accent text-accent-foreground">
+                <Sparkles className="h-6 w-6" />
+              </span>
+              <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Your growth workspace
+              </p>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+                What should we grow?
+              </h1>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
+                Ask about your customers, offer, marketing or next move. Kaliza uses the selected
+                business profile as its context and keeps conversations separate for each business.
+              </p>
               <div className="mt-8 grid w-full gap-2 sm:grid-cols-1">
                 {starters.map((starter) => (
-                  <button key={starter} onClick={() => { setDraft(starter); }} className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60">
-                    <span>{starter}</span><span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">→</span>
+                  <button
+                    key={starter}
+                    onClick={() => {
+                      setDraft(starter);
+                    }}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60"
+                  >
+                    <span>{starter}</span>
+                    <span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">
+                      →
+                    </span>
                   </button>
                 ))}
               </div>
@@ -235,28 +316,69 @@ function AgentPage() {
           ) : (
             <div className="mx-auto max-w-3xl space-y-6">
               {messages.map((message, index) => (
-                <div key={`${index}-${message.role}`} className={message.role === "user" ? "flex justify-end" : "flex justify-start gap-3"}>
-                  {message.role === "assistant" && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight"><KSymbol tone="dark" className="h-4 w-4" /></span>}
-                  <div className={message.role === "user" ? "max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-midnight px-4 py-3 text-sm leading-6 text-cloud" : "max-w-[90%] whitespace-pre-wrap pt-1 text-sm leading-7 text-foreground"}>
+                <div
+                  key={`${index}-${message.role}`}
+                  className={
+                    message.role === "user" ? "flex justify-end" : "flex justify-start gap-3"
+                  }
+                >
+                  {message.role === "assistant" && (
+                    <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight">
+                      <KSymbol tone="dark" className="h-4 w-4" />
+                    </span>
+                  )}
+                  <div
+                    className={
+                      message.role === "user"
+                        ? "max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-midnight px-4 py-3 text-sm leading-6 text-cloud"
+                        : "max-w-[90%] whitespace-pre-wrap pt-1 text-sm leading-7 text-foreground"
+                    }
+                  >
                     {message.content}
                   </div>
                 </div>
               ))}
-              {(send.isPending || !!pendingTaskId) && <div className="flex items-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Kaliza is working on your request…</div>}
+              {(send.isPending || !!pendingTaskId) && (
+                <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <LoaderCircle className="h-4 w-4 animate-spin" /> Kaliza is working on your
+                  request…
+                </div>
+              )}
               <div ref={endRef} />
             </div>
           )}
-          {notice && <div role="status" className="mx-auto max-w-3xl rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm text-muted-foreground">{notice}</div>}
+          {notice && (
+            <div
+              role="status"
+              className="mx-auto max-w-3xl rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm text-muted-foreground"
+            >
+              {notice}
+            </div>
+          )}
         </div>
 
         <form onSubmit={submit} className="border-t border-border/70 bg-background/70 p-3 sm:p-5">
           <div className="mx-auto max-w-3xl rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/30">
-            <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={12000}
+            <Textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              rows={2}
+              maxLength={12000}
               placeholder={active ? "Tell Kaliza what you're thinking…" : "Select a business first"}
-              disabled={!active || send.isPending || !!pendingTaskId} className="min-h-12 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0" aria-label="Message Kaliza" />
+              disabled={!active || send.isPending || !!pendingTaskId}
+              className="min-h-12 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0"
+              aria-label="Message Kaliza"
+            />
             <div className="flex items-center justify-between gap-3 px-2 pb-1">
-              <span className="text-[11px] text-muted-foreground">Kaliza will never claim an action it hasn't confirmed.</span>
-              <Button type="submit" size="icon" aria-label="Send message" disabled={!active || !draft.trim() || send.isPending || !!pendingTaskId}>
+              <span className="text-[11px] text-muted-foreground">
+                Kaliza will never claim an action it hasn't confirmed.
+              </span>
+              <Button
+                type="submit"
+                size="icon"
+                aria-label="Send message"
+                disabled={!active || !draft.trim() || send.isPending || !!pendingTaskId}
+              >
                 {send.isPending ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
               </Button>
             </div>

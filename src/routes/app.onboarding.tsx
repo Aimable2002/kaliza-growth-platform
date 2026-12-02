@@ -10,23 +10,99 @@ import { setActiveBusiness, businessesQuery } from "@/lib/business";
 import { seedBusinessKnowledge } from "@/lib/onboarding-memory.functions";
 
 export const Route = createFileRoute("/app/onboarding")({
-  head: () => ({ meta: [{ title: "Meet your business — Kaliza" }, { name: "description", content: "A short conversation to give your growth agent the right business context." }] }),
+  head: () => ({
+    meta: [
+      { title: "Meet your business — Kaliza" },
+      {
+        name: "description",
+        content: "A short conversation to give your growth agent the right business context.",
+      },
+    ],
+  }),
   component: Onboarding,
 });
 
 const questions = [
-  { key: "name", title: "First, what do you call your business?", prompt: "I'll use this name when we work on your growth.", placeholder: "Business name", required: true },
-  { key: "business_type", title: "What kind of business is it?", prompt: "For example, restaurant, retail shop, professional service or technology company.", placeholder: "Type of business" },
-  { key: "location", title: "Where do you operate?", prompt: "A city, neighbourhood or service area is enough.", placeholder: "City or service area" },
-  { key: "description", title: "Tell me what the business does.", prompt: "What do you offer, and what makes it useful or different?", placeholder: "We help customers by…", multiline: true },
-  { key: "products", title: "What do you sell?", prompt: "List your main products or services. You can add more detail later.", placeholder: "Products and services", multiline: true },
-  { key: "pricing", title: "How do you price your offer?", prompt: "Share typical prices, packages or a rough range if you know it.", placeholder: "Pricing and packages", multiline: true },
-  { key: "target_customers", title: "Who do you most want to reach?", prompt: "Think about the people or businesses most likely to buy.", placeholder: "My ideal customers are…", multiline: true },
-  { key: "goals", title: "What would you like to achieve next?", prompt: "A practical goal helps me recommend the right growth activities.", placeholder: "My main goal is…", multiline: true },
-  { key: "challenges", title: "What's making growth difficult right now?", prompt: "Tell me the biggest obstacle, even if it is still unclear.", placeholder: "The main challenge is…", multiline: true },
-  { key: "brand_preferences", title: "How should your brand come across?", prompt: "Describe the tone, style or values you want customers to feel.", placeholder: "Our brand should feel…", multiline: true },
-  { key: "website", title: "Do you have a business website?", prompt: "Optional. You can skip this and add it later.", placeholder: "https://example.com" },
-  { key: "initial_budget", title: "Do you have an advertising budget in mind?", prompt: "Optional. This is only a starting estimate, not a payment or commitment.", placeholder: "Amount in USD" },
+  {
+    key: "name",
+    title: "First, what do you call your business?",
+    prompt: "I'll use this name when we work on your growth.",
+    placeholder: "Business name",
+    required: true,
+  },
+  {
+    key: "business_type",
+    title: "What kind of business is it?",
+    prompt: "For example, restaurant, retail shop, professional service or technology company.",
+    placeholder: "Type of business",
+  },
+  {
+    key: "location",
+    title: "Where do you operate?",
+    prompt: "A city, neighbourhood or service area is enough.",
+    placeholder: "City or service area",
+  },
+  {
+    key: "description",
+    title: "Tell me what the business does.",
+    prompt: "What do you offer, and what makes it useful or different?",
+    placeholder: "We help customers by…",
+    multiline: true,
+  },
+  {
+    key: "products",
+    title: "What do you sell?",
+    prompt: "List your main products or services. You can add more detail later.",
+    placeholder: "Products and services",
+    multiline: true,
+  },
+  {
+    key: "pricing",
+    title: "How do you price your offer?",
+    prompt: "Share typical prices, packages or a rough range if you know it.",
+    placeholder: "Pricing and packages",
+    multiline: true,
+  },
+  {
+    key: "target_customers",
+    title: "Who do you most want to reach?",
+    prompt: "Think about the people or businesses most likely to buy.",
+    placeholder: "My ideal customers are…",
+    multiline: true,
+  },
+  {
+    key: "goals",
+    title: "What would you like to achieve next?",
+    prompt: "A practical goal helps me recommend the right growth activities.",
+    placeholder: "My main goal is…",
+    multiline: true,
+  },
+  {
+    key: "challenges",
+    title: "What's making growth difficult right now?",
+    prompt: "Tell me the biggest obstacle, even if it is still unclear.",
+    placeholder: "The main challenge is…",
+    multiline: true,
+  },
+  {
+    key: "brand_preferences",
+    title: "How should your brand come across?",
+    prompt: "Describe the tone, style or values you want customers to feel.",
+    placeholder: "Our brand should feel…",
+    multiline: true,
+  },
+  {
+    key: "website",
+    title: "Do you have a business website?",
+    prompt: "Optional. You can skip this and add it later.",
+    placeholder: "https://example.com",
+  },
+  {
+    key: "initial_budget",
+    title: "Do you have an advertising budget in mind?",
+    prompt: "Optional. This is only a starting estimate, not a payment or commitment.",
+    placeholder: "Amount in USD",
+  },
 ] as const;
 
 type Values = Record<string, string>;
@@ -46,15 +122,27 @@ function Onboarding() {
       if (!user.user) throw new Error("Your session has expired. Sign in again.");
       const { initial_budget, ...profile } = values;
       const budget = initial_budget?.trim() ? Math.round(Number(initial_budget) * 100) : null;
-      if (budget !== null && (!Number.isFinite(budget) || budget < 0)) throw new Error("Enter a valid advertising budget.");
-      const { data, error } = await supabase.from("businesses").insert({
-        ...profile, initial_budget_minor: budget, owner_id: user.user.id,
-      }).select("id").single();
+      if (budget !== null && (!Number.isFinite(budget) || budget < 0))
+        throw new Error("Enter a valid advertising budget.");
+      const { data, error } = await supabase
+        .from("businesses")
+        .insert({
+          ...profile,
+          initial_budget_minor: budget,
+          owner_id: user.user.id,
+        })
+        .select("id")
+        .single();
       if (error) throw new Error("We couldn't save your business. Please try again.");
-      const {data:session}=await supabase.auth.getSession();
-      if(session.session){
-        try{await seedBusinessKnowledge({data:{accessToken:session.session.access_token,businessId:data.id,profile}});}
-        catch(memoryError){console.error("Business onboarding knowledge seeding failed",memoryError);}
+      const { data: session } = await supabase.auth.getSession();
+      if (session.session) {
+        try {
+          await seedBusinessKnowledge({
+            data: { accessToken: session.session.access_token, businessId: data.id, profile },
+          });
+        } catch (memoryError) {
+          console.error("Business onboarding knowledge seeding failed", memoryError);
+        }
       }
       return data.id as string;
     },
@@ -80,14 +168,28 @@ function Onboarding() {
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-2xl flex-col justify-center py-8">
       <div className="mb-8 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-semibold"><span className="grid h-8 w-8 place-items-center rounded-xl bg-midnight"><Sparkles className="h-4 w-4 text-mint" /></span> Let's get to know your business</div>
-        <span className="num text-xs text-muted-foreground">{step + 1} / {questions.length}</span>
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <span className="grid h-8 w-8 place-items-center rounded-xl bg-midnight">
+            <Sparkles className="h-4 w-4 text-mint" />
+          </span>{" "}
+          Let's get to know your business
+        </div>
+        <span className="num text-xs text-muted-foreground">
+          {step + 1} / {questions.length}
+        </span>
       </div>
-      <div className="mb-8 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-mint transition-all duration-300" style={{ width: `${((step + 1) / questions.length) * 100}%` }} /></div>
+      <div className="mb-8 h-1 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full rounded-full bg-mint transition-all duration-300"
+          style={{ width: `${((step + 1) / questions.length) * 100}%` }}
+        />
+      </div>
 
       <div className="space-y-6">
         <div className="flex items-start gap-3">
-          <span className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-midnight"><Sparkles className="h-4 w-4 text-mint" /></span>
+          <span className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-midnight">
+            <Sparkles className="h-4 w-4 text-mint" />
+          </span>
           <div className="max-w-xl rounded-2xl rounded-tl-sm bg-muted/70 px-5 py-4">
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{current.title}</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{current.prompt}</p>
@@ -96,27 +198,77 @@ function Onboarding() {
 
         <form onSubmit={advance} className="space-y-4 pl-12">
           {"multiline" in current && current.multiline ? (
-            <Textarea autoFocus rows={5} placeholder={current.placeholder} value={values[current.key] ?? ""} onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))} />
+            <Textarea
+              autoFocus
+              rows={5}
+              placeholder={current.placeholder}
+              value={values[current.key] ?? ""}
+              onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))}
+            />
           ) : (
-            <Input autoFocus type={current.key === "website" ? "url" : current.key === "initial_budget" ? "number" : "text"} required={"required" in current && current.required === true} min={current.key === "initial_budget" ? 0 : undefined} step={current.key === "initial_budget" ? "0.01" : undefined} placeholder={current.placeholder} value={values[current.key] ?? ""} onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))} />
+            <Input
+              autoFocus
+              type={
+                current.key === "website"
+                  ? "url"
+                  : current.key === "initial_budget"
+                    ? "number"
+                    : "text"
+              }
+              required={"required" in current && current.required === true}
+              min={current.key === "initial_budget" ? 0 : undefined}
+              step={current.key === "initial_budget" ? "0.01" : undefined}
+              placeholder={current.placeholder}
+              value={values[current.key] ?? ""}
+              onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))}
+            />
           )}
-          {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
+          {create.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {create.error.message}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Button type="button" variant="ghost" onClick={() => step === 0 ? navigate({ to: "/app" }) : setStep((value) => value - 1)} disabled={create.isPending}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() =>
+                step === 0 ? navigate({ to: "/app" }) : setStep((value) => value - 1)
+              }
+              disabled={create.isPending}
+            >
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
             <div className="flex items-center gap-2">
               {!("required" in current && current.required === true) && (
-                <Button type="button" variant="ghost" onClick={skip} disabled={create.isPending}><SkipForward className="h-4 w-4" /> Skip</Button>
+                <Button type="button" variant="ghost" onClick={skip} disabled={create.isPending}>
+                  <SkipForward className="h-4 w-4" /> Skip
+                </Button>
               )}
-              <Button type="submit" disabled={create.isPending || (("required" in current && current.required === true) && !values[current.key]?.trim())}>
-                {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : last ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+              <Button
+                type="submit"
+                disabled={
+                  create.isPending ||
+                  ("required" in current &&
+                    current.required === true &&
+                    !values[current.key]?.trim())
+                }
+              >
+                {create.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : last ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <ArrowRight className="h-4 w-4" />
+                )}
                 {create.isPending ? "Saving…" : last ? "Create business" : "Continue"}
               </Button>
             </div>
           </div>
         </form>
-        <p className="pl-12 text-xs text-muted-foreground">You can change any answer later. Nothing here is a one-time decision.</p>
+        <p className="pl-12 text-xs text-muted-foreground">
+          You can change any answer later. Nothing here is a one-time decision.
+        </p>
       </div>
     </div>
   );

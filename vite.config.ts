@@ -15,7 +15,10 @@ function loadPrivateEnvironmentFile() {
       if (separator < 1) continue;
       const key = trimmed.slice(0, separator).trim();
       let value = trimmed.slice(separator + 1).trim();
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
         value = value.slice(1, -1);
       }
       if (key && process.env[key] === undefined) process.env[key] = value;
@@ -35,7 +38,9 @@ export default defineConfig({
   vite: {
     define: {
       "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(process.env["VITE_SUPABASE_URL"] ?? ""),
-      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ?? ""),
+      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(
+        process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ?? "",
+      ),
     },
   },
 });

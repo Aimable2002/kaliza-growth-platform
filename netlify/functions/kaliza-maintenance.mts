@@ -1,15 +1,19 @@
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
 import { notifyKalizaUser } from "../../src/lib/notifications.server";
 import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.server";
-import { syncAllMetaCampaignInsights, applyCampaignOptimizationPolicies } from "../../src/lib/campaigns.functions";
+import {
+  syncAllMetaCampaignInsights,
+  applyCampaignOptimizationPolicies,
+} from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 
 export const config = { background: true };
 
 export default async function maintenance(request: Request) {
-  const supplied=request.headers.get("x-kaliza-worker-secret");
-  if(!constantTimeEqual(supplied,requiredEnv("KALIZA_WORKER_SECRET")))return new Response("Unauthorized",{status:401});
+  const supplied = request.headers.get("x-kaliza-worker-secret");
+  if (!constantTimeEqual(supplied, requiredEnv("KALIZA_WORKER_SECRET")))
+    return new Response("Unauthorized", { status: 401 });
   const admin = getAdminClient();
   const checkedAt = new Date().toISOString();
   const results: Record<string, unknown> = {};
@@ -18,24 +22,34 @@ export default async function maintenance(request: Request) {
     if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") {
       results["meta"] = { status: "disabled" };
       await admin.from("integration_health").upsert({
-        provider: "superclerk", status: "disabled", last_checked_at: checkedAt,
-        last_error_code: null, metadata: { reason: "Meta execution is disabled by environment policy." },
+        provider: "superclerk",
+        status: "disabled",
+        last_checked_at: checkedAt,
+        last_error_code: null,
+        metadata: { reason: "Meta execution is disabled by environment policy." },
       });
     } else {
       const meta = await syncAllMetaCampaignInsights(admin);
       const optimization = await applyCampaignOptimizationPolicies(admin);
       results["meta"] = { sync: meta, optimization };
       await admin.from("integration_health").upsert({
-        provider: "superclerk", status: "healthy", last_checked_at: checkedAt, last_success_at: checkedAt,
-        last_error_code: null, metadata: { sync: meta, optimization },
+        provider: "superclerk",
+        status: "healthy",
+        last_checked_at: checkedAt,
+        last_success_at: checkedAt,
+        last_error_code: null,
+        metadata: { sync: meta, optimization },
       });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Scheduled Meta sync failed.";
     results["meta"] = { status: "degraded", error: message };
     await admin.from("integration_health").upsert({
-      provider: "superclerk", status: "degraded", last_checked_at: checkedAt,
-      last_error_code: "meta_sync_failed", metadata: { message: message.slice(0, 500) },
+      provider: "superclerk",
+      status: "degraded",
+      last_checked_at: checkedAt,
+      last_error_code: "meta_sync_failed",
+      metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled Meta sync failed", error);
   }
@@ -44,85 +58,181 @@ export default async function maintenance(request: Request) {
     if (!process.env["OPENROUTER_API_KEY"]) {
       results["openrouter"] = { status: "not_configured" };
       await admin.from("integration_health").upsert({
-        provider: "openrouter", status: "not_configured", last_checked_at: checkedAt,
-        last_error_code: "openrouter_key_missing", metadata: {},
+        provider: "openrouter",
+        status: "not_configured",
+        last_checked_at: checkedAt,
+        last_error_code: "openrouter_key_missing",
+        metadata: {},
       });
     } else {
       const videos = await processPendingVideoJobs(admin);
       const artifacts = await processPendingBusinessArtifacts(admin);
       results["openrouter"] = { videos, artifacts };
       await admin.from("integration_health").upsert({
-        provider: "openrouter", status: videos.needsAttention > 0 || artifacts.needsAttention > 0 || artifacts.failed > 0 ? "degraded" : "healthy",
-        last_checked_at: checkedAt, last_success_at: checkedAt, last_error_code: null,
+        provider: "openrouter",
+        status:
+          videos.needsAttention > 0 || artifacts.needsAttention > 0 || artifacts.failed > 0
+            ? "degraded"
+            : "healthy",
+        last_checked_at: checkedAt,
+        last_success_at: checkedAt,
+        last_error_code: null,
         metadata: { videos, artifacts },
       });
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Scheduled OpenRouter job processing failed.";
+    const message =
+      error instanceof Error ? error.message : "Scheduled OpenRouter job processing failed.";
     results["openrouter"] = { status: "degraded", error: message };
     await admin.from("integration_health").upsert({
-      provider: "openrouter", status: "degraded", last_checked_at: checkedAt,
-      last_error_code: "openrouter_job_failed", metadata: { message: message.slice(0, 500) },
+      provider: "openrouter",
+      status: "degraded",
+      last_checked_at: checkedAt,
+      last_error_code: "openrouter_job_failed",
+      metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled OpenRouter processing failed", error);
   }
 
-
-
-  const { data: memoryPolicy } = await admin.from("platform_config").select("business_memory_retention_days").eq("id", true).single();
+  const { data: memoryPolicy } = await admin
+    .from("platform_config")
+    .select("business_memory_retention_days")
+    .eq("id", true)
+    .single();
   const retentionDays = Number(memoryPolicy?.business_memory_retention_days ?? 0);
   if (retentionDays > 0) {
     const staleCutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-    await admin.from("business_knowledge").update({ fact_status: "stale", updated_at: checkedAt })
-      .lt("updated_at", staleCutoff).in("fact_status", ["confirmed", "assumption", "needs_confirmation"]);
+    await admin
+      .from("business_knowledge")
+      .update({ fact_status: "stale", updated_at: checkedAt })
+      .lt("updated_at", staleCutoff)
+      .in("fact_status", ["confirmed", "assumption", "needs_confirmation"]);
   }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const {data:staleImageJobs}=await admin.from("image_generation_jobs").select("id,business_id,user_id")
-    .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
-  for(const job of staleImageJobs??[]){
-    const {error:updateError}=await admin.from("image_generation_jobs").update({
-      status:"needs_attention",error_message:"Image submission stopped before its provider result was recorded. Provider outcome and reserved credits require reconciliation.",
-      updated_at:checkedAt,completed_at:checkedAt,
-    }).eq("id",job.id).eq("status","submitting");
-    if(!updateError)await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Image generation needs reconciliation",body:"The image provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"image:"+job.id+":stale-submission"});
+  const { data: staleImageJobs } = await admin
+    .from("image_generation_jobs")
+    .select("id,business_id,user_id")
+    .eq("status", "submitting")
+    .lt("updated_at", staleBefore)
+    .limit(50);
+  for (const job of staleImageJobs ?? []) {
+    const { error: updateError } = await admin
+      .from("image_generation_jobs")
+      .update({
+        status: "needs_attention",
+        error_message:
+          "Image submission stopped before its provider result was recorded. Provider outcome and reserved credits require reconciliation.",
+        updated_at: checkedAt,
+        completed_at: checkedAt,
+      })
+      .eq("id", job.id)
+      .eq("status", "submitting");
+    if (!updateError)
+      await notifyKalizaUser({
+        admin,
+        userId: job.user_id,
+        businessId: job.business_id,
+        category: "creative",
+        title: "Image generation needs reconciliation",
+        body: "The image provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",
+        idempotencyKey: "image:" + job.id + ":stale-submission",
+      });
   }
-  const {data:staleArtifacts}=await admin.from("business_artifacts").select("id,business_id,uploaded_by")
-    .eq("processing_status","processing").lt("updated_at",staleBefore).limit(50);
-  for(const artifact of staleArtifacts??[]){
-    const {error:updateError}=await admin.from("business_artifacts").update({
-      processing_status:"needs_attention",last_error:"Document processing stopped before its result was fully recorded. Provider usage and reserved credits require reconciliation.",
-      updated_at:checkedAt,
-    }).eq("id",artifact.id).eq("processing_status","processing");
-    if(!updateError)await notifyKalizaUser({admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",title:"Business document needs reconciliation",body:"Document processing stopped before its result was fully recorded. Any uncertain AI credit reservation remains held for administrator review.",idempotencyKey:"artifact:"+artifact.id+":stale-processing"});
+  const { data: staleArtifacts } = await admin
+    .from("business_artifacts")
+    .select("id,business_id,uploaded_by")
+    .eq("processing_status", "processing")
+    .lt("updated_at", staleBefore)
+    .limit(50);
+  for (const artifact of staleArtifacts ?? []) {
+    const { error: updateError } = await admin
+      .from("business_artifacts")
+      .update({
+        processing_status: "needs_attention",
+        last_error:
+          "Document processing stopped before its result was fully recorded. Provider usage and reserved credits require reconciliation.",
+        updated_at: checkedAt,
+      })
+      .eq("id", artifact.id)
+      .eq("processing_status", "processing");
+    if (!updateError)
+      await notifyKalizaUser({
+        admin,
+        userId: artifact.uploaded_by,
+        businessId: artifact.business_id,
+        category: "business",
+        title: "Business document needs reconciliation",
+        body: "Document processing stopped before its result was fully recorded. Any uncertain AI credit reservation remains held for administrator review.",
+        idempotencyKey: "artifact:" + artifact.id + ":stale-processing",
+      });
   }
-  results["staleArtifactsRequiringReview"]=staleArtifacts?.length??0;
-  const {data:staleVideoJobs}=await admin.from("video_generation_jobs").select("id,business_id,user_id")
-    .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
-  for(const job of staleVideoJobs??[]){
-    const {error:updateError}=await admin.from("video_generation_jobs").update({
-      status:"needs_attention",error_message:"Video submission stopped before its provider job reference was recorded. Provider outcome and reserved credits require reconciliation.",
-      updated_at:checkedAt,completed_at:checkedAt,
-    }).eq("id",job.id).eq("status","submitting");
-    if(!updateError)await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation needs reconciliation",body:"The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"video:"+job.id+":stale-submission"});
+  results["staleArtifactsRequiringReview"] = staleArtifacts?.length ?? 0;
+  const { data: staleVideoJobs } = await admin
+    .from("video_generation_jobs")
+    .select("id,business_id,user_id")
+    .eq("status", "submitting")
+    .lt("updated_at", staleBefore)
+    .limit(50);
+  for (const job of staleVideoJobs ?? []) {
+    const { error: updateError } = await admin
+      .from("video_generation_jobs")
+      .update({
+        status: "needs_attention",
+        error_message:
+          "Video submission stopped before its provider job reference was recorded. Provider outcome and reserved credits require reconciliation.",
+        updated_at: checkedAt,
+        completed_at: checkedAt,
+      })
+      .eq("id", job.id)
+      .eq("status", "submitting");
+    if (!updateError)
+      await notifyKalizaUser({
+        admin,
+        userId: job.user_id,
+        businessId: job.business_id,
+        category: "creative",
+        title: "Video generation needs reconciliation",
+        body: "The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",
+        idempotencyKey: "video:" + job.id + ":stale-submission",
+      });
   }
-  results["mediaReconciliationRequired"]={images:staleImageJobs?.length??0,videos:staleVideoJobs?.length??0};
+  results["mediaReconciliationRequired"] = {
+    images: staleImageJobs?.length ?? 0,
+    videos: staleVideoJobs?.length ?? 0,
+  };
   const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
-  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("updated_at", staleTaskBefore).limit(50);
+  const { data: staleTasks } = await admin
+    .from("agent_tasks")
+    .select("id")
+    .eq("status", "processing")
+    .lt("updated_at", staleTaskBefore)
+    .limit(50);
   for (const task of staleTasks ?? []) {
-    await admin.from("agent_tasks").update({
-      status: "needs_attention", error_code: "stale_task", updated_at: checkedAt,
-    }).eq("id", task.id).eq("status", "processing");
+    await admin
+      .from("agent_tasks")
+      .update({
+        status: "needs_attention",
+        error_code: "stale_task",
+        updated_at: checkedAt,
+      })
+      .eq("id", task.id)
+      .eq("status", "processing");
   }
 
   await admin.from("integration_health").upsert({
-    provider: "supabase", status: "healthy", last_checked_at: checkedAt, last_success_at: checkedAt,
-    last_error_code: null, metadata: {},
+    provider: "supabase",
+    status: "healthy",
+    last_checked_at: checkedAt,
+    last_success_at: checkedAt,
+    last_error_code: null,
+    metadata: {},
   });
 
   return new Response(JSON.stringify({ ok: true, checkedAt, results }), {
-    status: 200, headers: { "Content-Type": "application/json" },
+    status: 200,
+    headers: { "Content-Type": "application/json" },
   });
 }

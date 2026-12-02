@@ -4,17 +4,36 @@ import { describe, expect, it } from "vitest";
 
 const migrationPath = resolve(process.cwd(), "db/migrations/0003_operations_engine.sql");
 const migration = readFileSync(migrationPath, "utf8");
-const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql", "0004_security_hardening.sql", "0005_invoker_role_check.sql", "0006_video_duration_model_range.sql", "0007_video_job_leases.sql", "0008_document_processing_limits.sql", "0009_ai_usage_metadata.sql", "0010_private_challenge_policy.sql", "0011_rls_performance_hardening.sql", "0012_artifact_size_limit.sql", "0013_image_edit_provenance.sql"]
-  .map(file => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8")).join("\n");
+const allMigrations = [
+  "0001_core.sql",
+  "0002_business_agent_memory.sql",
+  "0003_operations_engine.sql",
+  "0004_security_hardening.sql",
+  "0005_invoker_role_check.sql",
+  "0006_video_duration_model_range.sql",
+  "0007_video_job_leases.sql",
+  "0008_document_processing_limits.sql",
+  "0009_ai_usage_metadata.sql",
+  "0010_private_challenge_policy.sql",
+  "0011_rls_performance_hardening.sql",
+  "0012_artifact_size_limit.sql",
+  "0013_image_edit_provenance.sql",
+]
+  .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
+  .join("\n");
 function collectSourceFiles(directory: string): string[] {
-  return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(entry => {
-    const relative = directory + "/" + entry.name;
-    if (entry.isDirectory()) return collectSourceFiles(relative);
-    return /\.(ts|tsx|mts)$/.test(entry.name) ? [relative] : [];
-  });
+  return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(
+    (entry) => {
+      const relative = directory + "/" + entry.name;
+      if (entry.isDirectory()) return collectSourceFiles(relative);
+      return /\.(ts|tsx|mts)$/.test(entry.name) ? [relative] : [];
+    },
+  );
 }
-const applicationSources = [...collectSourceFiles("src"), ...collectSourceFiles("netlify/functions")]
-  .map(file => readFileSync(resolve(process.cwd(), file), "utf8"));
+const applicationSources = [
+  ...collectSourceFiles("src"),
+  ...collectSourceFiles("netlify/functions"),
+].map((file) => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
@@ -44,19 +63,34 @@ describe("operations migration contract", () => {
 
   it("defines the campaign reservation RPC used by the application", () => {
     expect(migration).toContain("create or replace function public.kaliza_reserve_campaign_budget");
-    expect(allMigrations).toContain("create or replace function public.kaliza_claim_video_generation_jobs");
-    expect(allMigrations).toContain("create or replace function public.kaliza_settle_ai_credits_with_metadata");
+    expect(allMigrations).toContain(
+      "create or replace function public.kaliza_claim_video_generation_jobs",
+    );
+    expect(allMigrations).toContain(
+      "create or replace function public.kaliza_settle_ai_credits_with_metadata",
+    );
     expect(migration).toContain("grant execute on function public.kaliza_reserve_campaign_budget");
   });
 
   it("defines every Postgres RPC called by application server functions", () => {
-    const defined = new Set([...allMigrations.matchAll(/create(?: or replace)? function public\.([a-z_]+)/gi)].map(match => match[1]));
-    const called = new Set(applicationSources.flatMap(source => [...source.matchAll(/\.rpc\(\s*["']([^"']+)/g)].map(match => match[1])));
-    expect([...called].filter(name => !defined.has(name)).sort()).toEqual([]);
+    const defined = new Set(
+      [...allMigrations.matchAll(/create(?: or replace)? function public\.([a-z_]+)/gi)].map(
+        (match) => match[1],
+      ),
+    );
+    const called = new Set(
+      applicationSources.flatMap((source) =>
+        [...source.matchAll(/\.rpc\(\s*["']([^"']+)/g)].map((match) => match[1]),
+      ),
+    );
+    expect([...called].filter((name) => !defined.has(name)).sort()).toEqual([]);
   });
 
   it("includes the protected background worker used by the agent queue", () => {
-    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    const worker = readFileSync(
+      resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"),
+      "utf8",
+    );
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(worker).toContain("KALIZA_WORKER_SECRET");
     expect(worker).toContain("processBusinessAgentRequest");
