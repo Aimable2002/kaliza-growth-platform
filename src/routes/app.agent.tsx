@@ -1,74 +1,214 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Bot, Building2, CircleDot, History, ListChecks, Plus, SendHorizontal } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Bot, CircleDot, History, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KSymbol } from "@/components/brand/Logo";
-import { Panel } from "@/components/app/kit";
+import { useActiveBusiness } from "@/lib/business";
+import { supabase } from "@/lib/supabase";
+import { runBusinessAgent } from "@/lib/agent.functions";
+
+type Message = { role: "user" | "assistant"; content: string };
+const starters = [
+  "How can I get more customers this month?",
+  "Help me improve the way I market my best-selling product.",
+  "What should I focus on first to grow this business?",
+];
 
 export const Route = createFileRoute("/app/agent")({
   head: () => ({
     meta: [
       { title: "Agent — Kaliza" },
-      { name: "description", content: "Talk to your Kaliza business-growth agent about strategy, campaigns and results." },
-      { property: "og:title", content: "Agent — Kaliza" },
-      { property: "og:description", content: "Talk to your Kaliza business-growth agent about strategy, campaigns and results." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { name: "description", content: "Your business-growth manager, grounded in your business context." },
     ],
   }),
   component: AgentPage,
 });
 
-const starters = ["How can I get more customers this month?", "Plan a campaign for my best-selling product", "Explain how my last campaign performed"];
-
 function AgentPage() {
+  const { active } = useActiveBusiness();
+  const qc = useQueryClient();
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const conversations = useQuery({
+    queryKey: ["agent-conversations", active?.id],
+    enabled: !!active,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("business_conversations")
+        .select("id, title, updated_at").eq("business_id", active!.id)
+        .order("updated_at", { ascending: false }).limit(30);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const storedMessages = useQuery({
+    queryKey: ["agent-messages", conversationId],
+    enabled: !!conversationId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("business_messages")
+        .select("role, content").eq("conversation_id", conversationId!)
+        .order("created_at", { ascending: true }).limit(100);
+      if (error) throw error;
+      return (data ?? []) as Message[];
+    },
+  });
+
+  useEffect(() => {
+    if (conversationId && storedMessages.data) setMessages(storedMessages.data);
+    if (!conversationId) setMessages([]);
+  }, [conversationId, storedMessages.data]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, notice]);
+
+  useEffect(() => {
+    setConversationId(null);
+    setMessages([]);
+    setNotice(null);
+  }, [active?.id]);
+
+  const send = useMutation({
+    mutationFn: async (text: string) => {
+      const { data: session } = await supabase.auth.getSession();
+      const token = session.session?.access_token;
+      if (!token || !active) throw new Error("Your session or selected business is unavailable.");
+      return runBusinessAgent({
+        data: {
+          accessToken: token,
+          businessId: active.id,
+          conversationId,
+          messages: [{ role: "user", content: text }],
+        },
+      });
+    },
+    onMutate: async (text) => {
+      setNotice(null);
+      setMessages((current) => [...current, { role: "user", content: text }]);
+    },
+    onSuccess: async (result) => {
+      if (!result.ok) {
+        setNotice(result.message);
+        return;
+      }
+      setConversationId(result.conversationId);
+      setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
+      await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "The message could not be sent."),
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || send.isPending || !active) return;
+    setDraft("");
+    send.mutate(text);
+  }
+
+  function newConversation() {
+    setConversationId(null);
+    setMessages([]);
+    setNotice(null);
+  }
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
-      <aside className="hidden space-y-3 lg:block">
-        <Button variant="outline" className="w-full justify-start"><Plus /> New conversation</Button>
-        <p className="flex items-center gap-2 px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><History className="h-3.5 w-3.5" /> History</p>
-        <p className="px-1 text-sm text-muted-foreground">Past conversations will be kept here.</p>
+    <div className="grid min-h-[calc(100dvh-9rem)] gap-6 xl:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="hidden space-y-5 xl:block">
+        <Button variant="outline" className="w-full justify-start gap-2" onClick={newConversation}>
+          <MessageSquarePlus className="h-4 w-4" /> New conversation
+        </Button>
+        <div>
+          <p className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <History className="h-3.5 w-3.5" /> Recent conversations
+          </p>
+          <div className="space-y-1">
+            {conversations.data?.map((item) => (
+              <button key={item.id} onClick={() => { setNotice(null); setConversationId(item.id); }}
+                className={`w-full rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}>
+                <span className="block truncate font-medium">{item.title}</span>
+                <span className="mt-1 block text-[11px] opacity-65">{new Date(item.updated_at).toLocaleDateString()}</span>
+              </button>
+            ))}
+            {!conversations.isLoading && !conversations.data?.length && (
+              <p className="px-2 text-xs leading-5 text-muted-foreground">Your business conversations will appear here.</p>
+            )}
+          </div>
+        </div>
       </aside>
 
-      <section className="flex min-h-[70vh] flex-col rounded-2xl border border-border bg-card shadow-card">
-        <div className="flex items-center gap-3 border-b border-border p-4">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-midnight"><KSymbol tone="dark" className="h-5 w-5" /></span>
-          <div>
-            <p className="text-sm font-bold">Kaliza agent</p>
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CircleDot className="h-3 w-3 text-success" /> Remembers your business between conversations</p>
+      <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
+        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-midnight"><KSymbol tone="dark" className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <p className="font-semibold tracking-tight">Kaliza</p>
+              <p className="truncate text-xs text-muted-foreground">{active ? `Growth manager · ${active.name}` : "Select a business to begin"}</p>
+            </div>
           </div>
+          <span className="hidden items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
+            <CircleDot className="h-3 w-3" /> Business-scoped context
+          </span>
+        </header>
+
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-8">
+          {!active ? (
+            <div className="mx-auto max-w-md py-16 text-center">
+              <Bot className="mx-auto h-8 w-8 text-muted-foreground" />
+              <h1 className="mt-4 text-xl font-semibold">Your business comes first</h1>
+              <p className="mt-2 text-sm text-muted-foreground">Create or select a business to give Kaliza the right context.</p>
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="mx-auto flex max-w-2xl flex-col items-center py-12 text-center sm:py-20">
+              <span className="grid h-14 w-14 place-items-center rounded-[1.25rem] bg-accent text-accent-foreground"><Sparkles className="h-6 w-6" /></span>
+              <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your growth workspace</p>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">What should we grow?</h1>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Ask about your customers, offer, marketing or next move. Kaliza uses the selected business profile as its context and keeps conversations separate for each business.</p>
+              <div className="mt-8 grid w-full gap-2 sm:grid-cols-1">
+                {starters.map((starter) => (
+                  <button key={starter} onClick={() => { setDraft(starter); }} className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60">
+                    <span>{starter}</span><span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">→</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-6">
+              {messages.map((message, index) => (
+                <div key={`${index}-${message.role}`} className={message.role === "user" ? "flex justify-end" : "flex justify-start gap-3"}>
+                  {message.role === "assistant" && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight"><KSymbol tone="dark" className="h-4 w-4" /></span>}
+                  <div className={message.role === "user" ? "max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-midnight px-4 py-3 text-sm leading-6 text-cloud" : "max-w-[90%] whitespace-pre-wrap pt-1 text-sm leading-7 text-foreground"}>
+                    {message.content}
+                  </div>
+                </div>
+              ))}
+              {send.isPending && <div className="flex items-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Kaliza is thinking…</div>}
+              <div ref={endRef} />
+            </div>
+          )}
+          {notice && <div role="status" className="mx-auto max-w-3xl rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm text-muted-foreground">{notice}</div>}
         </div>
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
-          <div>
-            <h1 className="text-2xl font-bold">What would you like to grow today?</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Ask about strategy, campaigns, spend or results.</p>
+
+        <form onSubmit={submit} className="border-t border-border/70 bg-background/70 p-3 sm:p-5">
+          <div className="mx-auto max-w-3xl rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/30">
+            <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={12000}
+              placeholder={active ? "Tell Kaliza what you're thinking…" : "Select a business first"}
+              disabled={!active || send.isPending} className="min-h-12 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0" aria-label="Message Kaliza" />
+            <div className="flex items-center justify-between gap-3 px-2 pb-1">
+              <span className="text-[11px] text-muted-foreground">Kaliza will never claim an action it hasn't confirmed.</span>
+              <Button type="submit" size="icon" aria-label="Send message" disabled={!active || !draft.trim() || send.isPending}>
+                {send.isPending ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
+              </Button>
+            </div>
           </div>
-          <div className="grid w-full max-w-lg gap-2">
-            {starters.map((s) => (
-              <button key={s} className="rounded-xl border border-border px-4 py-3 text-left text-sm hover:border-mint hover:bg-accent/50">{s}</button>
-            ))}
-          </div>
-        </div>
-        <form className="border-t border-border p-3" onSubmit={(e) => e.preventDefault()}>
-          <div className="flex items-end gap-2 rounded-xl border border-input bg-background p-2 focus-within:ring-2 focus-within:ring-ring/40">
-            <Textarea rows={1} placeholder="Message your agent…" className="min-h-10 resize-none border-0 shadow-none focus-visible:ring-0" aria-label="Message your agent" />
-            <Button type="submit" size="icon" aria-label="Send"><SendHorizontal /></Button>
-          </div>
-          <p className="mt-2 px-1 text-xs text-muted-foreground">The agent will be available once your account is connected.</p>
         </form>
       </section>
-
-      <aside className="space-y-4">
-        <Panel title="Business context">
-          <p className="flex gap-2 text-sm text-muted-foreground"><Building2 className="h-4 w-4 shrink-0" /> No business profile yet. What Kaliza learns will show here.</p>
-        </Panel>
-        <Panel title="Execution status">
-          <p className="flex gap-2 text-sm text-muted-foreground"><ListChecks className="h-4 w-4 shrink-0" /> Actions your agent takes, and approvals it needs, appear here.</p>
-        </Panel>
-        <Panel title="Insights">
-          <p className="flex gap-2 text-sm text-muted-foreground"><Bot className="h-4 w-4 shrink-0" /> Insights grow as campaigns run.</p>
-        </Panel>
-      </aside>
     </div>
   );
 }
