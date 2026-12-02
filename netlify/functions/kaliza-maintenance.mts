@@ -34,7 +34,7 @@ export default async function maintenance(request: Request) {
     results["meta"] = { status: "degraded", error: message };
     await admin.from("integration_health").upsert({
       provider: "superclerk", status: "degraded", last_checked_at: checkedAt,
-      last_error_code: "video_poll_failed", metadata: { message: message.slice(0, 500) },
+      last_error_code: "meta_sync_failed", metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled Meta sync failed", error);
   }
@@ -61,7 +61,7 @@ export default async function maintenance(request: Request) {
     results["openrouter"] = { status: "degraded", error: message };
     await admin.from("integration_health").upsert({
       provider: "openrouter", status: "degraded", last_checked_at: checkedAt,
-      last_error_code: "meta_sync_failed", metadata: { message: message.slice(0, 500) },
+      last_error_code: "openrouter_job_failed", metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled OpenRouter processing failed", error);
   }
@@ -73,13 +73,13 @@ export default async function maintenance(request: Request) {
   if (retentionDays > 0) {
     const staleCutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
     await admin.from("business_knowledge").update({ fact_status: "stale", updated_at: checkedAt })
-      .lt("created_at", staleCutoff).in("fact_status", ["confirmed", "assumption", "needs_confirmation"]);
+      .lt("updated_at", staleCutoff).in("fact_status", ["confirmed", "assumption", "needs_confirmation"]);
   }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("created_at", staleBefore).limit(50);
+  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("updated_at", staleBefore).limit(50);
   for (const task of staleTasks ?? []) {
     await admin.from("agent_tasks").update({
       status: "needs_attention", error_code: "stale_task", updated_at: checkedAt,
