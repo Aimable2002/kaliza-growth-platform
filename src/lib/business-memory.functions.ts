@@ -16,15 +16,10 @@ export const reviewBusinessKnowledge=createServerFn({method:"POST"})
   const admin=getAdminClient();
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",auth.user.id).maybeSingle();
   if(!business)throw new Error("Business access denied.");
-  const {data:knowledge}=await admin.from("business_knowledge").select("id,fact_status").eq("id",data.knowledgeId).eq("business_id",data.businessId).maybeSingle();
-  if(!knowledge)throw new Error("Business knowledge record was not found.");
-  const {error:updateError}=await admin.from("business_knowledge").update({fact_status:data.status,updated_at:new Date().toISOString()})
-    .eq("id",data.knowledgeId).eq("business_id",data.businessId);
-  if(updateError)throw new Error("Business knowledge review could not be saved.");
-  const {error:eventError}=await admin.from("business_knowledge_review_events").insert({
-    business_id:data.businessId,knowledge_id:data.knowledgeId,actor_user_id:auth.user.id,
-    previous_status:knowledge.fact_status,new_status:data.status,note:data.note??null,
+  const {error:reviewError}=await admin.rpc("kaliza_review_business_knowledge",{
+    p_business_id:data.businessId,p_knowledge_id:data.knowledgeId,p_actor_user_id:auth.user.id,
+    p_new_status:data.status,p_note:data.note??null,
   });
-  if(eventError)throw new Error("Knowledge was updated, but its review history could not be recorded.");
+  if(reviewError)throw new Error(reviewError.message||"Business knowledge review could not be saved.");
   return {ok:true as const,status:data.status};
 });
