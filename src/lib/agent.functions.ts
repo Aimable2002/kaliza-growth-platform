@@ -102,6 +102,22 @@ function completionUsage(payload:Completion,inputRate:number,outputRate:number){
   return {input,output,cost};
 }
 
+async function settleAgentReservation(input:{
+  admin:ReturnType<typeof getAdminClient>;reservationId:string;reservedCredits:number;
+  providerCost:number;markup:number;creditValue:number;model:string;requestId:string|null;
+  inputTokens:number;outputTokens:number;
+}){
+  const retailValue=input.providerCost*input.markup;
+  const calculatedCredits=input.providerCost===0?0:Math.max(1,Math.ceil(retailValue/input.creditValue));
+  const actualCredits=Math.min(calculatedCredits,input.reservedCredits);
+  const {error}=await input.admin.rpc("kaliza_settle_ai_credits",{
+    p_reservation_id:input.reservationId,p_actual_credits:actualCredits,p_provider_model:input.model,
+    p_provider_request_id:input.requestId,p_input_tokens:input.inputTokens,p_output_tokens:input.outputTokens,
+    p_provider_cost_usd:input.providerCost,p_retail_value_usd:retailValue,p_task_type:"business_agent",
+  });
+  return {error,retailValue,calculatedCredits,actualCredits,overrun:calculatedCredits>input.reservedCredits};
+}
+
 async function executeAgentTool(input:{
   name:string;args:unknown;admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;
   conversationId:string;taskId:string;accessToken:string;currency:string;embeddingModel:string;embeddingRate:number;
@@ -410,6 +426,36 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   let firstProviderRequestId:string|null=null,lastModel="openrouter/auto";
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
+  const hasConfirmedUsage=()=>totalProviderCost>0||totalInputTokens>0||totalOutputTokens>0;
+  const handleTaskFailure=async(errorCode:string,failureMessage:string,resultCode:"provider"|"storage"|"empty")=>{
+    const taskFields={provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,result_text:reply||null,tool_calls:toolCallsLog,
+      updated_at:new Date().toISOString(),completed_at:new Date().toISOString()};
+    if(providerOutcomeUnknown){
+      await admin.from("agent_tasks").update({...taskFields,status:"needs_attention",error_code:"provider_usage_unknown"}).eq("id",data.requestId);
+      return {ok:true as const,conversationId,reply:reply||"The AI provider did not confirm the full result. Reserved credits remain held while Kaliza reconciles provider usage.",creditsUsed:0,needsAttention:true};
+    }
+    if(hasConfirmedUsage()){
+      const settled=await settleAgentReservation({admin,reservationId:String(reservationId),reservedCredits:reservationCredits,
+        providerCost:totalProviderCost,markup,creditValue,model:lastModel,requestId:firstProviderRequestId,
+        inputTokens:totalInputTokens,outputTokens:totalOutputTokens});
+      if(settled.error){
+        await admin.from("agent_tasks").update({...taskFields,status:"needs_attention",error_code:"settlement"}).eq("id",data.requestId);
+        return {ok:true as const,conversationId,reply:reply||failureMessage,creditsUsed:0,needsAttention:true};
+      }
+      await admin.from("agent_tasks").update({...taskFields,status:settled.overrun?"needs_attention":"failed",
+        actual_credits:settled.actualCredits,error_code:settled.overrun?"usage_overrun":errorCode}).eq("id",data.requestId);
+      return {ok:false as const,code:resultCode,conversationId,message:failureMessage+" Confirmed AI usage was charged ("+settled.actualCredits+" credits)."};
+    }
+    const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:failureMessage});
+    if(releaseError){
+      await admin.from("agent_tasks").update({...taskFields,status:"needs_attention",error_code:"credit_release"}).eq("id",data.requestId);
+      return {ok:true as const,conversationId,reply:reply||failureMessage+" Reserved credits remain held for administrator reconciliation.",creditsUsed:0,needsAttention:true};
+    }
+    await admin.from("agent_tasks").update({...taskFields,status:"failed",actual_credits:0,error_code:errorCode}).eq("id",data.requestId);
+    return {ok:false as const,code:resultCode,conversationId,message:failureMessage+" No AI credits were consumed."};
+  };
+
   try{
     try{
       const embedded=await createOpenRouterEmbedding(latestUserMessage.content,String(config.ai_embedding_model),embeddingRate);
@@ -525,42 +571,38 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     }
   }catch(error){
     if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
-    if(releaseError)console.error("AI credit release failed",releaseError.message);
-    await admin.from("agent_tasks").update({status:"failed",error_code:"provider_or_tool",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
     console.error("Agent execution failed",error);
-    return {ok:false as const,code:"provider" as const,conversationId,message:"Kaliza could not complete this request. Any unused reserved credits were returned."};
+    return await handleTaskFailure("provider_or_tool","Kaliza could not complete this request.","provider");
   }
 
   if(!reply){
     if(toolResults.length)reply=toolResults.map(item=>String(item["tool"])+": "+JSON.stringify(item["output"])).join("\n");
     else{
-      await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"OpenRouter returned an empty response."});
-      await admin.from("agent_tasks").update({status:"failed",error_code:"empty_response",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
-      return {ok:false as const,code:"empty" as const,conversationId,message:"The agent returned an empty response. No credits were consumed."};
+      return await handleTaskFailure("empty_response","The agent returned an empty response.","empty");
     }
   }
 
-  const retailValue=totalProviderCost*markup;
-  const calculatedCredits=totalProviderCost===0?0:Math.max(1,Math.ceil(retailValue/creditValue));
-  const overrun=calculatedCredits>reservationCredits;
-  const actualCredits=Math.min(calculatedCredits,reservationCredits);
+  const overrun=settled.overrun;
+  const actualCredits=settled.actualCredits;
   const {data:assistantMessage,error:assistantError}=await admin.from("business_messages").insert({
     conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"assistant",
     content:reply,provider_model:lastModel,provider_request_id:firstProviderRequestId,
     input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_cost_usd:totalProviderCost,
   }).select("id").single();
   if(assistantError||!assistantMessage){
-    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Assistant response could not be persisted."});
-    await admin.from("agent_tasks").update({status:"failed",error_code:"response_storage",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
-    return {ok:false as const,code:"storage" as const,conversationId,message:"The response could not be saved. No credits were consumed."};
+    return await handleTaskFailure("response_storage","The response could not be saved.","storage");
   }
 
-  const {error:settlementError}=await admin.rpc("kaliza_settle_ai_credits",{
-    p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:lastModel,
-    p_provider_request_id:firstProviderRequestId,p_input_tokens:totalInputTokens,p_output_tokens:totalOutputTokens,
-    p_provider_cost_usd:totalProviderCost,p_retail_value_usd:retailValue,p_task_type:"business_agent",
-  });
-  if(settlementError){
+  if(providerOutcomeUnknown){
+    await admin.from("agent_tasks").update({status:"needs_attention",error_code:"provider_usage_unknown",result_text:reply,tool_calls:toolCallsLog,
+      provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
+  }
+  const settled=await settleAgentReservation({admin,reservationId:String(reservationId),reservedCredits:reservationCredits,
+    providerCost:totalProviderCost,markup,creditValue,model:lastModel,requestId:firstProviderRequestId,
+    inputTokens:totalInputTokens,outputTokens:totalOutputTokens});
+  if(settled.error){
     await admin.from("agent_tasks").update({status:"needs_attention",error_code:"settlement",result_text:reply,tool_calls:toolCallsLog,
       provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
       input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString()}).eq("id",data.requestId);
