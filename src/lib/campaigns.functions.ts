@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
+import { requireAdmin } from "./admin.functions";
 import { centralMetaAccountId, isSuperclerkOutcomeUnknown, runMetaTool, SuperclerkRunError } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
@@ -44,6 +45,21 @@ function resourceField(value:unknown,key:string,depth=0):unknown{
 function resourceId(value:unknown){
   const id=resourceField(value,"id");
   return typeof id==="string"&&id.length>0?id:null;
+}
+
+function findNamedCampaign(value:unknown,name:string,depth=0):Record<string,unknown>|null{
+  if(depth>7||!value)return null;
+  if(Array.isArray(value)){
+    for(const item of value){const found=findNamedCampaign(item,name,depth+1);if(found)return found;}
+    return null;
+  }
+  if(typeof value!=="object")return null;
+  const record=value as Record<string,unknown>;
+  if(String(record["name"]??"")===name&&resourceId(record))return record;
+  for(const key of ["data","campaigns","resource","result","items"]){
+    const found=findNamedCampaign(record[key],name,depth+1);if(found)return found;
+  }
+  return null;
 }
 
 export const listBusinessCampaigns=createServerFn({method:"POST"})
@@ -550,5 +566,55 @@ export const resumeTrafficCampaign=createServerFn({method:"POST"})
       await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign resume failed before provider activation; reserved allocation released."});
     }
     throw error;
+  }
+});
+
+
+const adminCampaignReconcileSchema=z.object({accessToken:z.string().min(20),campaignId:z.string().uuid()});
+export const adminReconcileMetaCampaign=createServerFn({method:"POST"}).inputValidator(v=>adminCampaignReconcileSchema.parse(v)).handler(async ({data})=>{
+  const {admin,user}=await requireAdmin(data.accessToken);
+  const {data:campaign,error}=await admin.from("campaigns").select("*,businesses(owner_id,marketing_status,name)").eq("id",data.campaignId).maybeSingle();
+  if(error||!campaign)throw new Error("Campaign reconciliation record not found.");
+  if(campaign.status!=="pending_approval"&&!["provider_outcome_unknown","provider_pause_pending","reservation_release_pending","admin_reconciliation_failed"].includes(String(campaign.pause_reason??"")))
+    throw new Error("This campaign does not require reconciliation.");
+  const accountId=centralMetaAccountId();
+  const providerData=(campaign.provider_data&&typeof campaign.provider_data==="object"?campaign.provider_data:{}) as Record<string,unknown>;
+  let providerCampaignId=typeof campaign.provider_campaign_id==="string"?campaign.provider_campaign_id:null;
+  const providerCampaignName=String(providerData["providerCampaignName"]??(campaign.name+" [KZ-"+campaign.id.slice(0,8)+"]"));
+  try{
+    if(!providerCampaignId){
+      const listed=await runMetaTool("meta_ads_list_campaigns",{accountId,limit:100});
+      const match=findNamedCampaign(listed,providerCampaignName);
+      providerCampaignId=match?resourceId(match):null;
+      if(!providerCampaignId){
+        await admin.from("campaigns").update({pause_reason:"provider_outcome_unknown",provider_data:{...providerData,lastReconciliationAt:new Date().toISOString(),lastReconciliationResult:"campaign_not_found"},updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        return {ok:false as const,message:"No matching campaign was found in the central Meta account. The reservation remains held; retry reconciliation later."};
+      }
+    }
+    const adSetId=typeof providerData["adSetId"]==="string"?providerData["adSetId"]:null;
+    const adId=typeof providerData["adId"]==="string"?providerData["adId"]:null;
+    if(adId)await runMetaTool("meta_ads_set_ad_status",{accountId,adId,status:"PAUSED"},`campaign:${campaign.id}:admin-reconcile-ad`).catch(()=>undefined);
+    if(adSetId)await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId,status:"PAUSED"},`campaign:${campaign.id}:admin-reconcile-ad-set`).catch(()=>undefined);
+    await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:providerCampaignId,status:"PAUSED"},`campaign:${campaign.id}:admin-reconcile-campaign`);
+    const verification=await runMetaTool("meta_ads_get_campaign",{accountId,campaignId:providerCampaignId});
+    const providerStatus=String(resourceField(verification,"effective_status")??resourceField(verification,"status")??"").toUpperCase();
+    if(!["PAUSED","ARCHIVED","DISABLED"].includes(providerStatus))throw new Error("Meta did not confirm that the campaign is paused.");
+    const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Administrator confirmed the Meta campaign is paused."});
+    if(releaseError)throw new Error("Meta confirmed the campaign is paused, but the reservation could not be released.");
+    const reconciledData={...providerData,providerCampaignName,providerCampaignId,adSetId,adId,reconciledBy:user.id,reconciledAt:new Date().toISOString(),providerStatus};
+    const {error:updateError}=await admin.from("campaigns").update({provider_campaign_id:providerCampaignId,status:"failed",pause_reason:"admin_reconciled_paused",provider_data:reconciledData,updated_at:new Date().toISOString()}).eq("id",campaign.id);
+    if(updateError)throw new Error("The reservation was released, but the campaign record needs administrator follow-up.");
+    if(campaign.businesses?.marketing_status==="provider_pause_pending"){
+      const {count}=await admin.from("campaigns").select("id",{count:"exact",head:true}).eq("business_id",campaign.business_id).eq("status","pending_approval").neq("id",campaign.id);
+      if((count??0)===0)await admin.from("businesses").update({marketing_status:"active"}).eq("id",campaign.business_id);
+    }
+    await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"meta_campaign_reconciled_paused",entity_type:"campaign",entity_id:campaign.id,details:{providerCampaignId,providerStatus}});
+    await notifyKalizaUser({admin,userId:campaign.businesses?.owner_id??campaign.user_id,businessId:campaign.business_id,category:"campaign",title:"Campaign issue resolved",body:"Kaliza confirmed that the unresolved Meta campaign is paused and released its unused advertising reservation.",idempotencyKey:"campaign:"+campaign.id+":admin-reconciled"});
+    return {ok:true as const,message:"Meta confirmed the campaign is paused and its unused reservation has been released."};
+  }catch(error){
+    const message=error instanceof Error?error.message:"Meta campaign reconciliation failed.";
+    await admin.from("campaigns").update({status:"pending_approval",pause_reason:"admin_reconciliation_failed",provider_data:{...providerData,lastReconciliationAt:new Date().toISOString(),lastReconciliationError:message.slice(0,500)},updated_at:new Date().toISOString()}).eq("id",campaign.id);
+    await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",campaign.business_id);
+    throw new Error("Campaign remains reserved until Meta confirms it is paused. "+message);
   }
 });
