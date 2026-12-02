@@ -485,9 +485,11 @@ export const resumeTrafficCampaign=createServerFn({method:"POST"})
     p_user_id:user.id,p_business_id:data.businessId,p_campaign_id:campaign.id,p_request_id:data.requestId,p_budget_minor:remaining,
   });
   if(reserveError)throw new Error(reserveError.message||"Remaining campaign budget could not be reserved.");
+  let providerResumed=false;
   try{
     await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"ACTIVE"},
       "campaign:"+campaign.id+":resume:"+data.requestId);
+    providerResumed=true;
     const {error:updateError}=await admin.from("campaigns").update({
       status:"active",pause_reason:null,manually_paused:false,updated_at:new Date().toISOString(),
     }).eq("id",campaign.id);
@@ -495,7 +497,18 @@ export const resumeTrafficCampaign=createServerFn({method:"POST"})
     await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign resumed",body:"The campaign has been resumed with its remaining budget re-reserved.",idempotencyKey:"campaign:"+campaign.id+":resumed:"+data.requestId});
     return {ok:true as const,campaignId:campaign.id,remainingBudgetMinor:remaining};
   }catch(error){
-    await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign resume failed; reserved allocation released."});
+    if(providerResumed){
+      try{
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},
+          "campaign:"+campaign.id+":resume-rollback:"+data.requestId);
+        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign resume rollback succeeded; reserved allocation released."});
+      }catch(rollbackError){
+        console.error("Campaign resume rollback requires administrator reconciliation",campaign.id,rollbackError);
+        await admin.from("campaigns").update({status:"paused",pause_reason:"resume_reconciliation_required",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+      }
+    }else{
+      await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign resume failed before provider activation; reserved allocation released."});
+    }
     throw error;
   }
 });
