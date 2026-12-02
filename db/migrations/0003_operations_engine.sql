@@ -595,6 +595,26 @@ create policy "business owners delete their artifacts storage" on storage.object
 
 
 
+
+-- Tie campaign budget reservations and provider spend to immutable ledger entries.
+alter table public.ledger_entries add column if not exists campaign_id uuid references public.campaigns(id) on delete restrict;
+create index if not exists ledger_entries_campaign_idx on public.ledger_entries(campaign_id,created_at) where campaign_id is not null;
+
+create table if not exists public.meta_spend_reconciliations (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references public.campaigns(id) on delete restrict,
+  business_id uuid not null references public.businesses(id) on delete restrict,
+  spend_date date not null,
+  provider_spend_minor bigint not null default 0 check (provider_spend_minor >= 0),
+  updated_at timestamptz not null default now(),
+  unique(campaign_id,spend_date)
+);
+alter table public.meta_spend_reconciliations enable row level security;
+grant select on public.meta_spend_reconciliations to authenticated;
+grant all on public.meta_spend_reconciliations to service_role;
+create policy "owners read spend reconciliation" on public.meta_spend_reconciliations for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
 -- Atomic campaign reservation: serialize all new reservations and withdrawals per business.
 create or replace function public.kaliza_reserve_campaign_budget(
   p_business_id uuid,p_user_id uuid,p_name text,p_objective text,p_budget_minor bigint
@@ -613,11 +633,11 @@ begin
     else 0 end),0)
     into available from public.ledger_entries where business_id=p_business_id;
   if available-p_budget_minor < cfg.min_active_balance_minor then raise exception 'insufficient advertising balance'; end if;
-  insert into public.campaigns(business_id,created_by,name,objective,status,budget_minor,currency,pause_reason)
-    values(p_business_id,p_user_id,p_name,p_objective,'pending_approval',p_budget_minor,cfg.currency,'provider_creation_pending')
+  insert into public.campaigns(business_id,created_by,name,objective,status,budget_minor,reserved_minor,currency,pause_reason)
+    values(p_business_id,p_user_id,p_name,p_objective,'pending_approval',p_budget_minor,p_budget_minor,cfg.currency,'provider_creation_pending')
     returning id into campaign_id;
-  insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
-    values(p_business_id,'reservation',p_budget_minor,cfg.currency,'campaign-reserve:'||campaign_id::text,'Campaign lifetime budget reserved before Meta execution');
+  insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(p_business_id,campaign_id,'reservation',p_budget_minor,cfg.currency,'campaign-reserve:'||campaign_id::text,'Campaign lifetime budget reserved before Meta execution');
   return campaign_id;
 end $$;
 revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,text,text,bigint) from public,anon,authenticated;
@@ -700,4 +720,66 @@ begin
 end $$;
 revoke all on function public.kaliza_set_subscription_status(uuid,text) from public,anon,authenticated;
 grant execute on function public.kaliza_set_subscription_status(uuid,text) to service_role;
+
+
+
+create or replace function public.kaliza_reconcile_meta_spend(p_campaign_id uuid,p_spend_date date,p_spend_minor bigint)
+returns bigint language plpgsql security definer set search_path=public as $$
+declare c public.campaigns%rowtype; previous_spend bigint; delta bigint; release_minor bigint;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_spend_minor < 0 then raise exception 'invalid provider spend'; end if;
+  select * into c from public.campaigns where id=p_campaign_id for update;
+  if not found then raise exception 'campaign not found'; end if;
+  select provider_spend_minor into previous_spend from public.meta_spend_reconciliations
+    where campaign_id=c.id and spend_date=p_spend_date for update;
+  if not found then previous_spend:=0; end if;
+  delta:=p_spend_minor-previous_spend;
+  if delta=0 then return 0; end if;
+  insert into public.meta_spend_reconciliations(campaign_id,business_id,spend_date,provider_spend_minor,updated_at)
+    values(c.id,c.business_id,p_spend_date,p_spend_minor,now())
+    on conflict(campaign_id,spend_date) do update set provider_spend_minor=excluded.provider_spend_minor,updated_at=now();
+  if delta>0 then
+    release_minor:=least(delta,c.reserved_minor);
+    if release_minor>0 then
+      update public.campaigns set reserved_minor=reserved_minor-release_minor,updated_at=now() where id=c.id;
+      insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+        values(c.business_id,c.id,'reservation_release',release_minor,c.currency,
+          'meta-reserve-release:'||c.id::text||':'||p_spend_date::text||':'||p_spend_minor::text,'Meta spend converted reserved budget into actual spend')
+        on conflict(idempotency_key) do nothing;
+    end if;
+  else
+    update public.campaigns set reserved_minor=reserved_minor+(-delta),updated_at=now() where id=c.id;
+    insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+      values(c.business_id,c.id,'reservation',-delta,c.currency,
+        'meta-reserve-correction:'||c.id::text||':'||p_spend_date::text||':'||p_spend_minor::text,'Meta spend correction restored reserved budget')
+      on conflict(idempotency_key) do nothing;
+  end if;
+  insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(c.business_id,c.id,'ad_spend',delta,c.currency,
+      'meta-spend:'||c.id::text||':'||p_spend_date::text||':'||p_spend_minor::text,'Reconciled Meta provider spend')
+    on conflict(idempotency_key) do nothing;
+  return delta;
+end $$;
+revoke all on function public.kaliza_reconcile_meta_spend(uuid,date,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_reconcile_meta_spend(uuid,date,bigint) to service_role;
+
+create or replace function public.kaliza_release_campaign_reservation(p_campaign_id uuid,p_reason text default 'Campaign budget released')
+returns bigint language plpgsql security definer set search_path=public as $$
+declare c public.campaigns%rowtype; release_minor bigint;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  select * into c from public.campaigns where id=p_campaign_id for update;
+  if not found then raise exception 'campaign not found'; end if;
+  release_minor:=c.reserved_minor;
+  if release_minor<=0 then return 0; end if;
+  update public.campaigns set reserved_minor=0,updated_at=now() where id=c.id;
+  insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(c.business_id,c.id,'reservation_release',release_minor,c.currency,
+      'campaign-release:'||c.id::text,p_reason)
+    on conflict(idempotency_key) do nothing;
+  return release_minor;
+end $$;
+revoke all on function public.kaliza_release_campaign_reservation(uuid,text) from public,anon,authenticated;
+grant execute on function public.kaliza_release_campaign_reservation(uuid,text) to service_role;
 
