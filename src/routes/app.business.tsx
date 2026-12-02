@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { useActiveBusiness, businessesQuery, type Business } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
-import { retryBusinessArtifact } from "@/lib/artifacts.server";
+import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { reviewBusinessKnowledge } from "@/lib/business-memory.functions";
 
 export const Route = createFileRoute("/app/business")({
