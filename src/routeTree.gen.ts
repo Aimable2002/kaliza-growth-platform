@@ -130,7 +130,6 @@ export interface FileRoutesByFullPath {
   '/app/admin': typeof AppAdminRoute
   '/app/billing': typeof AppBillingRoute
   '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
-  '/app/billing': typeof AppBillingRoute
   '/app/': typeof AppIndexRoute
 }
 export interface FileRoutesByTo {
@@ -147,6 +146,7 @@ export interface FileRoutesByTo {
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
   '/app/admin': typeof AppAdminRoute
+  '/app/billing': typeof AppBillingRoute
   '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app': typeof AppIndexRoute
 }
@@ -166,6 +166,7 @@ export interface FileRoutesById {
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
   '/app/admin': typeof AppAdminRoute
+  '/app/billing': typeof AppBillingRoute
   '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
 }
@@ -204,6 +205,7 @@ export interface FileRouteTypes {
     | '/app/settings'
     | '/app/wallet'
     | '/app/admin'
+    | '/app/billing'
     | '/api/webhooks/flutterwave'
     | '/app'
   id:
@@ -222,6 +224,7 @@ export interface FileRouteTypes {
     | '/app/settings'
     | '/app/wallet'
     | '/app/admin'
+    | '/app/billing'
     | '/api/webhooks/flutterwave'
     | '/app/'
   fileRoutesById: FileRoutesById
