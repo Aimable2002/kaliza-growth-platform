@@ -105,15 +105,16 @@ function completionUsage(payload:Completion,inputRate:number,outputRate:number){
 async function settleAgentReservation(input:{
   admin:ReturnType<typeof getAdminClient>;reservationId:string;reservedCredits:number;
   providerCost:number;markup:number;creditValue:number;model:string;requestId:string|null;
-  inputTokens:number;outputTokens:number;
+  inputTokens:number;outputTokens:number;usageDetails:JsonObject[];
 }){
   const retailValue=input.providerCost*input.markup;
   const calculatedCredits=input.providerCost===0?0:Math.max(1,Math.ceil(retailValue/input.creditValue));
   const actualCredits=Math.min(calculatedCredits,input.reservedCredits);
-  const {error}=await input.admin.rpc("kaliza_settle_ai_credits",{
+  const {error}=await input.admin.rpc("kaliza_settle_ai_credits_with_metadata",{
     p_reservation_id:input.reservationId,p_actual_credits:actualCredits,p_provider_model:input.model,
     p_provider_request_id:input.requestId,p_input_tokens:input.inputTokens,p_output_tokens:input.outputTokens,
     p_provider_cost_usd:input.providerCost,p_retail_value_usd:retailValue,p_task_type:"business_agent",
+    p_metadata:{usage_components:input.usageDetails},
   });
   return {error,retailValue,calculatedCredits,actualCredits,overrun:calculatedCredits>input.reservedCredits};
 }
@@ -423,13 +424,14 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   const toolCallsLog:JsonObject[]=[];
   let totalInputTokens=0,totalOutputTokens=0,totalProviderCost=0;
   let providerOutcomeUnknown=false;
+  const providerUsageDetails:JsonObject[]=[];
   let firstProviderRequestId:string|null=null,lastModel="openrouter/auto";
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
   const hasConfirmedUsage=()=>totalProviderCost>0||totalInputTokens>0||totalOutputTokens>0;
   const handleTaskFailure=async(errorCode:string,failureMessage:string,resultCode:"provider"|"storage"|"empty")=>{
     const taskFields={provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
-      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,result_text:reply||null,tool_calls:toolCallsLog,
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_usage_details:providerUsageDetails,result_text:reply||null,tool_calls:toolCallsLog,
       updated_at:new Date().toISOString(),completed_at:new Date().toISOString()};
     if(providerOutcomeUnknown){
       await admin.from("agent_tasks").update({...taskFields,status:"needs_attention",error_code:"provider_usage_unknown"}).eq("id",data.requestId);
@@ -438,7 +440,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     if(hasConfirmedUsage()){
       const settled=await settleAgentReservation({admin,reservationId:String(reservationId),reservedCredits:reservationCredits,
         providerCost:totalProviderCost,markup,creditValue,model:lastModel,requestId:firstProviderRequestId,
-        inputTokens:totalInputTokens,outputTokens:totalOutputTokens});
+        inputTokens:totalInputTokens,outputTokens:totalOutputTokens,usageDetails:providerUsageDetails});
       if(settled.error){
         await admin.from("agent_tasks").update({...taskFields,status:"needs_attention",error_code:"settlement"}).eq("id",data.requestId);
         return {ok:true as const,conversationId,reply:reply||failureMessage,creditsUsed:0,needsAttention:true};
@@ -461,6 +463,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
       const embedded=await createOpenRouterEmbedding(latestUserMessage.content,String(config.ai_embedding_model),embeddingRate);
       totalInputTokens+=embedded.inputTokens;
       totalProviderCost+=embedded.providerCost;
+      providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embedded.model,provider_request_id:embedded.requestId,input_tokens:embedded.inputTokens,output_tokens:0,provider_cost_usd:embedded.providerCost}));
       const {data:semanticMemory,error:memoryError}=await admin.rpc("kaliza_search_business_knowledge",{
         p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:Number(config.ai_memory_semantic_matches),
       });
@@ -489,6 +492,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embedding:vectorLiteral(factEmbedding.vector),embedding_model:factEmbedding.model,
           }).eq("id",fact.id).eq("business_id",business.id);
           totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
+          providerUsageDetails.push(toJsonObject({component_type:"embedding_backfill",provider_model:factEmbedding.model,provider_request_id:factEmbedding.requestId,input_tokens:factEmbedding.inputTokens,output_tokens:0,provider_cost_usd:factEmbedding.providerCost}));
           if(indexError)console.warn("Business fact embedding could not be saved",indexError);
         }catch(indexError){providerOutcomeUnknown=true;await recordOpenRouterHealth(admin,"degraded",indexError instanceof Error?indexError.message:"Business fact embedding failed");console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
       }
@@ -503,6 +507,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     const usage=completionUsage(first,inputRate,outputRate);
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
+    providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:first.model??"openrouter/auto",provider_request_id:first.id??null,input_tokens:usage.input,output_tokens:usage.output,provider_cost_usd:usage.cost}));
     const assistant=first.choices?.[0]?.message;
     const calls=(assistant?.tool_calls??[]).slice(0,Number(config.agent_max_tool_calls_per_task));
     if(calls.length){
@@ -536,10 +541,11 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             embeddingModel:String(config.ai_embedding_model),embeddingRate,
           });
           if(output["_needsAttention"]===true)providerOutcomeUnknown=true;
-          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number}|undefined;
+          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number;requestId?:string|null;model?:string}|undefined;
           if(embeddingUsage){
             totalProviderCost+=Number(embeddingUsage.providerCost??0);
             totalInputTokens+=Number(embeddingUsage.inputTokens??0);
+            providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0)}));
             const safeOutput={...output};delete safeOutput["_usage"];delete safeOutput["_needsAttention"];output=safeOutput;
           }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
@@ -561,6 +567,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         const secondUsage=completionUsage(second,inputRate,outputRate);
         totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
         lastModel=second.model??lastModel;
+        providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:second.model??"openrouter/auto",provider_request_id:second.id??null,input_tokens:secondUsage.input,output_tokens:secondUsage.output,provider_cost_usd:secondUsage.cost}));
         reply=second.choices?.[0]?.message?.content?.trim()??"";
       }catch(error){
         if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
@@ -596,16 +603,16 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   if(providerOutcomeUnknown){
     await admin.from("agent_tasks").update({status:"needs_attention",error_code:"provider_usage_unknown",result_text:reply,tool_calls:toolCallsLog,
       provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
-      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_usage_details:providerUsageDetails,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
     return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
   }
   const settled=await settleAgentReservation({admin,reservationId:String(reservationId),reservedCredits:reservationCredits,
     providerCost:totalProviderCost,markup,creditValue,model:lastModel,requestId:firstProviderRequestId,
-    inputTokens:totalInputTokens,outputTokens:totalOutputTokens});
+    inputTokens:totalInputTokens,outputTokens:totalOutputTokens,usageDetails:providerUsageDetails});
   if(settled.error){
     await admin.from("agent_tasks").update({status:"needs_attention",error_code:"settlement",result_text:reply,tool_calls:toolCallsLog,
       provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
-      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_usage_details:providerUsageDetails,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
     return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
   }
   const overrun=settled.overrun;
@@ -614,7 +621,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   await admin.from("agent_tasks").update({
     status:overrun?"needs_attention":"completed",result_text:reply,tool_calls:toolCallsLog,
     actual_credits:actualCredits,provider_model:lastModel,provider_request_id:firstProviderRequestId,
-    provider_cost_usd:totalProviderCost,input_tokens:totalInputTokens,output_tokens:totalOutputTokens,
+    provider_cost_usd:totalProviderCost,input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_usage_details:providerUsageDetails,
     error_code:overrun?"usage_overrun":null,updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
   }).eq("id",data.requestId);
   await admin.from("business_conversations").update({updated_at:new Date().toISOString()}).eq("id",conversationId);
