@@ -16,16 +16,40 @@ function baseUrl() {
   return (configured || "https://developersandbox-api.flutterwave.com").replace(/\/$/, "");
 }
 
+type FlutterwaveToken = { access_token?: string; expires_in?: number };
+let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+
+async function getFlutterwaveAccessToken() {
+  if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now() + 60_000) return cachedAccessToken.value;
+  const response = await providerJson<FlutterwaveToken>(
+    "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        client_id: requiredEnv("FLUTTERWAVE_CLIENT_ID"),
+        client_secret: requiredEnv("FLUTTERWAVE_CLIENT_SECRET"),
+        grant_type: "client_credentials",
+      }).toString(),
+    },
+  );
+  if (!response.access_token) throw new Error("Flutterwave OAuth did not return an access token.");
+  const expiresIn = Math.max(60, Number(response.expires_in ?? 600));
+  cachedAccessToken = { value: response.access_token, expiresAt: Date.now() + expiresIn * 1000 };
+  return cachedAccessToken.value;
+}
+
+
 export async function flutterwaveRequest<T extends object>(
   path: string,
   options: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {},
 ): Promise<FlutterwaveEnvelope<T>> {
-  const key = requiredEnv("FLUTTERWAVE_SECRET_KEY");
+  const accessToken = await getFlutterwaveAccessToken();
   const trace = requestId();
   return providerJson<FlutterwaveEnvelope<T>>(`${baseUrl()}${path}`, {
     method: options.method ?? "GET",
     headers: {
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
       Accept: "application/json",
       "X-Trace-Id": trace,
@@ -46,7 +70,7 @@ export async function createFlutterwaveOrder(input: {
 }) {
   const [first = "Kaliza", ...rest] = input.customer.fullName.trim().split(/\s+/);
   const last = rest.join(" ") || first;
-  const paymentMethod = { card: {} };
+  const paymentMethod = { type: "card" };
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-orders", {
     method: "POST",
     idempotencyKey: input.reference,
