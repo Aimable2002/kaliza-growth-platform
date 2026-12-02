@@ -475,7 +475,7 @@ function AdminPage() {
         {(operations.data?.campaigns??[]).length?(
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.campaigns??[]).map((campaign:any)=><div key={campaign.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div className="min-w-0"><p className="font-medium">{campaign.businesses?.name??"Business"} · {campaign.name}</p><p className="mt-1 text-xs text-muted-foreground">{campaign.pause_reason??"pending reconciliation"} · {campaign.provider_campaign_id?"Meta ID "+campaign.provider_campaign_id:"Meta campaign ID not yet recorded"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString()}</p></div>
+              <div className="min-w-0"><p className="font-medium">{(Array.isArray(campaign.businesses)?campaign.businesses[0]?.name:campaign.businesses?.name)??"Business"} · {campaign.name}</p><p className="mt-1 text-xs text-muted-foreground">{campaign.pause_reason??"pending reconciliation"} · {campaign.provider_campaign_id?"Meta ID "+campaign.provider_campaign_id:"Meta campaign ID not yet recorded"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString()}</p></div>
               <Button size="sm" variant="outline" disabled={campaignReconcile.isPending} onClick={()=>campaignReconcile.mutate(campaign.id)}>{campaignReconcile.isPending?"Reconciling…":"Reconcile and pause"}</Button>
             </div>)}
           </div>
@@ -488,7 +488,7 @@ function AdminPage() {
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.payments??[]).map((payment:any)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="min-w-0">
-                <p className="font-medium">{payment.businesses?.name??payment.purpose.replaceAll("_"," ")} · {formatMoney(Number(payment.amount_minor),payment.currency)}</p>
+                <p className="font-medium">{(Array.isArray(payment.businesses)?payment.businesses[0]?.name:payment.businesses?.name)??payment.purpose.replaceAll("_"," ")} · {formatMoney(Number(payment.amount_minor),payment.currency)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{payment.reference} · {payment.provider_version} · {payment.status}{payment.provider_status==="outcome_unknown"?" · provider outcome unknown":""}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{new Date(payment.created_at).toLocaleString()}</p>
               </div>
