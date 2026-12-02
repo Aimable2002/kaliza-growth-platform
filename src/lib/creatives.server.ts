@@ -17,7 +17,7 @@ function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
 type OpenRouterImageModel={id:string;name?:string;supported_parameters:Record<string,unknown>};
-type OpenRouterVideoModel={id:string;name?:string;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
+type OpenRouterVideoModel={id:string;name?:string;generate_audio?:boolean;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
 let imageModelCache:{models:OpenRouterImageModel[];expiresAt:number}|null=null;
 export export async function fetchOpenRouterImageModels(){
   if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
@@ -190,10 +190,11 @@ async function fetchVideoModels(){
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
+    const generateAudio=typeof model["generate_audio"]==="boolean"?model["generate_audio"]:undefined;
     const durations=Array.isArray(model["supported_durations"])?model["supported_durations"].filter((value):value is number=>typeof value==="number"):undefined;
     const resolutions=Array.isArray(model["supported_resolutions"])?model["supported_resolutions"].filter((value):value is string=>typeof value==="string"):undefined;
     const ratios=Array.isArray(model["supported_aspect_ratios"])?model["supported_aspect_ratios"].filter((value):value is string=>typeof value==="string"):undefined;
-    return [{id,...(typeof name==="string"?{name}:{}),...(durations?{supported_durations:durations}:{}),...(resolutions?{supported_resolutions:resolutions}:{}),...(ratios?{supported_aspect_ratios:ratios}:{})}];
+    return [{id,...(typeof name==="string"?{name}:{}),...(generateAudio!==undefined?{generate_audio:generateAudio}:{}),...(durations?{supported_durations:durations}:{}),...(resolutions?{supported_resolutions:resolutions}:{}),...(ratios?{supported_aspect_ratios:ratios}:{})}];
   });
   videoModelCache={models,expiresAt:Date.now()+5*60*1000};
   return models;
@@ -233,6 +234,7 @@ export async function queueBusinessVideo(input:{
   const durations=model.supported_durations??[];
   const resolutions=model.supported_resolutions??[];
   const ratios=model.supported_aspect_ratios??[];
+  if(config.video_generate_audio&&model.generate_audio!==true)throw new Error("The selected OpenRouter video model does not support generated audio.");
   if(durations.length&&!durations.includes(duration))throw new Error("The selected video model does not support the configured duration.");
   if(resolutions.length&&!resolutions.includes(resolution))throw new Error("The selected video model does not support the configured resolution.");
   if(ratios.length&&!ratios.includes(aspectRatio))throw new Error("The selected video model does not support the requested aspect ratio.");
@@ -280,9 +282,10 @@ export async function queueBusinessVideo(input:{
     providerJobId=typeof result.id==="string"?result.id:null;
     pollingUrl=typeof result.polling_url==="string"?result.polling_url:null;
     if(!providerJobId||!pollingUrl)throw new Error("OpenRouter may have accepted the video job but did not return a complete job reference.");
-    const parsedPollingUrl=new URL(pollingUrl);
+    const parsedPollingUrl=new URL(pollingUrl,"https://openrouter.ai");
     if(parsedPollingUrl.origin!=="https://openrouter.ai"||!parsedPollingUrl.pathname.startsWith("/api/v1/videos/"))
       throw new Error("OpenRouter returned an untrusted video polling URL.");
+    pollingUrl=parsedPollingUrl.toString();
     const {error:updateError}=await admin.from("video_generation_jobs").update({
       provider_job_id:providerJobId,polling_url:pollingUrl,status:result.status==="completed"?"processing":"pending",updated_at:new Date().toISOString(),
     }).eq("id",jobId);
