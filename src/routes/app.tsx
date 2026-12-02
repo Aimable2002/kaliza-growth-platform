@@ -1,9 +1,10 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { Plus } from "lucide-react";
-import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, Wallet } from "lucide-react";
+import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, ShieldCheck, Wallet } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -58,6 +59,21 @@ function MarketingStatus() {
   return <span className="hidden text-sm text-muted-foreground lg:block">Marketing status: <span className="font-medium capitalize text-foreground">{label}</span></span>;
 }
 
+function AdminNav() {
+  const access = useQuery({
+    queryKey: ["admin-nav-access"],
+    queryFn: async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return false;
+      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+      if (error) return false;
+      return (data ?? []).some((item) => item.role === "admin");
+    },
+  });
+  if (!access.data) return null;
+  return <Link to="/app/admin" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-sidebar-accent hover:text-cloud"><ShieldCheck className="h-4 w-4" /> Admin control centre</Link>;
+}
+
 function SignOutButton() {
   const navigate = useNavigate();
   const { queryClient } = useRouteContext({ from: "/app" });
@@ -106,6 +122,7 @@ function AppLayout() {
               <Icon className="h-4 w-4" /> {label}
             </Link>
           ))}
+          <AdminNav />
         </div>
       </aside>
 
