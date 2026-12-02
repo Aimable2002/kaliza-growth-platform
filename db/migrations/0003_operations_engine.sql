@@ -296,7 +296,7 @@ create policy "owners read business campaigns" on public.campaigns for select to
 -- Atomically reserve the requested campaign budget before calling Meta.
 create or replace function public.kaliza_reserve_campaign_budget(
   p_business_id uuid,p_user_id uuid,p_request_id uuid,p_name text,p_objective text,p_budget_minor bigint
-) returns jsonb language plpgsql security definer set search_path=public as $
+) returns jsonb language plpgsql security definer set search_path=public as $$
 declare
   owner_id uuid;
   marketing_state text;
