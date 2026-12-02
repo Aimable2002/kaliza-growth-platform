@@ -1200,3 +1200,14 @@ end $$;
 revoke all on function public.kaliza_review_business_knowledge(uuid,uuid,uuid,text,text) from public,anon,authenticated;
 grant execute on function public.kaliza_review_business_knowledge(uuid,uuid,uuid,text,text) to service_role;
 
+
+
+alter table public.platform_config
+  add column if not exists ai_memory_recent_facts_limit integer not null default 30 check (ai_memory_recent_facts_limit between 1 and 100),
+  add column if not exists ai_memory_semantic_matches integer not null default 12 check (ai_memory_semantic_matches between 1 and 50),
+  add column if not exists ai_memory_backfill_per_task integer not null default 3 check (ai_memory_backfill_per_task between 0 and 10),
+  add column if not exists agent_max_tool_calls_per_task integer not null default 6 check (agent_max_tool_calls_per_task between 1 and 12),
+  add column if not exists agent_max_conversation_messages integer not null default 20 check (agent_max_conversation_messages between 5 and 100),
+  add column if not exists business_artifact_max_size_bytes bigint not null default 20971520 check (business_artifact_max_size_bytes between 1048576 and 52428800),
+  add column if not exists business_memory_retention_days integer not null default 0 check (business_memory_retention_days between 0 and 3650);
+
