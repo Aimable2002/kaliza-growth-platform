@@ -20,7 +20,7 @@ export const getAdminOperations=createServerFn({method:"POST"})
 .inputValidator(v=>tokenSchema.parse(v))
 .handler(async ({data})=>{
   const {admin}=await requireAdmin(data.accessToken);
-  const [health,tasks,usage,audit,withdrawals,artifacts]=await Promise.all([
+  const [health,tasks,usage,audit,withdrawals,artifacts,payments]=await Promise.all([
     admin.from("integration_health").select("*").order("provider"),
     admin.from("agent_tasks").select("id,business_id,user_id,status,input_text,result_text,actual_credits,provider_cost_usd,provider_usage_details,error_code,created_at,completed_at,businesses(name)")
       .order("created_at",{ascending:false}).limit(12),
@@ -32,9 +32,11 @@ export const getAdminOperations=createServerFn({method:"POST"})
       .in("status",["reconciling","requested","approved","processing"]).order("requested_at",{ascending:true}).limit(50),
     admin.from("business_artifacts").select("id,business_id,uploaded_by,file_name,processing_status,provider_cost_usd,credits_charged,provider_usage_details,last_error,created_at,businesses(name)")
       .order("created_at",{ascending:false}).limit(12),
+    admin.from("payment_intents").select("id,user_id,business_id,purpose,amount_minor,currency,status,provider_version,provider_status,provider_order_id,provider_charge_id,reference,created_at,updated_at,businesses(name)")
+      .in("status",["pending","processing"]).order("created_at",{ascending:false}).limit(50),
   ]);
-  for(const result of [health,tasks,usage,audit,withdrawals,artifacts])if(result.error)throw new Error("Administrator operations data could not be loaded.");
-  return {health:health.data??[],tasks:tasks.data??[],usage:usage.data??[],audit:audit.data??[],withdrawals:withdrawals.data??[],artifacts:artifacts.data??[]};
+  for(const result of [health,tasks,usage,audit,withdrawals,artifacts,payments])if(result.error)throw new Error("Administrator operations data could not be loaded.");
+  return {health:health.data??[],tasks:tasks.data??[],usage:usage.data??[],audit:audit.data??[],withdrawals:withdrawals.data??[],artifacts:artifacts.data??[],payments:payments.data??[]};
 });
 
 export const listAdminUsers=createServerFn({method:"POST"})
