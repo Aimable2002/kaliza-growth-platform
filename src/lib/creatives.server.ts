@@ -1,0 +1,284 @@
+import { createServerFn } from "@tanstack/react-start";
+import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { getAdminClient } from "./supabase-admin.server";
+import { requiredEnv } from "./provider-http.server";
+import { notifyKalizaUser } from "./notifications.server";
+
+const bucket="business-creatives";
+const imageInput=z.object({prompt:z.string().trim().min(10).max(4000),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).default("4:5"),quality:z.enum(["low","medium","high"]).default("high")});
+const videoInput=z.object({prompt:z.string().trim().min(10).max(4000),durationSeconds:z.number().int().min(1).max(30).optional(),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).optional()});
+
+async function userFromToken(token:string){
+  const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error}=await client.auth.getUser(token);
+  if(error||!data.user)throw new Error("Your session has expired.");
+  return data.user;
+}
+function calculateCredits(cost:number,markup:number,creditValue:number){
+  return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
+}
+function parseDataUrl(value:string){
+  const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if(!match)throw new Error("OpenRouter returned an unsupported image format.");
+  const binary=atob(match[2]);
+  const bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
+  const ext=match[1]==="image/jpeg"?"jpg":match[1].split("/")[1];
+  return {bytes,contentType:match[1],extension:ext};
+}
+
+export async function generateBusinessImage(input:{
+  admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
+  aspectRatio:"1:1"|"4:5"|"9:16"|"16:9";quality:"low"|"medium"|"high";
+}){
+  const {admin,userId,businessId,agentTaskId,prompt,aspectRatio,quality}=input;
+  const {data:existing}=await admin.from("image_generation_jobs").select("id,status,public_url,actual_credits,error_message")
+    .eq("idempotency_key",agentTaskId).maybeSingle();
+  if(existing){
+    if(existing.public_url)return {creativeUrl:existing.public_url,jobId:existing.id,status:existing.status,creditsCharged:existing.actual_credits??0,replayed:true};
+    throw new Error(existing.error_message??"This image generation request is already being processed or needs attention.");
+  }
+  const {data:config,error:configError}=await admin.from("platform_config")
+    .select("ai_credit_value_usd,ai_retail_markup,image_generation_max_reservation_credits").eq("id",true).single();
+  if(configError||!config)throw new Error("Image generation credit policy is unavailable.");
+  const jobId=crypto.randomUUID();
+  const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
+    p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
+  });
+  if(reserveError||!reservationId)throw new Error("There are not enough AI credits reserved for image generation.");
+  const {error:insertError}=await admin.from("image_generation_jobs").insert({
+    id:jobId,business_id:businessId,user_id:userId,agent_task_id:agentTaskId,reservation_id:reservationId,
+    idempotency_key:agentTaskId,status:"submitting",prompt,aspect_ratio:aspectRatio,quality,provider_model:"openrouter/auto",
+  });
+  if(insertError){
+    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image job could not be initialized."});
+    throw new Error("Image generation could not be initialized.");
+  }
+
+  let generated=false;
+  try{
+    const response=await fetch("https://openrouter.ai/api/v1/responses",{
+      method:"POST",
+      headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json",
+        ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
+      body:JSON.stringify({
+        model:"openrouter/auto",input:prompt,
+        tools:[{type:"openrouter:image_generation",parameters:{quality,aspect_ratio:aspectRatio,output_format:"png",moderation:"auto"}}],
+        user:userId,session_id:agentTaskId,
+      }),
+      signal:AbortSignal.timeout(120000),
+    });
+    if(!response.ok)throw new Error("OpenRouter image generation failed ("+response.status+").");
+    const payload=await response.json() as {
+      id?:string;model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number};
+      output?:Array<{type?:string;result?:string;imageUrl?:string;prompt?:string;status?:string}>;
+    };
+    const imageItem=(payload.output??[]).find(item=>item.type==="openrouter:image_generation");
+    const dataUrl=imageItem?.result??imageItem?.imageUrl;
+    if(!dataUrl)throw new Error("OpenRouter did not return a generated image.");
+    generated=true;
+    const parsed=parseDataUrl(dataUrl);
+    const storagePath=businessId+"/"+jobId+"."+parsed.extension;
+    const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,parsed.bytes,{contentType:parsed.contentType,upsert:false});
+    if(uploadError)throw new Error("The generated image could not be saved to the business creative library.");
+    const {data:publicData}=admin.storage.from(bucket).getPublicUrl(storagePath);
+    const publicUrl=publicData.publicUrl;
+    const providerCost=typeof payload.usage?.cost==="number"?payload.usage.cost:null;
+    const markup=Number(config.ai_retail_markup),creditValue=Number(config.ai_credit_value_usd);
+    let actualCredits=0,needsAttention=false;
+    if(providerCost===null){
+      needsAttention=true;
+    }else{
+      const calculated=calculateCredits(providerCost,markup,creditValue);
+      actualCredits=Math.min(calculated,Number(config.image_generation_max_reservation_credits));
+      needsAttention=calculated>Number(config.image_generation_max_reservation_credits);
+      const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
+        p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:payload.model??"openrouter/auto",
+        p_provider_request_id:payload.id??null,p_input_tokens:Number(payload.usage?.input_tokens??0),
+        p_output_tokens:Number(payload.usage?.output_tokens??0),p_provider_cost_usd:providerCost,
+        p_retail_value_usd:providerCost*markup,p_task_type:"image_generation",
+      });
+      if(settleError)needsAttention=true;
+    }
+    const {error:creativeError}=await admin.from("business_creatives").insert({
+      business_id:businessId,created_by:userId,agent_task_id:agentTaskId,image_job_id:jobId,
+      media_type:"image",status:needsAttention?"needs_attention":"ready",prompt,provider_model:payload.model??"openrouter/auto",
+      provider_request_id:payload.id??null,storage_path:storagePath,public_url:publicUrl,
+      content_type:parsed.contentType,file_size_bytes:parsed.bytes.byteLength,
+    });
+    if(creativeError)needsAttention=true;
+    await admin.from("image_generation_jobs").update({
+      status:needsAttention?"needs_attention":"completed",provider_request_id:payload.id??null,
+      provider_model:payload.model??"openrouter/auto",provider_cost_usd:providerCost,actual_credits:actualCredits,
+      storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost or credit settlement requires administrator review.":null,
+      updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
+    }).eq("id",jobId);
+    await notifyKalizaUser({admin,userId,businessId,category:"creative",title:"Ad image generated",body:"Kaliza generated a new image and added it to this business's creative library.",idempotencyKey:"image:"+jobId+":ready"});
+    return {creativeUrl:publicUrl,jobId,status:needsAttention?"needs_attention":"completed",creditsCharged:actualCredits,needsAttention};
+  }catch(error){
+    const message=error instanceof Error?error.message:"Image generation failed.";
+    if(!generated)await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image generation failed before an asset was returned."});
+    await admin.from("image_generation_jobs").update({
+      status:generated?"needs_attention":"failed",error_message:message,updated_at:new Date().toISOString(),
+      completed_at:new Date().toISOString(),
+    }).eq("id",jobId);
+    throw error;
+  }
+}
+
+async function fetchVideoModels(){
+  const response=await fetch("https://openrouter.ai/api/v1/videos/models",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw new Error("OpenRouter video model catalogue is unavailable.");
+  const payload=await response.json() as {data?:Array<Record<string,unknown>>};
+  return payload.data??[];
+}
+
+export const listOpenRouterVideoModels=createServerFn({method:"POST"})
+.inputValidator(v=>z.object({accessToken:z.string().min(20)}).parse(v))
+.handler(async ({data})=>{
+  const user=await userFromToken(data.accessToken);
+  const admin=getAdminClient();
+  const {data:role}=await admin.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle();
+  if(!role)throw new Error("Administrator access required.");
+  return await fetchVideoModels();
+});
+
+export async function queueBusinessVideo(input:{
+  admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
+  durationSeconds?:number;aspectRatio?:"1:1"|"4:5"|"9:16"|"16:9";
+}){
+  const {admin,userId,businessId,agentTaskId,prompt}=input;
+  const {data:existing}=await admin.from("video_generation_jobs").select("id,status,provider_job_id,public_url,error_message")
+    .eq("idempotency_key",agentTaskId).maybeSingle();
+  if(existing){
+    if(existing.public_url||existing.provider_job_id)return {jobId:existing.id,providerJobId:existing.provider_job_id,status:existing.status,videoUrl:existing.public_url,replayed:true};
+    throw new Error(existing.error_message??"This video request is already being processed or needs attention.");
+  }
+  const {data:config,error:configError}=await admin.from("platform_config")
+    .select("video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio,video_generation_max_reservation_credits")
+    .eq("id",true).single();
+  if(configError||!config||!config.video_default_model)throw new Error("An administrator must select an OpenRouter video model from the live model catalogue before video generation can be used.");
+  const duration=input.durationSeconds??Number(config.video_default_duration_seconds);
+  const resolution=String(config.video_default_resolution);
+  const aspectRatio=input.aspectRatio??String(config.video_default_aspect_ratio);
+  const models=await fetchVideoModels();
+  const model=models.find(item=>item["id"]===config.video_default_model);
+  if(!model)throw new Error("The configured OpenRouter video model is no longer available. An administrator must select an active model.");
+  const durations=Array.isArray(model["supported_durations"])?model["supported_durations"] as number[]:[];
+  const resolutions=Array.isArray(model["supported_resolutions"])?model["supported_resolutions"] as string[]:[];
+  const ratios=Array.isArray(model["supported_aspect_ratios"])?model["supported_aspect_ratios"] as string[]:[];
+  if(durations.length&&!durations.includes(duration))throw new Error("The selected video model does not support the configured duration.");
+  if(resolutions.length&&!resolutions.includes(resolution))throw new Error("The selected video model does not support the configured resolution.");
+  if(ratios.length&&!ratios.includes(aspectRatio))throw new Error("The selected video model does not support the requested aspect ratio.");
+  const jobId=crypto.randomUUID();
+  const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
+    p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.video_generation_max_reservation_credits,
+  });
+  if(reserveError||!reservationId)throw new Error("There are not enough AI credits reserved for video generation.");
+  const {error:insertError}=await admin.from("video_generation_jobs").insert({
+    id:jobId,business_id:businessId,user_id:userId,agent_task_id:agentTaskId,reservation_id:reservationId,
+    idempotency_key:agentTaskId,status:"submitting",provider_model:config.video_default_model,prompt,
+    duration_seconds:duration,resolution,aspect_ratio:aspectRatio,generate_audio:config.video_generate_audio,
+  });
+  if(insertError){
+    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Video job could not be initialized."});
+    throw new Error("Video generation could not be initialized.");
+  }
+  try{
+    const response=await fetch("https://openrouter.ai/api/v1/videos",{
+      method:"POST",headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json"},
+      body:JSON.stringify({
+        model:config.video_default_model,prompt,duration,resolution,aspect_ratio:aspectRatio,
+        generate_audio:config.video_generate_audio,user:userId,session_id:agentTaskId,
+      }),
+      signal:AbortSignal.timeout(30000),
+    });
+    if(!response.ok){
+      const detail=await response.text().catch(()=>"");
+      throw new Error("OpenRouter video submission failed ("+response.status+"): "+detail.slice(0,300));
+    }
+    const result=await response.json() as {id?:string;polling_url?:string;status?:string};
+    if(!result.id||!result.polling_url)throw new Error("OpenRouter did not return a video job reference.");
+    const {error:updateError}=await admin.from("video_generation_jobs").update({
+      provider_job_id:result.id,polling_url:result.polling_url,status:result.status==="completed"?"processing":"pending",updated_at:new Date().toISOString(),
+    }).eq("id",jobId);
+    if(updateError)throw new Error("OpenRouter accepted the video job but Kaliza could not save its polling reference. Administrator reconciliation is required.");
+    return {jobId,providerJobId:result.id,status:result.status??"pending",model:config.video_default_model,durationSeconds:duration};
+  }catch(error){
+    const message=error instanceof Error?error.message:"Video submission failed.";
+    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Video submission failed before a provider job was confirmed."});
+    await admin.from("video_generation_jobs").update({status:"failed",error_message:message,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",jobId);
+    throw error;
+  }
+}
+
+export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminClient>){
+  const {data:jobs,error}=await admin.from("video_generation_jobs").select("*").in("status",["pending","processing"]).order("created_at",{ascending:true}).limit(10);
+  if(error)throw new Error("Video job queue could not be loaded.");
+  let completed=0,failed=0,attention=0;
+  for(const job of jobs??[]){
+    try{
+      const pollUrl=String(job.polling_url??"");
+      if(!pollUrl.startsWith("https://openrouter.ai/api/v1/videos/"))throw new Error("Untrusted video polling URL.");
+      const poll=await fetch(pollUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(30000)});
+      if(!poll.ok)continue;
+      const status=await poll.json() as {status?:string;error?:string;unsigned_urls?:string[];usage?:{cost?:number};generation_id?:string};
+      const current=String(status.status??"");
+      if(["failed","cancelled","expired"].includes(current)){
+        await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:job.reservation_id,p_reason:"OpenRouter video generation "+current+"."});
+        await admin.from("video_generation_jobs").update({status:"failed",error_message:status.error??current,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",job.id);
+        await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation failed",body:"OpenRouter could not complete your video. The reserved AI credits were returned.",idempotencyKey:"video:"+job.id+":failed"});
+        failed++;continue;
+      }
+      if(current!=="completed"){
+        await admin.from("video_generation_jobs").update({status:"processing",updated_at:new Date().toISOString()}).eq("id",job.id);
+        continue;
+      }
+      const contentUrl=String(status.unsigned_urls?.[0]??"");
+      if(!contentUrl||new URL(contentUrl).origin!=="https://openrouter.ai")throw new Error("OpenRouter did not return a trusted video content URL.");
+      const videoResponse=await fetch(contentUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(120000)});
+      if(!videoResponse.ok)throw new Error("The completed video could not be downloaded.");
+      const bytes=new Uint8Array(await videoResponse.arrayBuffer());
+      const storagePath=job.business_id+"/"+job.id+".mp4";
+      const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,bytes,{contentType:"video/mp4",upsert:false});
+      if(uploadError)throw new Error("The completed video could not be saved to the business creative library.");
+      const {data:publicData}=admin.storage.from(bucket).getPublicUrl(storagePath);
+      const publicUrl=publicData.publicUrl;
+      const cost=typeof status.usage?.cost==="number"?status.usage.cost:null;
+      let actualCredits=0,needsAttention=false;
+      if(cost===null){
+        needsAttention=true;
+      }else{
+        const {data:config}=await admin.from("platform_config").select("ai_credit_value_usd,ai_retail_markup,video_generation_max_reservation_credits").eq("id",true).single();
+        if(!config)throw new Error("AI credit policy unavailable during video settlement.");
+        const calculated=calculateCredits(cost,Number(config.ai_retail_markup),Number(config.ai_credit_value_usd));
+        actualCredits=Math.min(calculated,Number(config.video_generation_max_reservation_credits));
+        needsAttention=calculated>Number(config.video_generation_max_reservation_credits);
+        const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
+          p_reservation_id:job.reservation_id,p_actual_credits:actualCredits,p_provider_model:job.provider_model,
+          p_provider_request_id:status.generation_id??job.provider_job_id,p_input_tokens:0,p_output_tokens:0,
+          p_provider_cost_usd:cost,p_retail_value_usd:cost*Number(config.ai_retail_markup),p_task_type:"video_generation",
+        });
+        if(settleError)needsAttention=true;
+      }
+      await admin.from("business_creatives").insert({
+        business_id:job.business_id,created_by:job.user_id,agent_task_id:job.agent_task_id,video_job_id:job.id,
+        media_type:"video",status:needsAttention?"needs_attention":"ready",prompt:job.prompt,provider_model:job.provider_model,
+        provider_request_id:status.generation_id??job.provider_job_id,storage_path:storagePath,public_url:publicUrl,
+        content_type:"video/mp4",file_size_bytes:bytes.byteLength,
+      });
+      await admin.from("video_generation_jobs").update({
+        status:needsAttention?"needs_attention":"completed",provider_cost_usd:cost,actual_credits:actualCredits,
+        storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost or credit settlement requires administrator review.":null,
+        updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
+      }).eq("id",job.id);
+      await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video is ready",body:"Your generated video is available in the business creative library.",idempotencyKey:"video:"+job.id+":ready"});
+      if(needsAttention)attention++;else completed++;
+    }catch(error){
+      const message=error instanceof Error?error.message:"Video processing failed.";
+      await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:message,updated_at:new Date().toISOString()}).eq("id",job.id);
+      attention++;
+    }
+  }
+  return {completed,failed,needsAttention:attention};
+}
