@@ -152,7 +152,8 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
         planId:String(plan.flutterwave_plan_id),customer,
       });
       checkoutUrl=checkout.checkoutUrl;
-      await admin.from("payment_intents").update({checkout_url:checkoutUrl,status:"processing",provider_status:"pending"}).eq("id",intent.id);
+      const {error:updateError}=await admin.from("payment_intents").update({checkout_url:checkoutUrl,status:"processing",provider_status:"pending",provider_payload:checkout.raw}).eq("id",intent.id);
+      if(updateError) throw new Error("The recurring checkout was created but could not be recorded. Contact support before retrying.");
     }else{
       const order=await createFlutterwaveOrder({
         amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,email:customer.email,redirectUrl,
@@ -200,7 +201,7 @@ export const cancelMySubscription=createServerFn({method:"POST"}).inputValidator
   const user=await userFromToken(data.accessToken);
   const admin=getAdminClient();
   const {data:subscription,error}=await admin.from("subscriptions").select("id,plan_id,provider_subscription_id,provider_plan_id,customer_email")
-    .eq("user_id",user.id).eq("status","active").maybeSingle();
+    .eq("user_id",user.id).in("status",["active","past_due"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(error||!subscription) throw new Error("No active subscription was found.");
   let providerId=subscription.provider_subscription_id;
   if(!providerId){
@@ -271,10 +272,14 @@ export async function handleFlutterwaveWebhook(request:Request){
     const email=typeof customer==="string"?customer:String(getValue(data["customer"],"email")??"");
     const amount=Number(tx["amount"]);
     const currency=String(tx["currency"]??"");
+    const providerPlanId=String(tx["payment_plan"]??data["payment_plan"]??"");
     if(!email||!Number.isFinite(amount)) return new Response("No subscription match",{status:200});
     const {data:matches}=await admin.from("subscriptions").select("id,user_id,plan_id,provider_plan_id,currency,amount_minor,currency_precision,customer_email")
       .eq("customer_email",email).eq("currency",currency).in("status",["active","past_due"]);
-    const match=(matches??[]).find(s=>Math.abs(amount-amountDecimal(Number(s.amount_minor),Number(s.currency_precision??2)))<0.000001);
+    const match=(matches??[]).find(s=>
+      (!providerPlanId||String(s.provider_plan_id)===providerPlanId)&&
+      Math.abs(amount-amountDecimal(Number(s.amount_minor),Number(s.currency_precision??2)))<0.000001
+    );
     if(!match) return new Response("No subscription match",{status:200});
     const {data:renewed,error}=await admin.rpc("kaliza_apply_subscription_renewal",{p_subscription_id:match.id,p_provider_transaction_id:transactionId});
     if(error) return new Response("Subscription reconciliation required",{status:500});
