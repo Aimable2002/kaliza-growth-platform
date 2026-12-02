@@ -28,6 +28,8 @@ The browser publishable key is not a secret. The service-role key is a secret an
 Set server variables in Site configuration → Environment variables. Do not add secrets to source control.
 
 Required before any authenticated server workflow:
+- `VITE_SUPABASE_URL` (public browser configuration)
+- `VITE_SUPABASE_PUBLISHABLE_KEY` (public browser configuration)
 - `KALIZA_SUPABASE_URL`
 - `KALIZA_SUPABASE_PUBLISHABLE_KEY`
 - `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
@@ -44,7 +46,7 @@ Provider variables:
 - `FLUTTERWAVE_SECRET_KEY`
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 - `FLUTTERWAVE_V3_BASE_URL`
-- `FLUTTERWAVE_V4_BASE_URL`
+- `FLUTTERWAVE_BASE_URL`
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 
