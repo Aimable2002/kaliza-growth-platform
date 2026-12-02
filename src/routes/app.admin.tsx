@@ -304,8 +304,24 @@ function AdminPage() {
               <div className="space-y-2"><Label htmlFor="reservation">Maximum reservation (credits)</Label><Input id="reservation" type="number" min="1" step="1" value={maxReservation} onChange={e=>setMaxReservation(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="tokens">Maximum output tokens per task</Label><Input id="tokens" type="number" min="128" max="32000" step="1" value={maxTokens} onChange={e=>setMaxTokens(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="timezone">Server reset timezone</Label><Input id="timezone" value={timezone} onChange={e=>setTimezone(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="embedding-model">Embedding model (1536 dimensions)</Label><Input id="embedding-model" value={embeddingModel} onChange={e=>setEmbeddingModel(e.target.value)} placeholder="openai/text-embedding-3-small"/></div>
+              <div className="space-y-2"><Label htmlFor="embedding-rate">Embedding cost / 1M tokens (USD)</Label><Input id="embedding-rate" type="number" min="0.000001" step="0.000001" value={embeddingRate} onChange={e=>setEmbeddingRate(e.target.value)}/></div>
             </div>
-            <p className="text-xs text-muted-foreground">No inference runs until provider rates, credit value and markup are valid and the admin enables the agent. Daily reset uses this server timezone, never the browser timezone.</p>
+            <label className="flex items-center justify-between gap-4 border-y border-border/70 py-3 text-sm"><span><span className="block font-medium">Subscription credit rollover</span><span className="text-xs text-muted-foreground">Carry unused subscription credits into the next billing period.</span></span><input type="checkbox" checked={subscriptionRollover} onChange={e=>setSubscriptionRollover(e.target.checked)} className="h-4 w-4 accent-primary"/></label>
+            <p className="text-xs text-muted-foreground">No inference runs until provider rates, credit value and markup are valid and the admin enables the agent. Daily reset uses this server timezone, never the browser timezone. Embedding models must return 1536-dimensional vectors for the current vector index.</p>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Business memory and agent limits</h2><p className="mt-1 text-sm text-muted-foreground">These limits are applied server-side to each business workspace.</p></div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2"><Label htmlFor="memory-recent">Recent business facts</Label><Input id="memory-recent" type="number" min="1" max="100" value={memoryRecentLimit} onChange={e=>setMemoryRecentLimit(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="memory-matches">Semantic memory matches</Label><Input id="memory-matches" type="number" min="1" max="50" value={memorySemanticMatches} onChange={e=>setMemorySemanticMatches(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="memory-backfill">Memory backfill items per task</Label><Input id="memory-backfill" type="number" min="0" max="10" value={memoryBackfill} onChange={e=>setMemoryBackfill(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="agent-tools">Maximum tool calls per task</Label><Input id="agent-tools" type="number" min="1" max="12" value={maxToolCalls} onChange={e=>setMaxToolCalls(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="agent-messages">Maximum conversation messages</Label><Input id="agent-messages" type="number" min="5" max="100" value={maxConversationMessages} onChange={e=>setMaxConversationMessages(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="artifact-size">Maximum artifact size (MB)</Label><Input id="artifact-size" type="number" min="1" max="50" value={String(Number(maxArtifactSize)/1048576)} onChange={e=>setMaxArtifactSize(String(Math.round(Number(e.target.value)*1048576)))}/></div>
+              <div className="space-y-2"><Label htmlFor="memory-retention">Memory stale threshold (days, 0 disables)</Label><Input id="memory-retention" type="number" min="0" max="3650" value={memoryRetentionDays} onChange={e=>setMemoryRetentionDays(e.target.value)}/></div>
+            </div>
           </section>
 
           <section className="space-y-5 border-t border-border/70 pt-7">
@@ -313,7 +329,26 @@ function AdminPage() {
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="campaign-days">Default campaign duration (days)</Label><Input id="campaign-days" type="number" min="1" max="90" value={campaignDays} onChange={e=>setCampaignDays(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="meta-factor">Meta currency minor-unit factor</Label><Input id="meta-factor" type="number" min="1" step="1" value={metaFactor} onChange={e=>setMetaFactor(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="optimizer-lookback">Optimization lookback (days)</Label><Input id="optimizer-lookback" type="number" min="1" max="30" value={optimizerLookback} onChange={e=>setOptimizerLookback(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="optimizer-clicks">Minimum clicks before evaluation</Label><Input id="optimizer-clicks" type="number" min="1" value={optimizerMinClicks} onChange={e=>setOptimizerMinClicks(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="optimizer-frequency">Maximum frequency threshold</Label><Input id="optimizer-frequency" type="number" min="1.1" step="0.1" value={optimizerMaxFrequency} onChange={e=>setOptimizerMaxFrequency(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="optimizer-cooldown">Optimization cooldown (hours)</Label><Input id="optimizer-cooldown" type="number" min="1" max="168" value={optimizerCooldown} onChange={e=>setOptimizerCooldown(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="optimizer-results">Minimum results threshold</Label><Input id="optimizer-results" type="number" min="1" value={optimizerMinResults} onChange={e=>setOptimizerMinResults(e.target.value)}/></div>
             </div>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Creative generation limits</h2><p className="mt-1 text-sm text-muted-foreground">OpenRouter remains the generation provider. Only currently available video models can be selected.</p></div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2"><Label htmlFor="video-model">Default video model</Label><select id="video-model" value={videoModel} onChange={e=>setVideoModel(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">No default video model</option>{(videoModels.data??[]).map((model:any)=><option key={model.id} value={model.id}>{model.name??model.id}</option>)}</select></div>
+              <div className="space-y-2"><Label htmlFor="video-duration">Default video duration (seconds)</Label><Input id="video-duration" type="number" min="1" max="30" value={videoDuration} onChange={e=>setVideoDuration(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="video-resolution">Default video resolution</Label><select id="video-resolution" value={videoResolution} onChange={e=>setVideoResolution(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
+              <div className="space-y-2"><Label htmlFor="video-aspect">Default video aspect ratio</Label><select id="video-aspect" value={videoAspect} onChange={e=>setVideoAspect(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></div>
+              <div className="space-y-2"><Label htmlFor="image-max">Image reservation maximum (credits)</Label><Input id="image-max" type="number" min="1" value={imageMaxCredits} onChange={e=>setImageMaxCredits(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="video-max">Video reservation maximum (credits)</Label><Input id="video-max" type="number" min="1" value={videoMaxCredits} onChange={e=>setVideoMaxCredits(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="artifact-max">Artifact reservation maximum (credits)</Label><Input id="artifact-max" type="number" min="1" value={artifactMaxCredits} onChange={e=>setArtifactMaxCredits(e.target.value)}/></div>
+            </div>
+            <label className="flex items-center justify-between gap-4 border-y border-border/70 py-3 text-sm"><span><span className="block font-medium">Generate video with audio</span><span className="text-xs text-muted-foreground">Enable audio only when the selected model supports it.</span></span><input type="checkbox" checked={videoAudio} onChange={e=>setVideoAudio(e.target.checked)} className="h-4 w-4 accent-primary"/></label>
           </section>
 
           <section className="space-y-4 border-t border-border/70 pt-7">
