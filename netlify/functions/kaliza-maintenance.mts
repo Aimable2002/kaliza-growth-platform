@@ -29,7 +29,7 @@ export default async function maintenance(_request: Request) {
     results["meta"] = { status: "degraded", error: message };
     await admin.from("integration_health").upsert({
       provider: "superclerk", status: "degraded", last_checked_at: checkedAt,
-      last_error_code: "meta_sync_failed", metadata: { message: message.slice(0, 500) },
+      last_error_code: "video_poll_failed", metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled Meta sync failed", error);
   }
