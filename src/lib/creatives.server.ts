@@ -16,10 +16,11 @@ async function userFromToken(token:string){
 function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
-type OpenRouterImageModel={id:string;name?:string;supported_parameters:Record<string,unknown>};
+type SerializableJson=string|number|boolean|null|SerializableJson[]|{[key:string]:SerializableJson};
+type OpenRouterImageModel={id:string;name?:string;supported_parameters:Record<string,SerializableJson>};
 type OpenRouterVideoModel={id:string;name?:string;generate_audio?:boolean;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
 let imageModelCache:{models:OpenRouterImageModel[];expiresAt:number}|null=null;
-export export async function fetchOpenRouterImageModels(){
+export async function fetchOpenRouterImageModels(){
   if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
   const response=await fetch("https://openrouter.ai/api/v1/images/models",{
     headers:{Accept:"application/json",Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},
@@ -31,7 +32,7 @@ export export async function fetchOpenRouterImageModels(){
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
-    const supported=model["supported_parameters"]&&typeof model["supported_parameters"]==="object"&&!Array.isArray(model["supported_parameters"])?model["supported_parameters"] as Record<string,unknown>:{};
+    const supported=model["supported_parameters"]&&typeof model["supported_parameters"]==="object"&&!Array.isArray(model["supported_parameters"])?model["supported_parameters"] as Record<string,SerializableJson>:{};
     return [{id,...(typeof name==="string"?{name}:{}),supported_parameters:supported}];
   });
   imageModelCache={models,expiresAt:Date.now()+5*60*1000};
