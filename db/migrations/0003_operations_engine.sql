@@ -1037,3 +1037,11 @@ create policy "owners delete business artifacts storage" on storage.objects for 
   using (bucket_id='business-artifacts' and (storage.foldername(name))[1] in
     (select b.id::text from public.businesses b where b.owner_id=auth.uid()));
 
+
+
+alter table public.platform_config
+  add column if not exists ai_artifact_max_reservation_credits integer not null default 50 check (ai_artifact_max_reservation_credits > 0);
+alter table public.business_artifacts drop constraint if exists business_artifacts_processing_status_check;
+alter table public.business_artifacts add constraint business_artifacts_processing_status_check
+  check (processing_status in ('pending','processing','ready','failed','needs_attention'));
+
