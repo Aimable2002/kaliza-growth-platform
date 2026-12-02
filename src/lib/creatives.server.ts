@@ -55,8 +55,11 @@ export async function generateBusinessImage(input:{
   }
 
   let generated=false;
+  let providerOutcomeUnknown=false;
+  let providerRequestId:string|null=null;
   try{
-    const response=await fetch("https://openrouter.ai/api/v1/responses",{
+    let response:Response;
+    try{response=await fetch("https://openrouter.ai/api/v1/responses",{
       method:"POST",
       headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json",
         ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
@@ -66,16 +69,20 @@ export async function generateBusinessImage(input:{
         user:userId,session_id:agentTaskId,
       }),
       signal:AbortSignal.timeout(120000),
-    });
-    if(!response.ok)throw new Error("OpenRouter image generation failed ("+response.status+").");
-    const payload=await response.json() as {
+    });}catch{providerOutcomeUnknown=true;throw new Error("OpenRouter did not confirm whether the image generation request was accepted. Credits remain reserved for reconciliation.");}
+    if(!response.ok){providerOutcomeUnknown=response.status>=500;throw new Error("OpenRouter image generation failed ("+response.status+").");}
+    providerOutcomeUnknown=true;
+    let payload:{
       id?:string;model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number};
       output?:Array<{type?:string;result?:string;imageUrl?:string;prompt?:string;status?:string}>;
     };
+    try{payload=await response.json() as typeof payload;}catch{throw new Error("OpenRouter accepted the image request but returned an unreadable result. Credits remain reserved.");}
+    providerRequestId=typeof payload.id==="string"?payload.id:null;
     const imageItem=(payload.output??[]).find(item=>item.type==="openrouter:image_generation");
     const dataUrl=imageItem?.result??imageItem?.imageUrl;
-    if(!dataUrl)throw new Error("OpenRouter did not return a generated image.");
+    if(!dataUrl)throw new Error("OpenRouter may have accepted the image request but did not return an image asset. Credits remain reserved.");
     generated=true;
+    providerOutcomeUnknown=false;
     const parsed=parseDataUrl(dataUrl);
     const storagePath=businessId+"/"+jobId+"."+parsed.extension;
     const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,parsed.bytes,{contentType:parsed.contentType,upsert:false});
@@ -116,10 +123,15 @@ export async function generateBusinessImage(input:{
     return {creativeUrl:publicUrl,jobId,status:needsAttention?"needs_attention":"completed",creditsCharged:actualCredits,needsAttention};
   }catch(error){
     const message=error instanceof Error?error.message:"Image generation failed.";
-    if(!generated)await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image generation failed before an asset was returned."});
+    let reservationReleaseFailed=false;
+    if(!generated&&!providerOutcomeUnknown){
+      const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image generation was rejected before an asset was returned."});
+      reservationReleaseFailed=!!releaseError;
+    }
     await admin.from("image_generation_jobs").update({
-      status:generated?"needs_attention":"failed",error_message:message,updated_at:new Date().toISOString(),
-      completed_at:new Date().toISOString(),
+      status:generated||providerOutcomeUnknown||reservationReleaseFailed?"needs_attention":"failed",
+      provider_request_id:providerRequestId,error_message:reservationReleaseFailed?"Image generation failed and reserved credits could not be released.":message,
+      updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
     }).eq("id",jobId);
     throw error;
   }
