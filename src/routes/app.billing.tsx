@@ -83,7 +83,7 @@ function BillingPage(){
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
       const customer={fullName,phoneCountryCode,phoneNumber,city,country:country.toUpperCase(),line1,postalCode,state};
       const result=await createPaymentIntent({data:{
-        accessToken:session.session.access_token,purpose:input.purpose,paymentMethod:"card",
+        accessToken:session.session.access_token,requestId:crypto.randomUUID(),purpose:input.purpose,paymentMethod:"card",
         ...(input.planId?{planId:input.planId}:{}),...(input.packageId?{packageId:input.packageId}:{}),customer,
       }});
       if(!result.ok)throw new Error(result.message);
