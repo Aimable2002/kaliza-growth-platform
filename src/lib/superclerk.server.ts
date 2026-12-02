@@ -3,6 +3,15 @@ import { requiredEnv, requestId } from "./provider-http.server";
 const API = "https://api.superclerk.com/v1";
 type RunResult = { id?: string; status?: string; output?: unknown; message?: string; error?: { kind?: string; message?: string }; [key: string]: unknown };
 
+async function stableIdempotencyUuid(value?: string) {
+  if (!value) return requestId();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  digest[6] = (digest[6]! & 0x0f) | 0x40;
+  digest[8] = (digest[8]! & 0x3f) | 0x80;
+  const hex = Array.from(digest.slice(0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Executes an allowlisted Meta tool and follows Superclerk's async Location URL when needed. */
 export async function runMetaTool(tool: string, input: Record<string, unknown>, idempotencyKey?: string) {
   const allowed = new Set([
@@ -19,7 +28,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
     Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
     "Content-Type": "application/json",
     Accept: "application/json",
-    "Idempotency-Key": idempotencyKey ?? requestId(),
+    "Idempotency-Key": await stableIdempotencyUuid(idempotencyKey),
   };
   const response = await fetch(`${API}/tools/runs`, {
     method: "POST", headers, body: JSON.stringify({ tool, connectionID, input }),
