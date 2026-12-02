@@ -54,7 +54,7 @@ export const createSubscriptionPlan=createServerFn({method:"POST"}).inputValidat
 });
 
 export const createAiCreditPackage=createServerFn({method:"POST"}).inputValidator(v=>packageSchema.parse(v)).handler(async ({data})=>{
-  const admin=await requireAdmin(data.accessToken);
+  const {admin,user}=await requireAdmin(data.accessToken);
   const {data:pack,error}=await admin.from("ai_credit_packages").insert({
     code:data.code,name:data.name,description:data.description??null,price_minor:data.priceMinor,
     currency:data.currency,currency_precision:data.currencyPrecision,credits:data.credits,active:true,
@@ -65,7 +65,7 @@ export const createAiCreditPackage=createServerFn({method:"POST"}).inputValidato
 });
 
 export const setBillingItemActive=createServerFn({method:"POST"}).inputValidator(v=>activeSchema.parse(v)).handler(async ({data})=>{
-  const admin=await requireAdmin(data.accessToken);
+  const {admin,user}=await requireAdmin(data.accessToken);
   const table=data.kind==="plan"?"subscription_plans":"ai_credit_packages";
   const {error}=await admin.from(table).update({active:data.active,updated_at:new Date().toISOString()}).eq("id",data.id);
   if(error) throw new Error("Billing item could not be updated.");
