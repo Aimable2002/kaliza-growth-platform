@@ -911,6 +911,8 @@ alter table public.platform_config
   add column if not exists video_generation_max_reservation_credits integer not null default 100 check (video_generation_max_reservation_credits > 0),
   add column if not exists video_default_model text,
   add column if not exists video_default_duration_seconds integer not null default 5 check (video_default_duration_seconds between 1 and 30),
+alter table public.platform_config drop constraint if exists platform_config_video_default_duration_seconds_check;
+alter table public.platform_config add constraint platform_config_video_default_duration_seconds_check check (video_default_duration_seconds between 1 and 300);
   add column if not exists video_default_resolution text not null default '720p',
   add column if not exists video_default_aspect_ratio text not null default '9:16',
   add column if not exists video_generate_audio boolean not null default false;
