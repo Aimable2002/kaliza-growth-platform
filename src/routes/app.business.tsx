@@ -84,16 +84,19 @@ function BusinessPage() {
     mutationFn:async()=>{
       if(!active||!selectedFile)throw new Error("Choose a document first.");
       if(selectedFile.size>20*1024*1024)throw new Error("Documents must be 20 MB or smaller.");
+      const extension=selectedFile.name.toLowerCase().split(".").pop()??"";
+      const inferredMime:Record<string,string>={pdf:"application/pdf",txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp"};
+      const mimeType=selectedFile.type||inferredMime[extension]||"";
       const allowed=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
-      if(!allowed.includes(selectedFile.type))throw new Error("Upload a PDF, text, Markdown, CSV, JSON or common image file.");
+      if(!allowed.includes(mimeType))throw new Error("Upload a PDF, text, Markdown, CSV, JSON or common image file.");
       const {data:userData}=await supabase.auth.getUser();if(!userData.user)throw new Error("Sign in again.");
       const safeName=selectedFile.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,120);
       const storagePath=active.id+"/"+userData.user.id+"/"+crypto.randomUUID()+"_"+safeName;
-      const {error:uploadError}=await supabase.storage.from("business-artifacts").upload(storagePath,selectedFile,{contentType:selectedFile.type,upsert:false});
+      const {error:uploadError}=await supabase.storage.from("business-artifacts").upload(storagePath,selectedFile,{contentType:mimeType,upsert:false});
       if(uploadError)throw new Error("The document could not be uploaded.");
       const {error:recordError}=await supabase.from("business_artifacts").insert({
         business_id:active.id,uploaded_by:userData.user.id,storage_path:storagePath,file_name:selectedFile.name,
-        mime_type:selectedFile.type,byte_size:selectedFile.size,processing_status:"pending",
+        mime_type:mimeType,byte_size:selectedFile.size,processing_status:"pending",
       });
       if(recordError){await supabase.storage.from("business-artifacts").remove([storagePath]);throw new Error("The uploaded file could not be registered.");}
     },
