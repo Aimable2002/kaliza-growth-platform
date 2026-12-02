@@ -193,7 +193,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
 });
 
 export const pauseMetaCampaign=createServerFn({method:"POST"})
-.inputValidator(authSchema.extend({campaignId:z.string().uuid()}))
+.inputValidator(authSchema.extend({campaignId:z.string().uuid(),requestId:z.string().uuid()}))
 .handler(async ({data})=>{
   if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
   const user=await resolveUser(data.accessToken);
@@ -204,7 +204,7 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
   if(!business)throw new Error("Business access denied.");
   if(!campaign.provider_campaign_id)throw new Error("Campaign has no confirmed Meta ID.");
   if(campaign.status==="paused")return {ok:true as const,status:"paused"};
-  await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause`);
+  await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause:${data.requestId}`);
   const {error}=await admin.from("campaigns").update({status:"paused",pause_reason:"owner_requested",manually_paused:true,updated_at:new Date().toISOString()}).eq("id",campaign.id);
   if(error)throw new Error("Meta paused the campaign, but Kaliza could not update its local status. Reserved funds remain held for reconciliation.");
   const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Unused campaign allocation released after owner-requested pause."});
