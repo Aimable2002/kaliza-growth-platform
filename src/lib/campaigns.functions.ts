@@ -47,9 +47,15 @@ export const listBusinessCampaigns=createServerFn({method:"POST"})
   return campaigns??[];
 });
 
-export const createMetaCampaign=createServerFn({method:"POST"})
-.inputValidator(v=>createSchema.parse(v))
-.handler(async ({data})=>{
+export type TrafficCampaignInput=z.infer<typeof campaignSchema>;
+
+export async function executeMetaTrafficCampaign(
+  admin:ReturnType<typeof getAdminClient>,
+  user:{id:string},
+  data:TrafficCampaignInput,
+) {
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled.");
+
   if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled until the central connection is verified.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
@@ -172,7 +178,16 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     }
     throw error;
   }
+}
+
+export const createMetaCampaign=createServerFn({method:"POST"})
+.inputValidator(campaignSchema)
+.handler(async ({data})=>{
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled.");
+  const user=await resolveUser(data.accessToken);
+  return executeMetaTrafficCampaign(getAdminClient(),user,data);
 });
+
 
 export const pauseMetaCampaign=createServerFn({method:"POST"})
 .inputValidator(authSchema.extend({campaignId:z.string().uuid()}))
