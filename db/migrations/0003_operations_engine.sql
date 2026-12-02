@@ -1187,7 +1187,7 @@ create or replace function public.kaliza_review_business_knowledge(
 declare old_status text; owner_id uuid;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
-  if p_new_status not in ('confirmed','assumption','needs_confirmation','rejected') then raise exception 'invalid knowledge status'; end if;
+  if p_new_status not in ('confirmed','assumption','needs_confirmation','conflicted','stale') then raise exception 'invalid knowledge status'; end if;
   select b.owner_id into owner_id from public.businesses b where b.id=p_business_id;
   if owner_id is null or owner_id<>p_actor_user_id then raise exception 'business access denied'; end if;
   select fact_status into old_status from public.business_knowledge where id=p_knowledge_id and business_id=p_business_id for update;
