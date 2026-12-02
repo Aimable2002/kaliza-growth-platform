@@ -82,3 +82,38 @@ export const updateAdminUserRole=createServerFn({method:"POST"})
   });
   return {ok:true as const};
 });
+
+
+const platformConfigSchema=tokenSchema.extend({
+  marketing_fee_rate:z.number().min(0).max(0.9999),min_deposit_minor:z.number().int().positive(),
+  min_active_balance_minor:z.number().int().nonnegative(),daily_free_ai_credits:z.number().int().nonnegative(),
+  ai_credit_value_usd:z.number().positive(),ai_retail_markup:z.number().min(1),
+  ai_input_cost_per_million_usd:z.number().positive(),ai_output_cost_per_million_usd:z.number().positive(),
+  ai_max_reservation_credits:z.number().int().positive(),ai_task_max_tokens:z.number().int().min(128).max(32000),
+  server_timezone:z.string().min(1),campaign_default_duration_days:z.number().int().min(1).max(90),
+  meta_currency_minor_unit_factor:z.number().int().positive(),
+  image_generation_max_reservation_credits:z.number().int().positive(),video_generation_max_reservation_credits:z.number().int().positive(),
+  video_default_model:z.string().nullable(),video_default_duration_seconds:z.number().int().min(1).max(30),
+  video_default_resolution:z.string().min(1),video_default_aspect_ratio:z.string().min(1),video_generate_audio:z.boolean(),
+  agent_enabled:z.boolean(),payments_enabled:z.boolean(),meta_execution_enabled:z.boolean(),notifications_enabled:z.boolean(),
+});
+export const savePlatformConfig=createServerFn({method:"POST"})
+.inputValidator(v=>platformConfigSchema.parse(v))
+.handler(async ({data})=>{
+  const {admin,user}=await requireAdmin(data.accessToken);
+  try{new Intl.DateTimeFormat("en-US",{timeZone:data.server_timezone});}catch{throw new Error("The server reset timezone is invalid.");}
+  if(data.agent_enabled&&process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true")throw new Error("AI agent cannot be enabled until server-side credit enforcement is enabled.");
+  if(data.payments_enabled&&process.env["KALIZA_PAYMENTS_ENABLED"]!=="true")throw new Error("Payments cannot be enabled until the payment provider environment switch is enabled.");
+  if(data.meta_execution_enabled&&process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta execution cannot be enabled until the Superclerk environment switch is enabled.");
+  if(data.notifications_enabled&&process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true")throw new Error("Notifications cannot be enabled until the Bird environment switch is enabled.");
+  const {accessToken,...config}=data;
+  const {error}=await admin.from("platform_config").update({...config,updated_at:new Date().toISOString()}).eq("id",true);
+  if(error)throw new Error("Platform configuration could not be saved.");
+  await admin.from("admin_audit_log").insert({
+    actor_user_id:user.id,action:"platform_config_updated",entity_type:"platform_config",details:{
+      agent_enabled:data.agent_enabled,payments_enabled:data.payments_enabled,meta_execution_enabled:data.meta_execution_enabled,
+      notifications_enabled:data.notifications_enabled,marketing_fee_rate:data.marketing_fee_rate,
+    },
+  });
+  return {ok:true as const};
+});
