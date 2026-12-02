@@ -787,3 +787,19 @@ end $$;
 revoke all on function public.kaliza_release_campaign_reservation(uuid,text) from public,anon,authenticated;
 grant execute on function public.kaliza_release_campaign_reservation(uuid,text) to service_role;
 
+
+
+-- Administrator read access for the operational queues and cross-business overview.
+drop policy if exists "admins read businesses" on public.businesses;
+create policy "admins read businesses" on public.businesses for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read payment intents" on public.payment_intents;
+create policy "admins read payment intents" on public.payment_intents for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read withdrawal requests" on public.withdrawal_requests;
+create policy "admins read withdrawal requests" on public.withdrawal_requests for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read subscriptions" on public.subscriptions;
+create policy "admins read subscriptions" on public.subscriptions for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+
