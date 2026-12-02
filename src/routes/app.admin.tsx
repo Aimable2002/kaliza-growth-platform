@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
+import { StatusBadge } from "@/components/app/kit";
+import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
 
 type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
@@ -57,6 +59,34 @@ function AdminPage() {
     },
   });
 
+  const withdrawals=useQuery({
+    queryKey:["admin-withdrawals"],enabled:access.data===true,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("withdrawal_requests")
+        .select("id,business_id,user_id,requested_minor,approved_minor,currency,status,admin_note,payout_reference,requested_at,businesses(name)")
+        .in("status",["requested","reconciling","approved","processing"]).order("requested_at",{ascending:true}).limit(100);
+      if(error) throw new Error("Withdrawal queue could not be loaded.");
+      return data??[];
+    },
+  });
+  const withdrawalAction=useMutation({
+    mutationFn:async(input:{id:string;action:"resolve"|"approve"|"processing"|"reject"|"paid"})=>{
+      const {data:session}=await supabase.auth.getSession();
+      if(!session.session) throw new Error("Sign in again.");
+      return adminWithdrawalAction({data:{
+        accessToken:session.session.access_token,withdrawalId:input.id,action:input.action,
+        note:withdrawalNotes[input.id]??"",payoutReference:payoutReferences[input.id]??"",
+      }});
+    },
+    onSuccess:async()=>{
+      setNotice("Withdrawal state updated. The customer has been notified.");
+      setErrorText(null);
+      await qc.invalidateQueries({queryKey:["admin-withdrawals"]});
+      await qc.invalidateQueries({queryKey:["admin-overview"]});
+    },
+    onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Withdrawal action failed.");},
+  });
+
   const [feePercent,setFeePercent]=useState("2");
   const [minimumDeposit,setMinimumDeposit]=useState("10");
   const [minimumBalance,setMinimumBalance]=useState("10");
@@ -74,6 +104,8 @@ function AdminPage() {
   const [paymentsEnabled,setPaymentsEnabled]=useState(false);
   const [metaEnabled,setMetaEnabled]=useState(false);
   const [notificationsEnabled,setNotificationsEnabled]=useState(false);
+  const [payoutReferences,setPayoutReferences]=useState<Record<string,string>>({});
+  const [withdrawalNotes,setWithdrawalNotes]=useState<Record<string,string>>({});
   const [notice,setNotice]=useState<string|null>(null);
   const [errorText,setErrorText]=useState<string|null>(null);
 
