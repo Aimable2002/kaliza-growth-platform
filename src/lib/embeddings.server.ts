@@ -23,7 +23,7 @@ export async function createOpenRouterEmbedding(input:string,model:string,fallba
     usage?:{prompt_tokens?:number,total_tokens?:number,cost?:number};
   };
   const vector=payload.data?.[0]?.embedding;
-  if(!Array.isArray(vector)||!vector.length||vector.some(value=>!Number.isFinite(value)))throw new Error("OpenRouter returned an invalid embedding vector.");
+  if(!Array.isArray(vector)||vector.length!==1536||vector.some(value=>!Number.isFinite(value)))throw new Error("The configured embedding model must return exactly 1536 finite dimensions for Kaliza business memory.");
   const inputTokens=Number(payload.usage?.prompt_tokens??payload.usage?.total_tokens??Math.ceil(input.length/4));
   const costSource=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0?"provider":"estimated";
   const providerCost=costSource==="provider"?Number(payload.usage?.cost):inputTokens*fallbackRate/1_000_000;
@@ -31,5 +31,6 @@ export async function createOpenRouterEmbedding(input:string,model:string,fallba
 }
 
 export function vectorLiteral(vector:number[]){
+  if(vector.length!==1536||vector.some(value=>!Number.isFinite(value)))throw new Error("Invalid embedding vector: Kaliza requires 1536 finite dimensions.");
   return "["+vector.map(value=>Number(value).toString()).join(",")+"]";
 }
