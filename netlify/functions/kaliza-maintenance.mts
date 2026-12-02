@@ -1,11 +1,14 @@
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
+import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.server";
 import { syncAllMetaCampaignInsights } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 
-export const config = { schedule: "*/5 * * * *" };
+export const config = { background: true };
 
-export default async function maintenance(_request: Request) {
+export default async function maintenance(request: Request) {
+  const supplied=request.headers.get("x-kaliza-worker-secret");
+  if(!constantTimeEqual(supplied,requiredEnv("KALIZA_WORKER_SECRET")))return new Response("Unauthorized",{status:401});
   const admin = getAdminClient();
   const checkedAt = new Date().toISOString();
   const results: Record<string, unknown> = {};
