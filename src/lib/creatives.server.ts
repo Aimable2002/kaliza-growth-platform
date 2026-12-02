@@ -382,11 +382,14 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       if(cost===null){
         needsAttention=true;
       }else{
-        const {data:config}=await admin.from("platform_config").select("ai_credit_value_usd,ai_retail_markup,video_generation_max_reservation_credits").eq("id",true).single();
+        const {data:config}=await admin.from("platform_config").select("ai_credit_value_usd,ai_retail_markup").eq("id",true).single();
         if(!config)throw new Error("AI credit policy unavailable during video settlement.");
+        const {data:reservation,error:reservationError}=await admin.from("ai_credit_reservations").select("reserved_credits,status").eq("id",job.reservation_id).single();
+        if(reservationError||!reservation||reservation.status!=="reserved")throw new Error("The video credit reservation could not be verified.");
+        const reservationCredits=Number(reservation.reserved_credits);
         const calculated=calculateCredits(cost,Number(config.ai_retail_markup),Number(config.ai_credit_value_usd));
-        actualCredits=Math.min(calculated,Number(job.reserved_credits));
-        needsAttention=calculated>Number(job.reserved_credits);
+        actualCredits=Math.min(calculated,reservationCredits);
+        needsAttention=calculated>reservationCredits;
         const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
           p_reservation_id:job.reservation_id,p_actual_credits:actualCredits,p_provider_model:job.provider_model,
           p_provider_request_id:status.generation_id??job.provider_job_id,p_input_tokens:0,p_output_tokens:0,
