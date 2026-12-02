@@ -63,6 +63,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
     if(!claimed)continue;
     let reservationId:string|null=null;
     try{
+      const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
+      if(!supportedTypes.includes(artifact.mime_type)||Number(artifact.byte_size)>20*1024*1024)throw new Error("This file type or size is not supported.");
       const {data:config,error:configError}=await admin.from("platform_config").select(
         "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens"
       ).eq("id",true).single();
