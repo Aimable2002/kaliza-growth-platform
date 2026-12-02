@@ -433,6 +433,19 @@ function AdminPage() {
       </section>
 
       <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Business document processing</h2><p className="mt-1 text-sm text-muted-foreground">Extraction, indexing, provider cost and any reconciliation required for uploaded business knowledge.</p></div>
+        {(operations.data?.artifacts??[]).length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.artifacts??[]).map((artifact:any)=><div key={artifact.id} className="space-y-2 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-medium">{artifact.businesses?.name??"Business"} · {artifact.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(artifact.created_at).toLocaleString()} · {artifact.credits_charged??0} credits · Provider cost {artifact.provider_cost_usd==null?"pending":("$"+Number(artifact.provider_cost_usd).toFixed(6))}</p></div><StatusBadge status={artifact.processing_status==="ready"?"active":artifact.processing_status==="processing"||artifact.processing_status==="pending"?"pending":"failed"}>{artifact.processing_status}</StatusBadge></div>
+              {Array.isArray(artifact.provider_usage_details)&&artifact.provider_usage_details.length>0&&<p className="text-xs text-muted-foreground">{artifact.provider_usage_details.map((component:any)=>component.component_type+": "+component.provider_model+" · $"+Number(component.provider_cost_usd??0).toFixed(6)).join("  |  ")}</p>}
+              {artifact.last_error&&<p className="text-xs text-destructive">{artifact.last_error}</p>}
+            </div>)}
+          </div>
+        ):<p className="text-sm text-muted-foreground">No business documents have been processed.</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
         <div><h2 className="text-xl font-semibold">Recent AI usage</h2><p className="mt-1 text-sm text-muted-foreground">Actual provider cost, retail value and customer credits are stored separately.</p></div>
         {(operations.data?.usage??[]).length?(
           <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b border-border/70 text-xs text-muted-foreground"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Task</th><th className="py-2 pr-3">Model</th><th className="py-2 pr-3">Tokens</th><th className="py-2 pr-3">Provider cost</th><th className="py-2">Retail value</th></tr></thead><tbody>
