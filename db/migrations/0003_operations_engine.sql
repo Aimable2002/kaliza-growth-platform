@@ -1132,3 +1132,24 @@ end $$;
 revoke all on function public.kaliza_reserve_campaign_resume(uuid,uuid,uuid,uuid,bigint) from public,anon,authenticated;
 grant execute on function public.kaliza_reserve_campaign_resume(uuid,uuid,uuid,uuid,bigint) to service_role;
 
+
+
+create table if not exists public.business_knowledge_review_events (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  knowledge_id uuid not null references public.business_knowledge(id) on delete cascade,
+  actor_user_id uuid not null references auth.users(id) on delete restrict,
+  previous_status text,
+  new_status text not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists business_knowledge_review_events_business_idx on public.business_knowledge_review_events(business_id,created_at desc);
+alter table public.business_knowledge_review_events enable row level security;
+grant select on public.business_knowledge_review_events to authenticated;
+grant all on public.business_knowledge_review_events to service_role;
+create policy "owners read business knowledge review events" on public.business_knowledge_review_events for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+create policy "admins read business knowledge review events" on public.business_knowledge_review_events for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+
