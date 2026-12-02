@@ -151,7 +151,14 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
     if(!origin)throw new Error("KALIZA_APP_URL is required for payment redirects.");
     const redirectUrl=`${origin.replace(/\/$/,"")}/app/${data.purpose==="ad_deposit"?"wallet":"billing"}?payment=${paymentIntentId}`;
     const customer={...data.customer,email:user.email??""};
-    const order=await createFlutterwaveOrder({amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,email:customer.email,redirectUrl,paymentMethod:"card",customer:data.customer});
+    let order:{orderId:string;checkoutUrl:string;status:string;raw:unknown};
+    try{order=await createFlutterwaveOrder({amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,email:customer.email,redirectUrl,paymentMethod:"card",customer:data.customer});}
+    catch(error){
+      const unknown=error instanceof ProviderRequestError&&error.outcomeUnknown;
+      if(!unknown)await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",paymentIntentId);
+      if(unknown)throw new Error("Flutterwave may have accepted this payment request. Retry using the same checkout request; do not start a second payment.");
+      throw error;
+    }
     const {error:updateError}=await admin.from("payment_intents").update({
       provider_order_id:order.orderId,checkout_url:order.checkoutUrl,provider_status:order.status,status:"processing",provider_payload:order.raw,
     }).eq("id",paymentIntentId);
