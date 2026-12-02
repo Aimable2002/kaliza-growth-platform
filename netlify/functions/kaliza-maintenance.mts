@@ -67,6 +67,15 @@ export default async function maintenance(request: Request) {
   }
 
 
+
+  const { data: memoryPolicy } = await admin.from("platform_config").select("business_memory_retention_days").eq("id", true).single();
+  const retentionDays = Number(memoryPolicy?.business_memory_retention_days ?? 0);
+  if (retentionDays > 0) {
+    const staleCutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    await admin.from("business_knowledge").update({ fact_status: "stale", updated_at: checkedAt })
+      .lt("created_at", staleCutoff).in("fact_status", ["confirmed", "assumption", "needs_confirmation"]);
+  }
+
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
