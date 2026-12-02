@@ -582,8 +582,6 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     }
   }
 
-  const overrun=settled.overrun;
-  const actualCredits=settled.actualCredits;
   const {data:assistantMessage,error:assistantError}=await admin.from("business_messages").insert({
     conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"assistant",
     content:reply,provider_model:lastModel,provider_request_id:firstProviderRequestId,
@@ -608,6 +606,8 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
       input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString()}).eq("id",data.requestId);
     return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
   }
+  const overrun=settled.overrun;
+  const actualCredits=settled.actualCredits;
 
   await admin.from("agent_tasks").update({
     status:overrun?"needs_attention":"completed",result_text:reply,tool_calls:toolCallsLog,
