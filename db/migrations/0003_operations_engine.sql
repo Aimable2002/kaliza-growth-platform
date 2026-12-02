@@ -84,6 +84,39 @@ alter table public.payment_intents
   add constraint payment_intents_plan_fk foreign key (subscription_plan_id)
   references public.subscription_plans(id) on delete restrict;
 
+
+-- Admin-defined one-time AI credit bundles. Clients cannot choose their own credit amount.
+create table if not exists public.ai_credit_packages (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  name text not null,
+  description text,
+  price_minor bigint not null check (price_minor > 0),
+  currency text not null default 'USD',
+  currency_precision smallint not null default 2 check (currency_precision between 0 and 8),
+  credits integer not null check (credits > 0),
+  active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_credit_packages enable row level security;
+grant select on public.ai_credit_packages to authenticated,anon;
+grant all on public.ai_credit_packages to service_role;
+create policy "public reads active credit packages" on public.ai_credit_packages for select to authenticated,anon using (active);
+create policy "admins manage credit packages" on public.ai_credit_packages for all to authenticated
+  using (public.has_role(auth.uid(),'admin')) with check (public.has_role(auth.uid(),'admin'));
+
+alter table public.subscription_plans
+  add column if not exists flutterwave_plan_id text,
+  add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 8);
+alter table public.subscriptions
+  add column if not exists provider_plan_id text,
+  add column if not exists provider_subscription_id text;
+alter table public.payment_intents
+  add column if not exists package_id uuid references public.ai_credit_packages(id) on delete restrict,
+  add column if not exists provider_version text not null default 'v4' check (provider_version in ('v3','v4'));
+
 create table if not exists public.subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
