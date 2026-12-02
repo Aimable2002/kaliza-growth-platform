@@ -76,7 +76,7 @@ function WalletPage(){
     onSuccess:async result=>{
       if(result.ok&&result.status==="succeeded"){setPaymentNotice("Payment verified and allocated to the advertising wallet.");setPaymentError(null);}
       else setPaymentNotice("Payment is still processing. Kaliza has not added funds until Flutterwave confirms it.");
-      await qc.invalidateQueries({queryKey:["business-wallet",active?.id]});
+      await qc.invalidateQueries({queryKey:["wallet",active?.id]});
       await qc.invalidateQueries({queryKey:["wallet-activity",active?.id]});
     },
     onError:error=>setPaymentError(error instanceof Error?error.message:"Payment verification failed."),
@@ -95,7 +95,7 @@ function WalletPage(){
         if(cancelled) return;
         if(result.ok&&result.status==="succeeded"){
           setPaymentNotice("Payment verified and allocated to the advertising wallet.");
-          await qc.invalidateQueries({queryKey:["business-wallet",active.id]});
+          await qc.invalidateQueries({queryKey:["wallet",active.id]});
           await qc.invalidateQueries({queryKey:["wallet-activity",active.id]});
           const url=new URL(window.location.href);url.searchParams.delete("payment");window.history.replaceState({}, "", url.toString());
         }else setPaymentNotice("Flutterwave has not confirmed this payment yet. You can check its status again below.");
@@ -138,7 +138,7 @@ function WalletPage(){
       setWithdrawNotice(result.status==="reconciling"
         ?"Request received. Marketing is frozen, but one or more Meta campaigns need manual pause reconciliation."
         :"Request received. Marketing has been frozen and active campaigns were asked to pause.");
-      await qc.invalidateQueries({queryKey:["business-wallet",active?.id]});
+      await qc.invalidateQueries({queryKey:["wallet",active?.id]});
       await qc.invalidateQueries({queryKey:["wallet-activity",active?.id]});
     },
     onError:error=>setWithdrawError(error instanceof Error?error.message:"Withdrawal request failed."),
