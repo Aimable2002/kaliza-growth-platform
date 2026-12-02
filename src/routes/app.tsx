@@ -1,0 +1,95 @@
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, Wallet } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+export const Route = createFileRoute("/app")({
+  component: AppLayout,
+});
+
+const nav = [
+  { to: "/app", label: "Home", icon: Home, exact: true },
+  { to: "/app/agent", label: "Agent", icon: Bot, exact: false },
+  { to: "/app/campaigns", label: "Campaigns", icon: Megaphone, exact: false },
+  { to: "/app/business", label: "Business", icon: Building2, exact: false },
+] as const;
+
+function BusinessSwitcher() {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-2.5 text-left hover:bg-sidebar-accent">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint/15 font-display text-sm font-bold text-mint">?</span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-cloud">No business yet</span>
+            <span className="block truncate text-xs text-sidebar-foreground/70">Switch business</span>
+          </span>
+          <ChevronsUpDown className="h-4 w-4 text-sidebar-foreground/60" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-60">
+        <DropdownMenuLabel>Your businesses</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled>Businesses appear after onboarding</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function AppLayout() {
+  return (
+    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[260px_1fr]">
+      <aside className="sticky top-0 hidden h-screen flex-col gap-6 bg-sidebar p-5 text-sidebar-foreground lg:flex">
+        <Link to="/"><Logo tone="dark" /></Link>
+        <BusinessSwitcher />
+        <nav className="space-y-1">
+          {nav.map(({ to, label, icon: Icon, exact }) => (
+            <Link
+              key={to}
+              to={to}
+              activeOptions={{ exact }}
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-sidebar-accent data-[status=active]:text-cloud [&[data-status=active]_svg]:text-mint"
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="mt-auto space-y-1 border-t border-sidebar-border pt-4">
+          {[
+            { to: "/app/wallet", label: "Wallet", icon: Wallet },
+            { to: "/app/notifications", label: "Notifications", icon: Bell },
+            { to: "/app/settings", label: "Settings", icon: Settings },
+          ].map(({ to, label, icon: Icon }) => (
+            <Link key={to} to={to} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-sidebar-accent data-[status=active]:text-cloud">
+              <Icon className="h-4 w-4" /> {label}
+            </Link>
+          ))}
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-col pb-20 lg:pb-0">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/85 px-5 backdrop-blur-md">
+          <Link to="/" className="lg:hidden"><Logo /></Link>
+          <span className="hidden text-sm text-muted-foreground lg:block">Marketing status: <span className="font-medium text-foreground">Not started</span></span>
+          <div className="flex items-center gap-1">
+            <Button asChild variant="ghost" size="icon" aria-label="Wallet"><Link to="/app/wallet"><Wallet /></Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Notifications"><Link to="/app/notifications"><Bell /></Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Settings"><Link to="/app/settings"><Settings /></Link></Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-5 md:p-8">
+          <Outlet />
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-card/95 backdrop-blur-md lg:hidden">
+        {nav.map(({ to, label, icon: Icon, exact }) => (
+          <Link key={to} to={to} activeOptions={{ exact }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-muted-foreground data-[status=active]:text-foreground [&[data-status=active]_svg]:text-accent-foreground">
+            <Icon className="h-5 w-5" />{label}
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}

@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Product spec lives in docs/kaliza-master-guidelines.md; follow it for scope and accounting. Why: user's master brief.
+- Backend is the user's own Supabase project (env SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY), not Lovable Cloud. Why: user requirement.
+- Money is integer minor units; fee math lives only in src/lib/finance.ts (tested in src/test/finance.test.ts). Why: avoid float drift, one source of truth.
+- Metrics show "—" until real data exists; never hardcode financial figures. Why: brief forbids fake data.
+- Brand tokens (midnight, deep-navy, mint, cloud, slate-brand) and the Logo components in src/components/brand are the only source of brand color/marks. Why: consistency.
+- App screens live under /app (src/routes/app.*.tsx) sharing src/components/app/kit.tsx. Why: one design system.
