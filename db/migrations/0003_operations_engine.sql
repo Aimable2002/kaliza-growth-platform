@@ -987,23 +987,6 @@ create unique index if not exists business_creatives_image_job_idx on public.bus
 
 
 
-create table if not exists public.provider_health (
-  provider text primary key check (provider in ('supabase','openrouter','superclerk','bird','flutterwave')),
-  status text not null default 'not_checked' check (status in ('healthy','degraded','disabled','not_configured','not_checked')),
-  last_checked_at timestamptz,
-  last_success_at timestamptz,
-  last_error text,
-  details jsonb not null default '{}'::jsonb,
-  updated_at timestamptz not null default now()
-);
-alter table public.provider_health enable row level security;
-grant select on public.provider_health to authenticated;
-grant all on public.provider_health to service_role;
-create policy "admins read provider health" on public.provider_health for select to authenticated
-  using (public.has_role(auth.uid(),'admin'));
-
-
-
 create table if not exists public.admin_audit_log (
   id uuid primary key default gen_random_uuid(),
   actor_user_id uuid not null references auth.users(id) on delete restrict,
