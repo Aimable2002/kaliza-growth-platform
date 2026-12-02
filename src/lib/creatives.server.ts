@@ -16,8 +16,10 @@ async function userFromToken(token:string){
 function calculateCredits(cost:number,markup:number,creditValue:number){
   return cost<=0?0:Math.max(1,Math.ceil(cost*markup/creditValue));
 }
-let imageModelCache:{models:Array<Record<string,unknown>>;expiresAt:number}|null=null;
-export async function fetchOpenRouterImageModels(){
+type OpenRouterImageModel={id:string;name?:string;supported_parameters:string[]};
+type OpenRouterVideoModel={id:string;name?:string;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
+let imageModelCache:{models:OpenRouterImageModel[];expiresAt:number}|null=null;
+export export async function fetchOpenRouterImageModels(){
   if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
   const response=await fetch("https://openrouter.ai/api/v1/images/models",{
     headers:{Accept:"application/json",Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},
@@ -25,11 +27,12 @@ export async function fetchOpenRouterImageModels(){
   });
   if(!response.ok)throw new Error("OpenRouter image model catalogue is unavailable.");
   const payload=await response.json() as {data?:Array<Record<string,unknown>>};
-  const models=(payload.data??[]).flatMap(model=>{
+  const models:OpenRouterImageModel[]=(payload.data??[]).flatMap(model=>{
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
-    return [{...model,id,...(typeof name==="string"?{name}:{})}];
+    const supported=Array.isArray(model["supported_parameters"])?model["supported_parameters"].filter((value):value is string=>typeof value==="string"):[];
+    return [{id,...(typeof name==="string"?{name}:{}),supported_parameters:supported}];
   });
   imageModelCache={models,expiresAt:Date.now()+5*60*1000};
   return models;
@@ -63,7 +66,7 @@ export async function generateBusinessImage(input:{
   const imageModels=await fetchOpenRouterImageModels();
   const selectedImageModel=imageModels.find(model=>model["id"]===config.image_default_model);
   if(!selectedImageModel)throw new Error("The configured OpenRouter image model is no longer available. An administrator must select an active model.");
-  const supportedImageParameters=new Set(Array.isArray(selectedImageModel["supported_parameters"])?selectedImageModel["supported_parameters"].filter((value):value is string=>typeof value==="string"):[]);
+  const supportedImageParameters=new Set(selectedImageModel.supported_parameters);
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
@@ -166,7 +169,7 @@ export async function generateBusinessImage(input:{
   }
 }
 
-let videoModelCache:{models:Array<Record<string,unknown>>;expiresAt:number}|null=null;
+let videoModelCache:{models:OpenRouterVideoModel[];expiresAt:number}|null=null;
 async function fetchVideoModels(){
   if(videoModelCache&&videoModelCache.expiresAt>Date.now())return videoModelCache.models;
   const response=await fetch("https://openrouter.ai/api/v1/videos/models",{
@@ -175,11 +178,14 @@ async function fetchVideoModels(){
   });
   if(!response.ok)throw new Error("OpenRouter video model catalogue is unavailable.");
   const payload=await response.json() as {data?:Array<Record<string,unknown>>};
-  const models=(payload.data??[]).flatMap(model=>{
+  const models:OpenRouterVideoModel[]=(payload.data??[]).flatMap(model=>{
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
-    return [{...model,id,...(typeof name==="string"?{name}:{})}];
+    const durations=Array.isArray(model["supported_durations"])?model["supported_durations"].filter((value):value is number=>typeof value==="number"):undefined;
+    const resolutions=Array.isArray(model["supported_resolutions"])?model["supported_resolutions"].filter((value):value is string=>typeof value==="string"):undefined;
+    const ratios=Array.isArray(model["supported_aspect_ratios"])?model["supported_aspect_ratios"].filter((value):value is string=>typeof value==="string"):undefined;
+    return [{id,...(typeof name==="string"?{name}:{}),...(durations?{supported_durations:durations}:{}),...(resolutions?{supported_resolutions:resolutions}:{}),...(ratios?{supported_aspect_ratios:ratios}:{})}];
   });
   videoModelCache={models,expiresAt:Date.now()+5*60*1000};
   return models;
@@ -216,9 +222,9 @@ export async function queueBusinessVideo(input:{
   const models=await fetchVideoModels();
   const model=models.find(item=>item["id"]===config.video_default_model);
   if(!model)throw new Error("The configured OpenRouter video model is no longer available. An administrator must select an active model.");
-  const durations=Array.isArray(model["supported_durations"])?model["supported_durations"] as number[]:[];
-  const resolutions=Array.isArray(model["supported_resolutions"])?model["supported_resolutions"] as string[]:[];
-  const ratios=Array.isArray(model["supported_aspect_ratios"])?model["supported_aspect_ratios"] as string[]:[];
+  const durations=model.supported_durations??[];
+  const resolutions=model.supported_resolutions??[];
+  const ratios=model.supported_aspect_ratios??[];
   if(durations.length&&!durations.includes(duration))throw new Error("The selected video model does not support the configured duration.");
   if(resolutions.length&&!resolutions.includes(resolution))throw new Error("The selected video model does not support the configured resolution.");
   if(ratios.length&&!ratios.includes(aspectRatio))throw new Error("The selected video model does not support the requested aspect ratio.");
