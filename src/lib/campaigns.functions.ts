@@ -417,6 +417,8 @@ export async function applyCampaignOptimizationPolicies(admin:ReturnType<typeof 
   if(!config?.meta_execution_enabled)return {paused:0,skipped:true};
   let paused=0;
   for(const policy of policies??[]){
+    const {data:business}=await admin.from("businesses").select("id,owner_id,marketing_status").eq("id",policy.business_id).maybeSingle();
+    if(!business||business.marketing_status!=="active")continue;
     if(policy.last_action_at&&Date.now()-new Date(policy.last_action_at).getTime()<Number(policy.cooldown_hours)*3600000)continue;
     const lookback=new Date(Date.now()-Number(policy.lookback_days)*86400000).toISOString().slice(0,10);
     const today=new Date().toLocaleDateString("en-CA",{timeZone:config.server_timezone});
