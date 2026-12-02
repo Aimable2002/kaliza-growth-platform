@@ -69,7 +69,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
       if(!supportedTypes.includes(artifact.mime_type))throw new Error("This file type is not supported.");
       const {data:config,error:configError}=await admin.from("platform_config").select(
-        "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes"
+        "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars"
       ).eq("id",true).single();
       if(configError||!config)throw new Error("Artifact AI pricing is unavailable.");
       if(Number(artifact.byte_size)>Number(config.business_artifact_max_size_bytes))throw new Error("This document exceeds the administrator-configured file size limit.");
