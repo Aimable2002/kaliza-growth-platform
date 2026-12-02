@@ -10,7 +10,7 @@ import { EmptyState, PageHeader, Panel, StatusBadge } from "@/components/app/kit
 import { useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
-import { createMetaCampaign, listBusinessCampaigns, pauseMetaCampaign, resumeTrafficCampaign, syncMetaCampaignInsights } from "@/lib/campaigns.functions";
+import { createMetaCampaign, listBusinessCampaigns, pauseMetaCampaign, resumeTrafficCampaign, syncMetaCampaignInsights, getCampaignOptimizationPolicy, saveCampaignOptimizationPolicy } from "@/lib/campaigns.functions";
 
 export const Route=createFileRoute("/app/campaigns")({
   head:()=>({meta:[
@@ -45,6 +45,63 @@ function CampaignsPage(){
   const [ageMax,setAgeMax]=useState("65");
   const [formError,setFormError]=useState<string|null>(null);
   const [notice,setNotice]=useState<string|null>(null);
+  const [optimizerEnabled,setOptimizerEnabled]=useState(false);
+  const [pauseNoResults,setPauseNoResults]=useState(false);
+  const [pauseHighFrequency,setPauseHighFrequency]=useState(false);
+  const [pauseHighCost,setPauseHighCost]=useState(false);
+  const [pauseDailySpend,setPauseDailySpend]=useState(false);
+  const [lookbackDays,setLookbackDays]=useState("7");
+  const [minClicks,setMinClicks]=useState("30");
+  const [minResults,setMinResults]=useState("1");
+  const [maxFrequency,setMaxFrequency]=useState("4");
+  const [maxCostPerResult,setMaxCostPerResult]=useState("");
+  const [maxDailySpend,setMaxDailySpend]=useState("");
+  const [cooldownHours,setCooldownHours]=useState("12");
+
+
+  const optimizationPolicy=useQuery({
+    queryKey:["campaign-optimization-policy",active?.id],enabled:!!active,
+    queryFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session||!active)throw new Error("Sign in and select a business.");
+      return getCampaignOptimizationPolicy({data:{accessToken:session.session.access_token,businessId:active.id}});
+    },
+  });
+  useEffect(()=>{
+    const p=optimizationPolicy.data;if(!p)return;
+    setOptimizerEnabled(p.enabled);setPauseNoResults(p.auto_pause_no_results);setPauseHighFrequency(p.auto_pause_high_frequency);
+    setPauseHighCost(p.auto_pause_high_cost);setPauseDailySpend(p.auto_pause_daily_spend);
+    setLookbackDays(String(p.lookback_days));setMinClicks(String(p.min_clicks));setMinResults(String(p.min_results));
+    setMaxFrequency(String(p.max_frequency));setCooldownHours(String(p.cooldown_hours));
+    setMaxCostPerResult(p.max_cost_per_result_minor==null?"":String(Number(p.max_cost_per_result_minor)/(10**(config.data?.currency_precision??2))));
+    setMaxDailySpend(p.max_daily_spend_minor==null?"":String(Number(p.max_daily_spend_minor)/(10**(config.data?.currency_precision??2))));
+  },[optimizationPolicy.data,config.data?.currency_precision]);
+  const saveOptimization=useMutation({
+    mutationFn:async()=>{
+      if(!active||!config.data)throw new Error("Select a business and load its currency settings.");
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      const precision=10**config.data.currency_precision;
+      return saveCampaignOptimizationPolicy({data:{
+        accessToken:session.session.access_token,businessId:active.id,enabled:optimizerEnabled,
+        autoPauseNoResults:pauseNoResults,autoPauseHighFrequency:pauseHighFrequency,
+        autoPauseHighCost:pauseHighCost,autoPauseDailySpend:pauseDailySpend,
+        lookbackDays:Number(lookbackDays),minClicks:Number(minClicks),minResults:Number(minResults),
+        maxFrequency:Number(maxFrequency),
+        maxCostPerResultMinor:maxCostPerResult.trim()?Math.round(Number(maxCostPerResult)*precision):null,
+        maxDailySpendMinor:maxDailySpend.trim()?Math.round(Number(maxDailySpend)*precision):null,
+        cooldownHours:Number(cooldownHours),
+      }});
+    },
+    onSuccess:async()=>{setNotice("Campaign optimization rules saved. Automatic actions remain within these rules.");await qc.invalidateQueries({queryKey:["campaign-optimization-policy",active?.id]});},
+    onError:error=>setFormError(error instanceof Error?error.message:"Optimization rules could not be saved."),
+  });
+  const optimizationEvents=useQuery({
+    queryKey:["campaign-optimization-events",active?.id],enabled:!!active,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("campaign_optimization_events").select("id,campaign_id,action,reason,metrics,status,created_at")
+        .eq("business_id",active!.id).order("created_at",{ascending:false}).limit(10);
+      if(error)throw error;return data??[];
+    },
+  });
 
   const config=useQuery({
     queryKey:["campaign-config"],
@@ -179,6 +236,33 @@ function CampaignsPage(){
           {notice&&<p role="status" className="mt-4 text-sm text-success">{notice}</p>}
         </Panel>
         {campaigns.isError&&<p role="alert" className="text-sm text-destructive">Campaign data could not be loaded. Refresh to try again.</p>}
+        <Panel>
+          <div className="mb-5"><h2 className="text-lg font-semibold">Automatic campaign protection</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Kaliza can pause campaigns when your own performance limits are breached. It never increases budgets or starts campaigns automatically. You remain in control of resuming a paused campaign.</p></div>
+          <div className="space-y-4">
+            <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" checked={optimizerEnabled} onChange={e=>setOptimizerEnabled(e.target.checked)}/> Enable automatic campaign protection</label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={pauseNoResults} onChange={e=>setPauseNoResults(e.target.checked)} className="mt-1"/> Pause after enough clicks but too few results</label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={pauseHighFrequency} onChange={e=>setPauseHighFrequency(e.target.checked)} className="mt-1"/> Pause when audience frequency is too high</label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={pauseHighCost} onChange={e=>setPauseHighCost(e.target.checked)} className="mt-1"/> Pause when cost per result exceeds your limit</label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={pauseDailySpend} onChange={e=>setPauseDailySpend(e.target.checked)} className="mt-1"/> Pause when daily spend reaches your limit</label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-1"><Label>Performance lookback (days)</Label><Input type="number" min="1" max="30" value={lookbackDays} onChange={e=>setLookbackDays(e.target.value)}/></div>
+              <div className="space-y-1"><Label>Minimum clicks before a rule acts</Label><Input type="number" min="1" value={minClicks} onChange={e=>setMinClicks(e.target.value)}/></div>
+              <div className="space-y-1"><Label>Minimum results for cost rule</Label><Input type="number" min="1" value={minResults} onChange={e=>setMinResults(e.target.value)}/></div>
+              <div className="space-y-1"><Label>Maximum frequency</Label><Input type="number" min="1.1" step="0.1" value={maxFrequency} onChange={e=>setMaxFrequency(e.target.value)}/></div>
+              <div className="space-y-1"><Label>Maximum cost per result ({currency})</Label><Input type="number" min="0.01" step="0.01" value={maxCostPerResult} onChange={e=>setMaxCostPerResult(e.target.value)} placeholder="Disabled unless entered"/></div>
+              <div className="space-y-1"><Label>Maximum daily spend ({currency})</Label><Input type="number" min="0.01" step="0.01" value={maxDailySpend} onChange={e=>setMaxDailySpend(e.target.value)} placeholder="Disabled unless entered"/></div>
+              <div className="space-y-1"><Label>Cooldown between automatic pauses (hours)</Label><Input type="number" min="1" max="168" value={cooldownHours} onChange={e=>setCooldownHours(e.target.value)}/></div>
+            </div>
+            <div className="flex justify-end"><Button variant="outline" onClick={()=>saveOptimization.mutate()} disabled={saveOptimization.isPending||optimizationPolicy.isLoading}>{saveOptimization.isPending?"Saving rules…":"Save protection rules"}</Button></div>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="mb-4"><h2 className="text-lg font-semibold">Optimization activity</h2><p className="mt-1 text-sm text-muted-foreground">Automatic pauses and the performance evidence that triggered them.</p></div>
+          {optimizationEvents.data?.length?<div className="divide-y divide-border/70">{optimizationEvents.data.map((event:any)=><div key={event.id} className="flex flex-wrap items-start justify-between gap-3 py-3"><div><p className="text-sm font-medium">{event.reason.replaceAll("_"," ")}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString()} · {event.action}</p></div><StatusBadge status={event.status==="succeeded"?"active":event.status==="failed"?"failed":"pending"}>{event.status}</StatusBadge></div>)}</div>:<EmptyState icon={AlertTriangle} title="No optimization actions yet" description="When enabled rules are triggered by confirmed Meta performance data, Kaliza will record the action here."/>}
+        </Panel>
+
         <Tabs defaultValue="active">
           <TabsList><TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger><TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger><TabsTrigger value="history">History ({historyRows.length})</TabsTrigger></TabsList>
           <TabsContent value="active">{renderRows(activeRows,"No active campaigns","A campaign appears here after Meta confirms the campaign, ad set, creative and ad are all created and activated.")}</TabsContent>
