@@ -59,12 +59,15 @@ async function getUser(token:string){
 }
 
 async function recordOpenRouterHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
-  await admin.from("integration_health").upsert({
-    provider:"openrouter",status,last_checked_at:new Date().toISOString(),
-    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"openrouter_request_failed",metadata:{message:(error??"OpenRouter request failed").slice(0,500)}}),
-  });
+  try{
+    await admin.from("integration_health").upsert({
+      provider:"openrouter",status,last_checked_at:new Date().toISOString(),
+      ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"openrouter_request_failed",metadata:{message:(error??"OpenRouter request failed").slice(0,500)}}),
+    });
+  }catch(logError){console.error("OpenRouter health logging failed",logError);}
 }
-\nasync function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
+
+async function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
   const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
     method:"POST",
     headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
