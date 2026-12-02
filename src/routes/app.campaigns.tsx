@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Megaphone, Pause, RefreshCw, LoaderCircle, AlertTriangle } from "lucide-react";
+import { Megaphone, Pause, Play, RefreshCw, LoaderCircle, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { EmptyState, PageHeader, Panel, StatusBadge } from "@/components/app/kit
 import { useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
-import { createMetaCampaign, listBusinessCampaigns, pauseMetaCampaign, syncMetaCampaignInsights } from "@/lib/campaigns.functions";
+import { createMetaCampaign, listBusinessCampaigns, pauseMetaCampaign, resumeTrafficCampaign, syncMetaCampaignInsights } from "@/lib/campaigns.functions";
 
 export const Route=createFileRoute("/app/campaigns")({
   head:()=>({meta:[
@@ -104,6 +104,16 @@ function CampaignsPage(){
     onError:error=>setFormError(error instanceof Error?error.message:"Could not pause the campaign."),
   });
 
+  const resume=useMutation({
+    mutationFn:async(campaignId:string)=>{
+      if(!active)throw new Error("Select a business.");
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return resumeTrafficCampaign({data:{accessToken:session.session.access_token,businessId:active.id,campaignId,requestId:crypto.randomUUID()}});
+    },
+    onSuccess:async()=>{setNotice("Meta confirmed the campaign is resumed and its remaining budget is reserved.");await qc.invalidateQueries({queryKey:["business-campaigns",active?.id]});await qc.invalidateQueries({queryKey:["wallet",active?.id]});},
+    onError:error=>setFormError(error instanceof Error?error.message:"Could not resume the campaign."),
+  });
+
   const all=campaigns.data??[];
   const activeRows=all.filter(c=>c.status==="active");
   const pausedRows=all.filter(c=>c.status==="paused"||c.status==="pending_approval");
@@ -131,7 +141,7 @@ function CampaignsPage(){
               <span>Clicks <strong className="num text-foreground">{clicks.toLocaleString()}</strong></span>
             </div>
           </div>
-          {c.status==="active"&&<div className="flex items-start"><Button variant="outline" size="sm" disabled={pause.isPending} onClick={()=>pause.mutate(c.id)}><Pause className="mr-2 h-4 w-4"/> Pause</Button></div>}
+          {(c.status==="active"||c.status==="paused")&&<div className="flex items-start gap-2">{c.status==="active"?<Button variant="outline" size="sm" disabled={pause.isPending} onClick={()=>pause.mutate(c.id)}><Pause className="mr-2 h-4 w-4"/> Pause</Button>:c.pause_reason!=="withdrawal_request"&&<Button variant="outline" size="sm" disabled={resume.isPending} onClick={()=>resume.mutate(c.id)}><Play className="mr-2 h-4 w-4"/> Resume</Button>}</div>}
         </article>;
       })}
     </div>
