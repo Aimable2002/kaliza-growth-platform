@@ -6,7 +6,7 @@ import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
 
-const requestSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid(),amountMinor:z.number().int().positive()});
+const requestSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid(),requestId:z.string().uuid(),amountMinor:z.number().int().positive()});
 const adminSchema=z.object({accessToken:z.string().min(20),withdrawalId:z.string().uuid(),action:z.enum(["resolve","approve","processing","reject","paid"]),note:z.string().max(1000).optional(),payoutReference:z.string().max(160).optional()});
 
 async function authenticatedUser(token:string){
@@ -24,13 +24,13 @@ export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputVali
   const {data:activeCampaigns,error:campaignError}=await admin.from("campaigns")
     .select("id,provider_campaign_id").eq("business_id",data.businessId).in("status",["active","paused"]).not("provider_campaign_id","is",null);
   if(campaignError) throw new Error("Active campaign state could not be checked.");
-  const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_user_id:user.id,p_business_id:data.businessId,p_amount_minor:data.amountMinor});
+  const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_user_id:user.id,p_business_id:data.businessId,p_request_id:data.requestId,p_amount_minor:data.amountMinor});
   if(error||!withdrawalId) throw new Error(error?.message??"Withdrawal request could not be created.");
 
   const failures:string[]=[];
   for(const campaign of activeCampaigns??[]){
     try{
-      await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
+      await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`withdrawal:${withdrawalId}:pause:${campaign.id}`);
       await admin.from("campaigns").update({status:"paused",pause_reason:"withdrawal_request",updated_at:new Date().toISOString()}).eq("id",campaign.id);
       await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign paused for customer withdrawal; unused budget released"});
     }catch(error){
