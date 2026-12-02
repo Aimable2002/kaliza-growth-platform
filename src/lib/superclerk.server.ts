@@ -66,7 +66,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
   catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","Superclerk returned an unreadable result for a Meta write."); throw new Error("Superclerk returned an unreadable response."); }
   if (!response.ok) {
     const message = typeof body["message"] === "string" ? String(body["message"]) : `Superclerk request failed (${response.status})`;
-    const kind = body.error?.kind ?? (isWrite && response.status >= 500 ? "outcome_unknown" : "provider_rejected");
+    const kind = isWrite && response.status >= 500 ? "outcome_unknown" : (body.error?.kind ?? "provider_rejected");
     if (kind === "outcome_unknown" || body.error?.kind) throw new SuperclerkRunError(kind, message);
     throw new Error(message);
   }
@@ -103,6 +103,8 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
     throw new Error("The Meta operation is still processing. Retry the read later.");
   }
   if (body.status === "failed") throw new Error("Superclerk operation failed.");
+  if(isWrite&&["pending","queued","running","processing"].includes(String(body.status??"").toLowerCase())&&!body.output)
+    throw new SuperclerkRunError("outcome_unknown","Superclerk has not confirmed completion of the Meta write. Check provider state before retrying.");
   return body.output && typeof body.output === "object" ? body.output as RunResult : body;
 }
 
