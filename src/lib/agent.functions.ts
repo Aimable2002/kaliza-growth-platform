@@ -26,7 +26,7 @@ type JsonObject={[key:string]:JsonValue};
 function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
 const launchToolSchema=z.object({
   name:z.string().trim().min(3).max(120),budgetMinor:z.number().int().positive(),
-  destinationUrl:z.string().url(),imageUrl:z.string().url(),headline:z.string().trim().min(3).max(40),
+  destinationUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a secure HTTPS destination URL."),imageUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a publicly accessible HTTPS image URL."),headline:z.string().trim().min(3).max(40),
   primaryText:z.string().trim().min(5).max(4096),
   callToAction:z.enum(["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]).default("LEARN_MORE"),
   specialAdCategory:z.enum(["NONE","EMPLOYMENT","FINANCIAL_PRODUCTS_SERVICES","HOUSING","ISSUES_ELECTIONS_POLITICS","ONLINE_GAMBLING_AND_GAMING"]).default("NONE"),
