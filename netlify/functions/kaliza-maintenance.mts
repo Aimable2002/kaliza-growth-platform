@@ -1,4 +1,5 @@
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
+import { notifyKalizaUser } from "../../src/lib/notifications.server";
 import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.server";
 import { syncAllMetaCampaignInsights, applyCampaignOptimizationPolicies } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
@@ -79,6 +80,25 @@ export default async function maintenance(request: Request) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const {data:staleImageJobs}=await admin.from("image_generation_jobs").select("id,business_id,user_id")
+    .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
+  for(const job of staleImageJobs??[]){
+    await admin.from("image_generation_jobs").update({
+      status:"needs_attention",error_message:"Image submission stopped before its provider result was recorded. Provider outcome and reserved credits require reconciliation.",
+      updated_at:checkedAt,completed_at:checkedAt,
+    }).eq("id",job.id).eq("status","submitting");
+    await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Image generation needs reconciliation",body:"The image provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"image:"+job.id+":stale-submission"});
+  }
+  const {data:staleVideoJobs}=await admin.from("video_generation_jobs").select("id,business_id,user_id")
+    .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
+  for(const job of staleVideoJobs??[]){
+    await admin.from("video_generation_jobs").update({
+      status:"needs_attention",error_message:"Video submission stopped before its provider job reference was recorded. Provider outcome and reserved credits require reconciliation.",
+      updated_at:checkedAt,completed_at:checkedAt,
+    }).eq("id",job.id).eq("status","submitting");
+    await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation needs reconciliation",body:"The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"video:"+job.id+":stale-submission"});
+  }
+  results["mediaReconciliationRequired"]={images:staleImageJobs?.length??0,videos:staleVideoJobs?.length??0};
   const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("updated_at", staleBefore).limit(50);
   for (const task of staleTasks ?? []) {
     await admin.from("agent_tasks").update({
