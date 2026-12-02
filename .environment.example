@@ -18,7 +18,6 @@ FLUTTERWAVE_SECRET_KEY=
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
 FLUTTERWAVE_V3_BASE_URL=https://ravesandboxapi.flutterwave.com/v3
 FLUTTERWAVE_WEBHOOK_SECRET=
-FLUTTERWAVE_PUBLIC_KEY=
 
 # Superclerk (one Kaliza organization / central Meta connection)
 SUPERCLERK_API_KEY=
