@@ -1,5 +1,6 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
 import { processBusinessAgentRequest, type AgentRequest } from "../../src/lib/agent.functions";
+import { getAdminClient } from "../../src/lib/supabase-admin.server";
 
 export const config = { background: true };
 
@@ -23,13 +24,18 @@ export default async function processAgentTask(request: Request) {
 
   try {
     const result = await processBusinessAgentRequest({ data: payload });
+    const admin = getAdminClient();
     if (!result.ok) {
       console.error("Kaliza agent task did not complete", {
         requestId: payload.requestId,
         businessId: payload.businessId,
         code: result.code,
       });
+      await admin.from("agent_tasks").update({status:"failed",error_code:result.code,completed_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+        .eq("id",payload.requestId).eq("status","queued");
     }
+    await admin.from("business_rate_limit_events").update({completed_at:new Date().toISOString()})
+      .eq("request_id",payload.requestId).eq("bucket_key","agent").is("completed_at",null);
     return new Response(null, { status: 202 });
   } catch (error) {
     console.error("Kaliza agent background worker failed", {
