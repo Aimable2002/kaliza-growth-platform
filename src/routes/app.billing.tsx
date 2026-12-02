@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, LoaderCircle, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,7 @@ function BillingPage(){
   const [state,setState]=useState("Kigali");
   const [notice,setNotice]=useState<string|null>(null);
   const [errorText,setErrorText]=useState<string|null>(null);
+  const checkoutRequestRef=useRef<{key:string;id:string}|null>(null);
 
   const billing=useQuery({
     queryKey:["billing-catalogue"],
@@ -83,16 +84,19 @@ function BillingPage(){
     mutationFn:async(input:{purpose:"subscription"|"ai_topup";planId?:string;packageId?:string})=>{
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
       const customer={fullName,phoneCountryCode,phoneNumber,city,country:country.toUpperCase(),line1,postalCode,state};
+      const requestKey=JSON.stringify({purpose:input.purpose,planId:input.planId??null,packageId:input.packageId??null,customer});
+      if(!checkoutRequestRef.current||checkoutRequestRef.current.key!==requestKey)checkoutRequestRef.current={key:requestKey,id:crypto.randomUUID()};
+      const requestId=checkoutRequestRef.current.id;
       const result=await createPaymentIntent({data:{
-        accessToken:session.session.access_token,requestId:crypto.randomUUID(),purpose:input.purpose,paymentMethod:"card",
+        accessToken:session.session.access_token,requestId,purpose:input.purpose,paymentMethod:"card",
         ...(input.planId?{planId:input.planId}:{}),...(input.packageId?{packageId:input.packageId}:{}),customer,
       }});
       if(!result.ok)throw new Error(result.message);
       if(!result.checkoutUrl)throw new Error("Flutterwave did not return a checkout URL.");
       return result;
     },
-    onSuccess:result=>window.location.assign(result.checkoutUrl),
-    onError:error=>setErrorText(error instanceof Error?error.message:"Checkout could not be started."),
+    onSuccess:result=>{checkoutRequestRef.current=null;window.location.assign(result.checkoutUrl);},
+    onError:error=>{const message=error instanceof Error?error.message:"Checkout could not be started.";if(!/may have accepted|may have created|outcome.*unknown|reconciliation|same checkout request/i.test(message))checkoutRequestRef.current=null;setErrorText(message);},
   });
 
   const cancel=useMutation({
