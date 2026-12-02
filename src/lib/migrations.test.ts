@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const migrationPath = resolve(process.cwd(), "db/migrations/0003_operations_engine.sql");
 const migration = readFileSync(migrationPath, "utf8");
-const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql", "0004_security_hardening.sql", "0005_invoker_role_check.sql", "0006_video_duration_model_range.sql", "0007_video_job_leases.sql", "0008_document_processing_limits.sql", "0009_ai_usage_metadata.sql"]
+const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql", "0004_security_hardening.sql", "0005_invoker_role_check.sql", "0006_video_duration_model_range.sql", "0007_video_job_leases.sql", "0008_document_processing_limits.sql", "0009_ai_usage_metadata.sql", "0010_private_challenge_policy.sql"]
   .map(file => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8")).join("\n");
 function collectSourceFiles(directory: string): string[] {
   return readdirSync(resolve(process.cwd(), directory), { withFileTypes: true }).flatMap(entry => {
