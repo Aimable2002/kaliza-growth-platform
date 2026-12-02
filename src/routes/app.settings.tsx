@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app/kit";
 import { supabase } from "@/lib/supabase";
 
-type Preferences = { lowBalance: boolean; campaignUpdates: boolean; paymentUpdates: boolean };
+type Preferences = { lowBalance: boolean; campaignUpdates: boolean; paymentUpdates: boolean; inAppEnabled: boolean; smsEnabled: boolean };
 
-const defaults: Preferences = { lowBalance: true, campaignUpdates: true, paymentUpdates: true };
+const defaults: Preferences = { lowBalance: true, campaignUpdates: true, paymentUpdates: true, inAppEnabled: true, smsEnabled: true };
 
 export const Route = createFileRoute("/app/settings")({
   head: () => ({ meta: [{ title: "Settings — Kaliza" }, { name: "description", content: "Manage your account and notification preferences." }] }),
@@ -31,14 +31,15 @@ function SettingsPage() {
     void (async () => {
       const [{ data }, stored] = await Promise.all([
         supabase.auth.getUser(),
-        Promise.resolve(typeof window !== "undefined" ? window.localStorage.getItem("kaliza.notificationPreferences") : null),
+        supabase.from("notification_preferences").select("low_balance,campaign_updates,payment_updates,in_app_enabled,sms_enabled").maybeSingle(),
       ]);
       if (!mounted) return;
       setName(String(data.user?.user_metadata?.["full_name"] ?? ""));
-      setPhone(String(data.user?.user_metadata?.["phone"] ?? ""));
-      if (stored) {
-        try { setPreferences({ ...defaults, ...JSON.parse(stored) as Partial<Preferences> }); } catch { /* retain safe defaults */ }
-      }
+      setPhone(String(data.user?.phone ?? ""));
+      if (stored.data) setPreferences({
+        lowBalance:stored.data.low_balance,campaignUpdates:stored.data.campaign_updates,paymentUpdates:stored.data.payment_updates,
+        inAppEnabled:stored.data.in_app_enabled,smsEnabled:stored.data.sms_enabled,
+      });
       setLoading(false);
     })();
     return () => { mounted = false; };
@@ -46,13 +47,23 @@ function SettingsPage() {
 
   async function save() {
     setSaving(true); setNotice(null); setError(null);
-    const { error: authError } = await supabase.auth.updateUser({ data: { full_name: name.trim(), phone: phone.trim() } });
+    const { error: authError } = await supabase.auth.updateUser({ data: { full_name: name.trim() } });
     if (authError) {
       setError("Account details could not be saved. Please try again.");
       setSaving(false);
       return;
     }
-    window.localStorage.setItem("kaliza.notificationPreferences", JSON.stringify(preferences));
+    const {data:userData}=await supabase.auth.getUser();
+    const {error:preferencesError}=await supabase.from("notification_preferences").upsert({
+      user_id:userData.user?.id,low_balance:preferences.lowBalance,campaign_updates:preferences.campaignUpdates,
+      payment_updates:preferences.paymentUpdates,in_app_enabled:preferences.inAppEnabled,sms_enabled:preferences.smsEnabled,
+      updated_at:new Date().toISOString(),
+    });
+    if(preferencesError){
+      setError("Account details were saved, but notification preferences could not be saved.");
+      setSaving(false);
+      return;
+    }
     setNotice("Your account details and notification preferences have been saved.");
     setSaving(false);
   }
@@ -78,6 +89,8 @@ function SettingsPage() {
           ["lowBalance", "Low advertising balance", "When funds approach the configured minimum."],
           ["campaignUpdates", "Campaign updates", "When campaigns launch, pause or need attention."],
           ["paymentUpdates", "Payments and withdrawals", "When deposits or withdrawal requests change status."],
+          ["inAppEnabled", "In-app notifications", "Show updates in your Kaliza notification inbox."],
+          ["smsEnabled", "SMS notifications", "Send eligible updates to your verified phone number through Bird."],
         ] as const).map(([key, title, description]) => (
           <div key={key} className="flex items-center justify-between gap-4 border-b border-border/60 pb-4">
             <div><p className="text-sm font-medium">{title}</p><p className="mt-1 text-xs text-muted-foreground">{description}</p></div>
