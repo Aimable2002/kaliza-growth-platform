@@ -87,7 +87,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const {data:file,error:fileError}=await admin.storage.from(bucket).download(artifact.storage_path);
       if(fileError||!file)throw new Error("The uploaded business document could not be downloaded.");
       const bytes=new Uint8Array(await file.arrayBuffer());
-      let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number;costSource:"provider"|"rate_estimate"};
+      let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number;costSource:"provider"|"estimated"};
       try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by,Number(config.ai_input_cost_per_million_usd),Number(config.ai_output_cost_per_million_usd));providerUsed=true;}
       catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
       if(extracted.costSource!=="provider")providerOutcomeUnknown=true;
