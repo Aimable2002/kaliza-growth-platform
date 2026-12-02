@@ -63,7 +63,7 @@ function BusinessPage() {
     },
   });
   const reviewKnowledge=useMutation({
-    mutationFn:async(input:{knowledgeId:string;status:"confirmed"|"assumption"|"needs_confirmation"|"rejected"})=>{
+    mutationFn:async(input:{knowledgeId:string;status:"confirmed"|"assumption"|"needs_confirmation"|"rejected"|"stale"})=>{
       const {data:session}=await supabase.auth.getSession();if(!session.session||!active)throw new Error("Sign in and select a business.");
       return reviewBusinessKnowledge({data:{accessToken:session.session.access_token,businessId:active.id,knowledgeId:input.knowledgeId,status:input.status}});
     },
