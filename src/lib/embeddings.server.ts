@@ -6,6 +6,7 @@ export type EmbeddingResult={
   requestId:string|null;
   inputTokens:number;
   providerCost:number;
+  costSource:"provider"|"estimated";
 };
 
 export async function createOpenRouterEmbedding(input:string,model:string,fallbackRate:number){
@@ -24,9 +25,9 @@ export async function createOpenRouterEmbedding(input:string,model:string,fallba
   const vector=payload.data?.[0]?.embedding;
   if(!Array.isArray(vector)||!vector.length||vector.some(value=>!Number.isFinite(value)))throw new Error("OpenRouter returned an invalid embedding vector.");
   const inputTokens=Number(payload.usage?.prompt_tokens??payload.usage?.total_tokens??Math.ceil(input.length/4));
-  const providerCost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0
-    ?payload.usage.cost:inputTokens*fallbackRate/1_000_000;
-  return {vector,model:payload.model??model,requestId:payload.id??null,inputTokens,providerCost} satisfies EmbeddingResult;
+  const costSource=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0?"provider":"estimated";
+  const providerCost=costSource==="provider"?Number(payload.usage?.cost):inputTokens*fallbackRate/1_000_000;
+  return {vector,model:payload.model??model,requestId:payload.id??null,inputTokens,providerCost,costSource} satisfies EmbeddingResult;
 }
 
 export function vectorLiteral(vector:number[]){
