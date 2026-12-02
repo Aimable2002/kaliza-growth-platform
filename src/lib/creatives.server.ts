@@ -18,7 +18,7 @@ function calculateCredits(cost:number,markup:number,creditValue:number){
 }
 type SerializableJson=string|number|boolean|null|SerializableJson[]|{[key:string]:SerializableJson};
 type OpenRouterImageModel={id:string;name?:string;supported_parameters:Record<string,SerializableJson>};
-type OpenRouterVideoModel={id:string;name?:string;generate_audio?:boolean;supported_durations?:number[];supported_resolutions?:string[];supported_aspect_ratios?:string[]};
+type OpenRouterVideoModel={id:string;name:string;generate_audio:boolean;supported_durations:number[];supported_resolutions:string[];supported_aspect_ratios:string[]};
 let imageModelCache:{models:OpenRouterImageModel[];expiresAt:number}|null=null;
 export async function fetchOpenRouterImageModels(){
   if(imageModelCache&&imageModelCache.expiresAt>Date.now())return imageModelCache.models;
@@ -196,7 +196,7 @@ async function fetchVideoModels(){
     const durations=Array.isArray(model["supported_durations"])?model["supported_durations"].filter((value):value is number=>typeof value==="number"):undefined;
     const resolutions=Array.isArray(model["supported_resolutions"])?model["supported_resolutions"].filter((value):value is string=>typeof value==="string"):undefined;
     const ratios=Array.isArray(model["supported_aspect_ratios"])?model["supported_aspect_ratios"].filter((value):value is string=>typeof value==="string"):undefined;
-    return [{id,...(typeof name==="string"?{name}:{}),...(generateAudio!==undefined?{generate_audio:generateAudio}:{}),...(durations?{supported_durations:durations}:{}),...(resolutions?{supported_resolutions:resolutions}:{}),...(ratios?{supported_aspect_ratios:ratios}:{})}];
+    return [{id,name:typeof name==="string"?name:id,generate_audio:generateAudio??false,supported_durations:durations??[],supported_resolutions:resolutions??[],supported_aspect_ratios:ratios??[]}];
   });
   videoModelCache={models,expiresAt:Date.now()+5*60*1000};
   return models;
