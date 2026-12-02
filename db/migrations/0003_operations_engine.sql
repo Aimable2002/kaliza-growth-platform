@@ -11,6 +11,7 @@ alter table public.platform_config
   add column if not exists ai_output_cost_per_million_usd numeric(18,8),
   add column if not exists ai_max_reservation_credits integer not null default 50 check (ai_max_reservation_credits > 0),
   add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 4),
+  add column if not exists campaign_default_duration_days integer not null default 7 check (campaign_default_duration_days between 1 and 90),
   add column if not exists ai_task_max_tokens integer not null default 1200 check (ai_task_max_tokens between 128 and 32000),
   add column if not exists agent_enabled boolean not null default false,
   add column if not exists payments_enabled boolean not null default false,
@@ -557,4 +558,67 @@ create policy "business owners delete their artifacts storage" on storage.object
   using (bucket_id='kaliza-business-artifacts' and exists(
     select 1 from public.businesses b where b.id::text=(storage.foldername(name))[1] and b.owner_id=auth.uid()
   ));
+
+
+
+-- Atomic campaign reservation: serialize all new reservations and withdrawals per business.
+create or replace function public.kaliza_reserve_campaign_budget(
+  p_business_id uuid,p_user_id uuid,p_name text,p_objective text,p_budget_minor bigint
+) returns uuid language plpgsql security definer set search_path=public as $$
+declare cfg public.platform_config%rowtype; v_owner uuid; available bigint; campaign_id uuid;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_budget_minor <= 0 then raise exception 'invalid campaign budget'; end if;
+  select owner_id,marketing_status into v_owner,available from public.businesses where id=p_business_id for update;
+  if not found or v_owner <> p_user_id then raise exception 'business access denied'; end if;
+  if (select marketing_status from public.businesses where id=p_business_id) = 'withdrawal_pending' then raise exception 'marketing is frozen for withdrawal'; end if;
+  select * into cfg from public.platform_config where id=true;
+  select coalesce(sum(case
+    when entry_type in ('net_allocation','adjustment','reservation_release') then amount_minor
+    when entry_type in ('reservation','ad_spend','withdrawal_freeze','withdrawal_paid') then -amount_minor
+    else 0 end),0)
+    into available from public.ledger_entries where business_id=p_business_id;
+  if available-p_budget_minor < cfg.min_active_balance_minor then raise exception 'insufficient advertising balance'; end if;
+  insert into public.campaigns(business_id,created_by,name,objective,status,budget_minor,currency,pause_reason)
+    values(p_business_id,p_user_id,p_name,p_objective,'pending_approval',p_budget_minor,cfg.currency,'provider_creation_pending')
+    returning id into campaign_id;
+  insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(p_business_id,'reservation',p_budget_minor,cfg.currency,'campaign-reserve:'||campaign_id::text,'Campaign lifetime budget reserved before Meta execution');
+  return campaign_id;
+end $$;
+revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,text,text,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_reserve_campaign_budget(uuid,uuid,text,text,bigint) to service_role;
+
+-- Admin-only withdrawal state transition. Payout itself remains manual and must be confirmed externally.
+create or replace function public.kaliza_admin_withdrawal_action(
+  p_withdrawal_id uuid,p_action text,p_admin_note text default null,p_payout_reference text default null
+) returns boolean language plpgsql security definer set search_path=public as $$
+declare w public.withdrawal_requests%rowtype; role_name text;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  select * into w from public.withdrawal_requests where id=p_withdrawal_id for update;
+  if not found then raise exception 'withdrawal not found'; end if;
+  if p_action='approve' and w.status in ('requested','reconciling') then
+    update public.withdrawal_requests set status='approved',approved_minor=requested_minor,admin_note=p_admin_note where id=w.id;
+  elsif p_action='processing' and w.status='approved' then
+    update public.withdrawal_requests set status='processing',admin_note=p_admin_note where id=w.id;
+  elsif p_action='reject' and w.status in ('requested','reconciling','approved') then
+    insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
+      values(w.business_id,'withdrawal_freeze',-w.requested_minor,w.currency,'withdrawal-release:'||w.id::text,'Withdrawal rejected; frozen amount released');
+    update public.withdrawal_requests set status='rejected',admin_note=p_admin_note,processed_at=now() where id=w.id;
+    update public.businesses set marketing_status='paused',updated_at=now() where id=w.business_id;
+  elsif p_action='paid' and w.status in ('approved','processing') then
+    insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
+      values
+        (w.business_id,'withdrawal_freeze',-w.requested_minor,w.currency,'withdrawal-release:'||w.id::text,'Withdrawal freeze cleared on confirmed payout'),
+        (w.business_id,'withdrawal_paid',coalesce(w.approved_minor,w.requested_minor),w.currency,'withdrawal-paid:'||w.id::text,'Manually processed payout confirmed by administrator');
+    update public.withdrawal_requests set status='paid',payout_reference=p_payout_reference,admin_note=p_admin_note,processed_at=now() where id=w.id;
+    update public.businesses set marketing_status='paused',updated_at=now() where id=w.business_id;
+  else
+    raise exception 'invalid withdrawal transition';
+  end if;
+  return true;
+end $$;
+revoke all on function public.kaliza_admin_withdrawal_action(uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.kaliza_admin_withdrawal_action(uuid,text,text,text) to service_role;
 
