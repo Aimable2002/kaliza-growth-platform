@@ -35,6 +35,7 @@ The repository reads local variables from `.environment` during local developmen
 ## Bird
 
 - `BIRD_API_KEY` — regional workspace API key (`bk_{region}_...`)
+- `BIRD_WORKSPACE_ID` — Bird workspace identifier used for workspace-scoped operations
 - `BIRD_BASE_URL` — matching regional host, e.g. `https://eu1.platform.bird.com`
 - `BIRD_SMS_ORIGINATOR` — sender ID/number approved for the destination country
 
