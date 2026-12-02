@@ -25,7 +25,7 @@ export const sendKalizaNotification=createServerFn({method:"POST"}).inputValidat
     title:data.title,body:data.body,idempotency_key:idempotencyKey,status:"sent",sent_at:new Date().toISOString(),
   }).select("id").single();
   if(insertError||!notice) throw new Error("Notification could not be saved.");
-  if(data.smsTo && process.env.KALIZA_NOTIFICATIONS_ENABLED==="true"){
+  if(data.smsTo && process.env["KALIZA_NOTIFICATIONS_ENABLED"]==="true"){
     try{
       const sent=await sendBirdSms({to:data.smsTo,body:data.body,idempotencyKey});
       await admin.from("notifications").insert({
