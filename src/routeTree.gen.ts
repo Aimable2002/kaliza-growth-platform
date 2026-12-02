@@ -25,6 +25,7 @@ import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppWalletRouteImport } from './routes/app.wallet'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
+import { Route as AppCreativesRouteImport } from './routes/app.creatives'
 import { Route as FlutterwaveWebhookRouteImport } from './routes/api.webhooks.flutterwave'
 
 const IndexRoute = IndexRouteImport.update({
@@ -92,6 +93,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCreativesRoute = AppCreativesRouteImport.update({
+  id: '/creatives',
+  path: '/creatives',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/app/wallet': typeof AppWalletRoute
   '/app/admin': typeof AppAdminRoute
   '/app/billing': typeof AppBillingRoute
+  '/app/creatives': typeof AppCreativesRoute
   '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
 }
@@ -188,6 +195,7 @@ export interface FileRouteTypes {
     | '/app/wallet'
     | '/app/admin'
     | '/app/billing'
+    | '/app/creatives'
     | '/api/webhooks/flutterwave'
     | '/app/'
   fileRoutesByTo: FileRoutesByTo
@@ -353,6 +361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/creatives': {
+      id: '/app/creatives'
+      path: '/creatives'
+      fullPath: '/app/creatives'
+      preLoaderRoute: typeof AppCreativesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/webhooks/flutterwave': {
       id: '/api/webhooks/flutterwave'
       path: '/api/webhooks/flutterwave'
@@ -373,6 +388,7 @@ interface AppRouteChildren {
   AppWalletRoute: typeof AppWalletRoute
   AppAdminRoute: typeof AppAdminRoute
   AppBillingRoute: typeof AppBillingRoute
+  AppCreativesRoute: typeof AppCreativesRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
@@ -386,6 +402,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppWalletRoute: AppWalletRoute,
   AppAdminRoute: AppAdminRoute,
   AppBillingRoute: AppBillingRoute,
+  AppCreativesRoute: AppCreativesRoute,
   AppIndexRoute: AppIndexRoute,
 }
 
