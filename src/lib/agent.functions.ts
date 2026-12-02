@@ -179,7 +179,7 @@ async function executeAgentTool(input:{
   throw new Error("Kaliza does not allow this tool.");
 }
 
-export const runBusinessAgent=createServerFn({method:"POST"})
+export const processBusinessAgentRequest=createServerFn({method:"POST"})
 .inputValidator(v=>agentSchema.parse(v))
 .handler(async ({data})=>{
   if(process.env["KALIZA_AGENT_ENABLED"]!=="true")return {ok:false as const,code:"disabled" as const,message:"The Kaliza agent is currently paused by the platform."};
@@ -199,7 +199,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   if(!config.agent_enabled)return {ok:false as const,code:"disabled" as const,message:"The agent is currently disabled by an administrator."};
 
   const [{data:existingTask},{data:knowledge}]=await Promise.all([
-    admin.from("agent_tasks").select("id,status,result_text,conversation_id").eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle(),
+    admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id").eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle(),
     admin.from("business_knowledge").select("category,knowledge_key,value,fact_status,confidence")
       .eq("business_id",business.id).in("fact_status",["confirmed","assumption","needs_confirmation"])
       .order("updated_at",{ascending:false}).limit(Number(config.ai_memory_recent_facts_limit)),
@@ -211,7 +211,14 @@ export const runBusinessAgent=createServerFn({method:"POST"})
       return {ok:false as const,code:"failed" as const,conversationId:existingTask.conversation_id,message:"The previous attempt failed. Send the message again to start a new task."};
     if(existingTask.status==="needs_attention")
       return {ok:false as const,code:"needs_attention" as const,conversationId:existingTask.conversation_id,message:"This task needs administrator reconciliation before it can be replayed. Send a new message to continue."};
-    return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed. Refresh the conversation in a moment."};
+    if(existingTask.status==="processing")
+      return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed. Refresh the conversation in a moment."};
+    if(existingTask.status==="queued"){
+      const {data:claimed,error:claimError}=await admin.from("agent_tasks").update({
+        status:"processing",claimed_at:new Date().toISOString(),updated_at:new Date().toISOString(),
+      }).eq("id",data.requestId).eq("status","queued").select("id").maybeSingle();
+      if(claimError||!claimed)return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed."};
+    }
   }
 
   let conversationId=data.conversationId??null;
@@ -269,11 +276,17 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   const reservationCredits=Math.max(1,Math.ceil(estimatedProviderCost*markup/creditValue));
   if(!Number.isFinite(reservationCredits)||reservationCredits>maxReservation)return {ok:false as const,code:"reservation_limit" as const,message:"This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy."};
 
-  const {error:taskError}=await admin.from("agent_tasks").insert({
-    id:data.requestId,business_id:business.id,user_id:user.id,conversation_id:conversationId,request_id:data.requestId,
-    status:"processing",input_text:latestUserMessage.content,reserved_credits:reservationCredits,
-  });
-  if(taskError)return {ok:false as const,code:"storage" as const,message:"The agent task could not be initialized. Try sending again."};
+  if(!existingTask){
+    const {error:taskError}=await admin.from("agent_tasks").insert({
+      id:data.requestId,business_id:business.id,user_id:user.id,conversation_id:conversationId,request_id:data.requestId,
+      status:"processing",input_text:latestUserMessage.content,reserved_credits:reservationCredits,claimed_at:new Date().toISOString(),
+    });
+    if(taskError)return {ok:false as const,code:"storage" as const,message:"The agent task could not be initialized. Try sending again."};
+  }else{
+    const {error:taskUpdateError}=await admin.from("agent_tasks").update({input_text:latestUserMessage.content,reserved_credits:reservationCredits,conversation_id:conversationId,updated_at:new Date().toISOString()})
+      .eq("id",data.requestId);
+    if(taskUpdateError)return {ok:false as const,code:"storage" as const,message:"The queued agent task could not be updated."};
+  }
 
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:user.id,p_business_id:business.id,p_task_id:data.requestId,p_amount:reservationCredits,
@@ -285,14 +298,21 @@ export const runBusinessAgent=createServerFn({method:"POST"})
       message:insufficient?"You've used your available AI credits. Add credits or wait for your daily allowance to reset.":"AI credits could not be reserved safely. Please try again."};
   }
 
-  const {error:userSaveError}=await admin.from("business_messages").insert({
-    conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"user",content:latestUserMessage.content,
-  });
-  if(userSaveError){
-    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"User message could not be persisted."});
-    await admin.from("agent_tasks").update({status:"failed",error_code:"message_storage",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
-    return {ok:false as const,code:"storage" as const,conversationId,message:"Your message could not be saved. No credits were consumed."};
+  let inputMessageId=existingTask?.input_message_id??null;
+  if(!inputMessageId){
+    const {data:userMessage,error:userSaveError}=await admin.from("business_messages").insert({
+      conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"user",content:latestUserMessage.content,
+    }).select("id").single();
+    if(userSaveError||!userMessage){
+      await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"User message could not be persisted."});
+      await admin.from("agent_tasks").update({status:"failed",error_code:"message_storage",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+      return {ok:false as const,code:"storage" as const,conversationId,message:"Your message could not be saved. No credits were consumed."};
+    }
+    inputMessageId=userMessage.id;
+    await admin.from("agent_tasks").update({input_message_id:inputMessageId}).eq("id",data.requestId);
   }
+
+  await admin.from("agent_tasks").update({reservation_id:reservationId}).eq("id",data.requestId);
 
   const toolResults:Record<string,unknown>[]=[];
   const toolCallsLog:Record<string,unknown>[]=[];
