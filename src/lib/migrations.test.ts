@@ -19,6 +19,7 @@ const allMigrations = [
   "0012_artifact_size_limit.sql",
   "0013_image_edit_provenance.sql",
   "0014_business_rate_limits.sql",
+  "0015_rate_limit_concurrency_leases.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
