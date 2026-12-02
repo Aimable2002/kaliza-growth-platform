@@ -1045,3 +1045,59 @@ alter table public.business_artifacts drop constraint if exists business_artifac
 alter table public.business_artifacts add constraint business_artifacts_processing_status_check
   check (processing_status in ('pending','processing','ready','failed','needs_attention'));
 
+
+
+alter table public.platform_config
+  add column if not exists campaign_optimizer_default_lookback_days integer not null default 7 check (campaign_optimizer_default_lookback_days between 1 and 30),
+  add column if not exists campaign_optimizer_default_min_clicks integer not null default 30 check (campaign_optimizer_default_min_clicks >= 1),
+  add column if not exists campaign_optimizer_default_max_frequency numeric(8,3) not null default 4 check (campaign_optimizer_default_max_frequency > 1),
+  add column if not exists campaign_optimizer_default_cooldown_hours integer not null default 12 check (campaign_optimizer_default_cooldown_hours between 1 and 168),
+  add column if not exists campaign_optimizer_default_min_results integer not null default 1 check (campaign_optimizer_default_min_results >= 1);
+
+create table if not exists public.campaign_optimization_policies (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  enabled boolean not null default false,
+  auto_pause_no_results boolean not null default false,
+  auto_pause_high_frequency boolean not null default false,
+  auto_pause_high_cost boolean not null default false,
+  auto_pause_daily_spend boolean not null default false,
+  lookback_days integer not null default 7 check (lookback_days between 1 and 30),
+  min_clicks integer not null default 30 check (min_clicks >= 1),
+  min_results integer not null default 1 check (min_results >= 1),
+  max_frequency numeric(8,3) not null default 4 check (max_frequency > 1),
+  max_cost_per_result_minor bigint check (max_cost_per_result_minor is null or max_cost_per_result_minor > 0),
+  max_daily_spend_minor bigint check (max_daily_spend_minor is null or max_daily_spend_minor > 0),
+  cooldown_hours integer not null default 12 check (cooldown_hours between 1 and 168),
+  last_action_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.campaign_optimization_policies enable row level security;
+grant select,insert,update on public.campaign_optimization_policies to authenticated;
+grant all on public.campaign_optimization_policies to service_role;
+create policy "owners read campaign optimization policies" on public.campaign_optimization_policies for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+create policy "owners insert campaign optimization policies" on public.campaign_optimization_policies for insert to authenticated
+  with check (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+create policy "owners update campaign optimization policies" on public.campaign_optimization_policies for update to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()))
+  with check (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.campaign_optimization_events (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  campaign_id uuid not null references public.campaigns(id) on delete cascade,
+  action text not null check (action in ('pause','budget_adjustment','recommendation')),
+  reason text not null,
+  metrics jsonb not null default '{}'::jsonb,
+  status text not null check (status in ('succeeded','failed','skipped')),
+  created_at timestamptz not null default now()
+);
+create index if not exists campaign_optimization_events_business_created_idx on public.campaign_optimization_events(business_id,created_at desc);
+alter table public.campaign_optimization_events enable row level security;
+grant select on public.campaign_optimization_events to authenticated;
+grant all on public.campaign_optimization_events to service_role;
+create policy "owners read campaign optimization events" on public.campaign_optimization_events for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+create policy "admins read campaign optimization events" on public.campaign_optimization_events for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+
