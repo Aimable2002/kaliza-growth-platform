@@ -147,13 +147,13 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
   const reference=`KZ-${data.requestId.replace(/-/g,"")}`;
   const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id")
     .eq("request_id",data.requestId).eq("user_id",user.id).maybeSingle();
-  const retryV4Checkout=async(paymentIntentId:string)=>{
+  const retryV4Checkout=async(paymentIntentId:string,providerReference:string)=>{
     const origin=process.env["KALIZA_APP_URL"]||"";
     if(!origin)throw new Error("KALIZA_APP_URL is required for payment redirects.");
     const redirectUrl=`${origin.replace(/\/$/,"")}/app/${data.purpose==="ad_deposit"?"wallet":"billing"}?payment=${paymentIntentId}`;
     const customer={...data.customer,email:user.email??""};
     let order:{orderId:string;checkoutUrl:string;status:string;raw:unknown};
-    try{order=await createFlutterwaveOrder({amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,email:customer.email,redirectUrl,paymentMethod:"card",customer:data.customer});}
+    try{order=await createFlutterwaveOrder({amount:amountDecimal(amountMinor,currencyPrecision),currency,reference:providerReference,email:customer.email,redirectUrl,paymentMethod:"card",customer:data.customer});}
     catch(error){
       const unknown=error instanceof ProviderRequestError&&error.outcomeUnknown;
       if(!unknown)await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",paymentIntentId);
@@ -175,10 +175,27 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
       throw new Error("Payment request id was already used for a different purchase.");
     if(existing.status==="processing"&&existing.checkout_url) return {ok:true as const,paymentIntentId:existing.id,checkoutUrl:existing.checkout_url,providerVersion:existing.provider_version};
     if(existing.status==="succeeded") throw new Error("This payment has already been completed. Refresh your wallet or billing page.");
-    if(existing.provider_version==="v4"&&["pending","processing"].includes(existing.status))return await retryV4Checkout(existing.id);
+    if(existing.provider_version==="v4"&&["pending","processing"].includes(existing.status))return await retryV4Checkout(existing.id,existing.reference);
     if(existing.provider_version==="v3"&&["pending","processing"].includes(existing.status))
       throw new Error("Flutterwave may have created this subscription checkout, but Kaliza cannot safely create another one. Contact support for reconciliation.");
     throw new Error("This payment request has already failed or requires reconciliation. Start a new checkout only after its provider status is confirmed.");
+  }
+  if(!existing){
+    let unresolvedQuery=admin.from("payment_intents").select("id,request_id,reference,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id")
+      .eq("user_id",user.id).eq("purpose",data.purpose).eq("amount_minor",amountMinor).eq("currency",currency)
+      .in("status",["pending","processing"]);
+    unresolvedQuery=data.businessId?unresolvedQuery.eq("business_id",data.businessId):unresolvedQuery.is("business_id",null);
+    unresolvedQuery=packageId?unresolvedQuery.eq("package_id",packageId):unresolvedQuery.is("package_id",null);
+    unresolvedQuery=planId?unresolvedQuery.eq("subscription_plan_id",planId):unresolvedQuery.is("subscription_plan_id",null);
+    const {data:unresolved,error:unresolvedError}=await unresolvedQuery.order("created_at",{ascending:false}).limit(2);
+    if(unresolvedError)throw new Error("Existing payment status could not be checked.");
+    if((unresolved??[]).length>1)throw new Error("More than one checkout is awaiting reconciliation. Contact support before starting another payment.");
+    const previous=unresolved?.[0];
+    if(previous){
+      if(previous.status==="processing"&&previous.checkout_url)return {ok:true as const,paymentIntentId:previous.id,checkoutUrl:previous.checkout_url,providerVersion:previous.provider_version};
+      if(previous.provider_version==="v4")return await retryV4Checkout(previous.id,previous.reference);
+      throw new Error("A previous subscription checkout may still be active. Contact support before starting another payment.");
+    }
   }
   const {data:intent,error:insertError}=await admin.from("payment_intents").insert({
     business_id:data.businessId??null,user_id:user.id,request_id:data.requestId,purpose:data.purpose,payment_method:"card",
