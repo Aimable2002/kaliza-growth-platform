@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
-import { notifyKalizaUser } from "./notifications.server";
+import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
 
 const authSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid()});
 const createSchema=authSchema.extend({
@@ -215,7 +215,7 @@ export async function syncMetaCampaignInsightsForBusiness(
   user:{id:string},
   businessId:string,
 ){
-  const {data:business}=await admin.from("businesses").select("id").eq("id",businessId).eq("owner_id",user.id).maybeSingle();
+  const {data:business}=await admin.from("businesses").select("id,owner_id").eq("id",businessId).eq("owner_id",user.id).maybeSingle();
   if(!business)throw new Error("Business access denied.");
   const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
     admin.from("campaigns").select("id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency").eq("business_id",businessId).not("provider_campaign_id","is",null),
@@ -275,6 +275,7 @@ export async function syncMetaCampaignInsightsForBusiness(
     }
   }
   await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).eq("business_id",businessId);
+  await notifyLowAdvertisingBalance(admin,businessId,business.owner_id);
   return {synced:allRows.length,completed};
 }
 
@@ -346,5 +347,10 @@ export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdm
     }
   }
   await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).not("provider_campaign_id","is",null);
+  const businessIds=[...new Set(campaigns.map(campaign=>campaign.business_id))];
+  if(businessIds.length){
+    const {data:businesses}=await admin.from("businesses").select("id,owner_id").in("id",businessIds);
+    for(const business of businesses??[])await notifyLowAdvertisingBalance(admin,business.id,business.owner_id);
+  }
   return {synced:allRows.length,completed,skipped:false};
 }
