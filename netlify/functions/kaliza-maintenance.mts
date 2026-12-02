@@ -1,6 +1,6 @@
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
 import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.server";
-import { syncAllMetaCampaignInsights } from "../../src/lib/campaigns.functions";
+import { syncAllMetaCampaignInsights, applyCampaignOptimizationPolicies } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 
@@ -22,10 +22,11 @@ export default async function maintenance(request: Request) {
       });
     } else {
       const meta = await syncAllMetaCampaignInsights(admin);
-      results["meta"] = meta;
+      const optimization = await applyCampaignOptimizationPolicies(admin);
+      results["meta"] = { sync: meta, optimization };
       await admin.from("integration_health").upsert({
         provider: "superclerk", status: "healthy", last_checked_at: checkedAt, last_success_at: checkedAt,
-        last_error_code: null, metadata: meta,
+        last_error_code: null, metadata: { sync: meta, optimization },
       });
     }
   } catch (error) {
