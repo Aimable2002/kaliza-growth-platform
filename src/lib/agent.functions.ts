@@ -321,7 +321,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   const latestUserMessage=[...data.messages].reverse().find(m=>m.role==="user");
   if(!latestUserMessage)return {ok:false as const,code:"invalid" as const,message:"Write a message before sending."};
 
-  const {data:prior}=await admin.from("business_messages").select("role,content")
+  const {data:prior}=await admin.from("business_messages").select("id,role,content")
     .eq("conversation_id",conversationId).eq("business_id",business.id).order("created_at",{ascending:true}).limit(Number(config.agent_max_conversation_messages));
   const profileContext=[
     "Business: "+business.name,business.business_type&&"Type: "+business.business_type,
@@ -346,7 +346,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     "- Be clear about tool outcomes, including failures and pending reconciliation.\n\n"+
     "BUSINESS PROFILE\n"+profileContext+"\n\nBUSINESS-SCOPED KNOWLEDGE\n"+(memoryContext||"No additional business knowledge has been recorded yet.")+
     "\n\nPLATFORM CURRENCY\n"+config.currency+" with "+config.currency_precision+" minor-unit decimal places.";
-  const history=(prior??[]).map(m=>({role:m.role,content:m.content}));
+  const history=(prior??[]).filter(m=>m.id!==existingTask?.input_message_id).map(m=>({role:m.role,content:m.content}));
   const messages:Record<string,unknown>[]=[{role:"system",content:system},...history,{role:"user",content:latestUserMessage.content}].slice(-(Number(config.agent_max_conversation_messages)+2));
   const estimatedInputTokens=Math.max(1,Math.ceil(messages.reduce((sum,m)=>sum+String(m["content"]??"").length,0)/4));
   const inputRate=Number(config.ai_input_cost_per_million_usd),outputRate=Number(config.ai_output_cost_per_million_usd),embeddingRate=Number(config.ai_embedding_cost_per_million_usd);
