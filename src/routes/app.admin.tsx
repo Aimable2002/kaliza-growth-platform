@@ -1082,7 +1082,7 @@ function AdminPage() {
                   id="artifact-size"
                   type="number"
                   min="1"
-                  max="50"
+                  max="20"
                   value={String(Number(maxArtifactSize) / 1048576)}
                   onChange={(e) =>
                     setMaxArtifactSize(String(Math.round(Number(e.target.value) * 1048576)))
