@@ -29,7 +29,7 @@ async function userFromToken(token: string) {
 export const createPaymentIntent = createServerFn({method:"POST"})
   .inputValidator(v=>paymentSchema.parse(v))
   .handler(async ({data})=>{
-    if(process.env.KALIZA_PAYMENTS_ENABLED!=="true") return {ok:false as const,message:"Payments are not enabled yet."};
+    if(process.env["KALIZA_PAYMENTS_ENABLED"]!=="true") return {ok:false as const,message:"Payments are not enabled yet."};
     const user=await userFromToken(data.accessToken);
     if(data.purpose==="ad_deposit" && !data.businessId) throw new Error("Select a business before funding advertising.");
     if(data.purpose==="ai_topup" && (!data.creditAmount || data.businessId)) throw new Error("Choose a valid AI credit top-up.");
@@ -58,8 +58,8 @@ export const createPaymentIntent = createServerFn({method:"POST"})
     if(insertError || !intent) throw new Error("The payment could not be initialized.");
     try{
       const {data:profile}=await admin.auth.admin.getUserById(user.id);
-      const fullName=String(profile.user?.user_metadata?.full_name??"Kaliza customer");
-      const origin=process.env.KALIZA_APP_URL||"";
+      const fullName=String(profile.user?.user_metadata?.["full_name"]??"Kaliza customer");
+      const origin=process.env["KALIZA_APP_URL"]||"";
       if(!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
       const result=await createFlutterwaveOrder({
         amount:data.amountMinor/100,currency:data.currency,reference,email:user.email??"",fullName,
