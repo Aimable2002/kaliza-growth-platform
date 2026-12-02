@@ -32,7 +32,7 @@ export const getAdminOperations=createServerFn({method:"POST"})
       .in("status",["reconciling","requested","approved","processing"]).order("requested_at",{ascending:true}).limit(50),
     admin.from("business_artifacts").select("id,business_id,uploaded_by,file_name,processing_status,provider_cost_usd,credits_charged,provider_usage_details,last_error,created_at,businesses(name)")
       .order("created_at",{ascending:false}).limit(12),
-    admin.from("payment_intents").select("id,user_id,business_id,purpose,amount_minor,currency,status,provider_version,provider_status,provider_order_id,provider_charge_id,reference,created_at,updated_at,businesses(name)")
+    admin.from("payment_intents").select("id,user_id,business_id,purpose,amount_minor,currency,currency_precision,status,provider_version,provider_status,provider_order_id,provider_charge_id,reference,created_at,updated_at,businesses(name)")
       .in("status",["pending","processing"]).order("created_at",{ascending:false}).limit(50),
   ]);
   for(const result of [health,tasks,usage,audit,withdrawals,artifacts,payments])if(result.error)throw new Error("Administrator operations data could not be loaded.");
