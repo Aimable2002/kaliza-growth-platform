@@ -423,7 +423,7 @@ function AdminPage() {
         {(operations.data?.tasks??[]).length?(
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.tasks??[]).map((task)=><div key={task.id} className="space-y-2 py-4">
-              <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-medium">{task.businesses?.name??"Business"} · {task.input_text.slice(0,100)}</p><StatusBadge status={task.status==="completed"?"active":task.status==="processing"?"pending":"failed"}>{task.status}</StatusBadge></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-medium">{task.businesses?.[0]?.name??"Business"} · {task.input_text.slice(0,100)}</p><StatusBadge status={task.status==="completed"?"active":task.status==="processing"?"pending":"failed"}>{task.status}</StatusBadge></div>
               <p className="text-xs text-muted-foreground">{new Date(task.created_at).toLocaleString()} · {task.actual_credits} credits · Provider cost {task.provider_cost_usd==null?"pending":("$"+Number(task.provider_cost_usd).toFixed(6))}</p>
               {Array.isArray(task.provider_usage_details)&&task.provider_usage_details.length>0&&<p className="text-xs text-muted-foreground">{task.provider_usage_details.map((component:any)=>`${component.component_type}: ${component.provider_model} · ${Number(component.provider_cost_usd??0).toFixed(6)}`).join("  |  ")}</p>}
               {task.error_code&&<p className="text-xs text-destructive">{task.error_code}</p>}
