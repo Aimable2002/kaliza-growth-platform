@@ -135,9 +135,9 @@ function WalletPage(){
     },
     onSuccess:async result=>{
       setWithdrawError(null);setWithdrawAmount("");
-      setWithdrawNotice(result.status==="reconciling"
-        ?"Request received. Marketing is frozen, but one or more Meta campaigns need manual pause reconciliation."
-        :"Request received. Marketing has been frozen and active campaigns were asked to pause.");
+      setWithdrawNotice(result.campaignsRequiringPause>0
+        ?"Request received. Marketing is frozen, but one or more Meta campaigns still need manual pause confirmation. An administrator must reconcile spend before payout."
+        :"Request received. Marketing is frozen and campaigns have been asked to pause. An administrator must reconcile delayed Meta spend before payout.");
       await qc.invalidateQueries({queryKey:["wallet",active?.id]});
       await qc.invalidateQueries({queryKey:["wallet-activity",active?.id]});
     },
