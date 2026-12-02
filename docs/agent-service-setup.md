@@ -21,6 +21,8 @@ Apply these migrations in numeric order before enabling the agent:
 7. `db/migrations/0007_video_job_leases.sql`
 8. `db/migrations/0008_document_processing_limits.sql`
 9. `db/migrations/0009_ai_usage_metadata.sql`
+10. `db/migrations/0010_private_challenge_policy.sql`
+11. `db/migrations/0011_rls_performance_hardening.sql`
 
 The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
 
