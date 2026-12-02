@@ -99,7 +99,8 @@ function completionUsage(payload:Completion,inputRate:number,outputRate:number){
   const output=Number(payload.usage?.completion_tokens??0);
   const cost=typeof payload.usage?.cost==="number"&&payload.usage.cost>0
     ?payload.usage.cost:(input*inputRate+output*outputRate)/1_000_000;
-  return {input,output,cost};
+  const known=Boolean(payload.usage&&(input>0||output>0||typeof payload.usage.cost==="number"));
+  return {input,output,cost,known};
 }
 
 async function settleAgentReservation(input:{
@@ -505,6 +506,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
     const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
     await recordOpenRouterHealth(admin,"healthy");
     const usage=completionUsage(first,inputRate,outputRate);
+    if(!usage.known)providerOutcomeUnknown=true;
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
     providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:first.model??"openrouter/auto",provider_request_id:first.id??null,input_tokens:usage.input,output_tokens:usage.output,provider_cost_usd:usage.cost}));
@@ -565,6 +567,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);
         await recordOpenRouterHealth(admin,"healthy");
         const secondUsage=completionUsage(second,inputRate,outputRate);
+        if(!secondUsage.known)providerOutcomeUnknown=true;
         totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
         lastModel=second.model??lastModel;
         providerUsageDetails.push(toJsonObject({component_type:"completion",provider_model:second.model??"openrouter/auto",provider_request_id:second.id??null,input_tokens:secondUsage.input,output_tokens:secondUsage.output,provider_cost_usd:secondUsage.cost}));
