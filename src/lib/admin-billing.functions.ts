@@ -41,7 +41,7 @@ export const createSubscriptionPlan=createServerFn({method:"POST"}).inputValidat
   const {admin,user}=await requireAdmin(data.accessToken);
   const amount=data.priceMinor/Math.pow(10,data.currencyPrecision);
   const providerPlan=await createFlutterwavePaymentPlan({
-    name:`Kaliza ${data.name}`,amount,currency:data.currency,interval:data.billingPeriod==="yearly"?"annually":"monthly",
+    name:`Kaliza ${data.name}`,amount,currency:data.currency,interval:data.billingPeriod==="yearly"?"yearly":"monthly",
   });
   const {data:plan,error}=await admin.from("subscription_plans").insert({
     code:data.code,name:data.name,description:data.description??null,price_minor:data.priceMinor,
