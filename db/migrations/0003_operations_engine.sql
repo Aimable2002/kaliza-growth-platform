@@ -1153,3 +1153,24 @@ create policy "owners read business knowledge review events" on public.business_
 create policy "admins read business knowledge review events" on public.business_knowledge_review_events for select to authenticated
   using (public.has_role(auth.uid(),'admin'));
 
+
+
+create or replace function public.kaliza_review_business_knowledge(
+  p_business_id uuid,p_knowledge_id uuid,p_actor_user_id uuid,p_new_status text,p_note text default null
+) returns boolean language plpgsql security definer set search_path=public as $$
+declare old_status text; owner_id uuid;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  if p_new_status not in ('confirmed','assumption','needs_confirmation','rejected') then raise exception 'invalid knowledge status'; end if;
+  select b.owner_id into owner_id from public.businesses b where b.id=p_business_id;
+  if owner_id is null or owner_id<>p_actor_user_id then raise exception 'business access denied'; end if;
+  select fact_status into old_status from public.business_knowledge where id=p_knowledge_id and business_id=p_business_id for update;
+  if not found then raise exception 'business knowledge not found'; end if;
+  update public.business_knowledge set fact_status=p_new_status,updated_at=now() where id=p_knowledge_id and business_id=p_business_id;
+  insert into public.business_knowledge_review_events(business_id,knowledge_id,actor_user_id,previous_status,new_status,note)
+    values(p_business_id,p_knowledge_id,p_actor_user_id,old_status,p_new_status,p_note);
+  return true;
+end $$;
+revoke all on function public.kaliza_review_business_knowledge(uuid,uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.kaliza_review_business_knowledge(uuid,uuid,uuid,text,text) to service_role;
+
