@@ -45,9 +45,12 @@ async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array,
   try{payload=await response.json() as typeof payload;}catch{throw new ArtifactProviderOutcomeUnknown("OpenRouter accepted document extraction but returned an unreadable response. Reserved credits remain held.");}
   const extracted=textFromResponse(payload);
   if(!extracted)throw new ArtifactProviderOutcomeUnknown("OpenRouter accepted document extraction but returned no usable text. Reserved credits remain held.");
-  return {text:extracted,requestId:payload.id??null,model:payload.model??"openrouter/auto",
-    inputTokens:Number(payload.usage?.input_tokens??Math.ceil(bytes.length/3)),outputTokens:Number(payload.usage?.output_tokens??Math.min(3000,Math.ceil(extracted.length/4))),
-    cost:typeof payload.usage?.cost==="number"?payload.usage.cost:null};
+  const inputTokens=Number(payload.usage?.input_tokens??Math.ceil(bytes.length/3));
+  const outputTokens=Number(payload.usage?.output_tokens??Math.min(maxOutputTokens,Math.ceil(extracted.length/4)));
+  const providerReportedCost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0;
+  const cost=providerReportedCost?Number(payload.usage?.cost):(inputTokens*inputRate+outputTokens*outputRate)/1_000_000;
+  return {text:extracted,requestId:payload.id??null,model:payload.model??"openrouter/auto",inputTokens,outputTokens,cost,
+    costSource:providerReportedCost?"provider" as const:"estimated" as const};
 }
 
 export async function processPendingBusinessArtifacts(admin:ReturnType<typeof getAdminClient>){
