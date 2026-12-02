@@ -188,7 +188,8 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
       }).eq("id",intent.id);
       if(updateError) throw new Error("The provider order was created but could not be recorded. Contact support before retrying.");
     }
-    await recordFlutterwaveHealth(admin,"healthy");\n    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
+    await recordFlutterwaveHealth(admin,"healthy");
+    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
   }catch(error){
     await recordFlutterwaveHealth(admin,"degraded",error instanceof Error?error.message:"Checkout failed");
     await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",intent.id);
