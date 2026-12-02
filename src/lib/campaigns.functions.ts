@@ -35,7 +35,7 @@ export const listBusinessCampaigns=createServerFn({method:"POST"})
 export const createMetaCampaign=createServerFn({method:"POST"})
 .inputValidator(v=>createSchema.parse(v))
 .handler(async ({data})=>{
-  if(process.env.KALIZA_META_EXECUTION_ENABLED!=="true") throw new Error("Meta campaign execution is disabled until the central connection is verified.");
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta campaign execution is disabled until the central connection is verified.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
   const [{data:business},{data:config}]=await Promise.all([
@@ -88,7 +88,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
 export const syncMetaCampaignInsights=createServerFn({method:"POST"})
 .inputValidator(authSchema)
 .handler(async ({data})=>{
-  if(process.env.KALIZA_META_EXECUTION_ENABLED!=="true") throw new Error("Meta connection is disabled.");
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true") throw new Error("Meta connection is disabled.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
@@ -102,13 +102,13 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
   });
   const rows=Array.isArray((output as {data?:unknown[]}).data)?(output as {data:Record<string,unknown>[]}).data:[];
   for(const row of rows){
-    const campaign=(campaigns??[]).find(c=>c.provider_campaign_id===String(row.campaign_id));
+    const campaign=(campaigns??[]).find(c=>c.provider_campaign_id===String(row["campaign_id"]));
     if(!campaign) continue;
-    const spend=Number(row.spend??0);
+    const spend=Number(row["spend"]??0);
     await admin.from("campaign_performance").upsert({
-      business_id:data.businessId,campaign_id:campaign.id,date:String(row.date_start??new Date().toISOString().slice(0,10)),
-      impressions:Number(row.impressions??0),reach:Number(row.reach??0),clicks:Number(row.clicks??0),
-      spend_minor:Math.round(spend*100),frequency:row.frequency==null?null:Number(row.frequency),raw_metrics:row,
+      business_id:data.businessId,campaign_id:campaign.id,date:String(row["date_start"]??new Date().toISOString().slice(0,10)),
+      impressions:Number(row["impressions"]??0),reach:Number(row["reach"]??0),clicks:Number(row["clicks"]??0),
+      spend_minor:Math.round(spend*100),frequency:row["frequency"]==null?null:Number(row["frequency"]),raw_metrics:row,
     },{onConflict:"campaign_id,date"});
   }
   await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).eq("business_id",data.businessId);
