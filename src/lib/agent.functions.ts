@@ -59,10 +59,9 @@ async function getUser(token:string){
 }
 
 async function recordOpenRouterHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
-  await admin.from("provider_health").upsert({
+  await admin.from("integration_health").upsert({
     provider:"openrouter",status,last_checked_at:new Date().toISOString(),
-    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error:null}:{last_error:(error??"OpenRouter request failed").slice(0,500)}),
-    updated_at:new Date().toISOString(),
+    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"openrouter_request_failed",metadata:{message:(error??"OpenRouter request failed").slice(0,500)}}),
   });
 }
 \nasync function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
