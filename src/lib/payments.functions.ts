@@ -60,8 +60,13 @@ async function attachProviderSubscription(admin:ReturnType<typeof getAdminClient
   const {data:profile}=await admin.auth.admin.getUserById(String(intent["user_id"]));
   const email=profile.user?.email;
   if(!email) return;
-  const {data:plan}=await admin.from("subscription_plans").select("id,flutterwave_plan_id").eq("id",intent["subscription_plan_id"]).maybeSingle();
+  const {data:plan}=await admin.from("subscription_plans").select("id,flutterwave_plan_id,currency_precision").eq("id",intent["subscription_plan_id"]).maybeSingle();
   if(!plan?.flutterwave_plan_id) return;
+  await admin.from("subscriptions").update({
+    provider_plan_id:String(plan.flutterwave_plan_id),customer_email:email,
+    currency:String(intent["currency"]),amount_minor:Number(intent["amount_minor"]),
+    currency_precision:Number(intent["currency_precision"]??plan.currency_precision??2),
+  }).eq("user_id",String(intent["user_id"])).eq("plan_id",String(plan.id)).eq("status","active");
   try{
     const subscriptions=await listFlutterwaveSubscriptions(email,String(plan.flutterwave_plan_id));
     const active=subscriptions.find(s=>String(s["status"]).toLowerCase()==="active"&&String(s["plan"])===String(plan.flutterwave_plan_id));
@@ -69,6 +74,7 @@ async function attachProviderSubscription(admin:ReturnType<typeof getAdminClient
     await admin.from("subscriptions").update({
       provider_subscription_id:String(active["id"]),provider_plan_id:String(plan.flutterwave_plan_id),
       customer_email:email,currency:String(intent["currency"]),amount_minor:Number(intent["amount_minor"]),
+      currency_precision:Number(intent["currency_precision"]??plan.currency_precision??2),
     }).eq("user_id",String(intent["user_id"])).eq("plan_id",String(plan.id)).eq("status","active");
   }catch(error){
     console.error("Could not link Flutterwave recurring subscription",error);
@@ -261,9 +267,9 @@ export async function handleFlutterwaveWebhook(request:Request){
     const amount=Number(tx["amount"]);
     const currency=String(tx["currency"]??"");
     if(!email||!Number.isFinite(amount)) return new Response("No subscription match",{status:200});
-    const {data:matches}=await admin.from("subscriptions").select("id,user_id,plan_id,provider_plan_id,currency,amount_minor,customer_email")
+    const {data:matches}=await admin.from("subscriptions").select("id,user_id,plan_id,provider_plan_id,currency,amount_minor,currency_precision,customer_email")
       .eq("customer_email",email).eq("currency",currency).in("status",["active","past_due"]);
-    const match=(matches??[]).find(s=>Math.abs(amount-amountDecimal(Number(s.amount_minor),2))<0.000001);
+    const match=(matches??[]).find(s=>Math.abs(amount-amountDecimal(Number(s.amount_minor),Number(s.currency_precision??2)))<0.000001);
     if(!match) return new Response("No subscription match",{status:200});
     const {data:renewed,error}=await admin.rpc("kaliza_apply_subscription_renewal",{p_subscription_id:match.id,p_provider_transaction_id:transactionId});
     if(error) return new Response("Subscription reconciliation required",{status:500});
