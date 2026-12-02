@@ -100,7 +100,7 @@ export async function generateBusinessImage(input:{
     if(!response.ok){providerOutcomeUnknown=response.status>=500;throw new Error("OpenRouter image generation failed ("+response.status+").");}
     providerOutcomeUnknown=true;
     let payload:{
-      model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number};
+      model?:string;usage?:{cost?:number,input_tokens?:number,output_tokens?:number,prompt_tokens?:number,completion_tokens?:number};
       data?:Array<{b64_json?:string;media_type?:string;url?:string}>;
     };
     try{payload=await response.json() as typeof payload;}catch{throw new Error("OpenRouter accepted the image request but returned an unreadable result. Credits remain reserved.");}
@@ -132,8 +132,8 @@ export async function generateBusinessImage(input:{
       needsAttention=calculated>Number(config.image_generation_max_reservation_credits);
       const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
         p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:payload.model??config.image_default_model,
-        p_provider_request_id:payload.id??null,p_input_tokens:Number(payload.usage?.input_tokens??0),
-        p_output_tokens:Number(payload.usage?.output_tokens??0),p_provider_cost_usd:providerCost,
+        p_provider_request_id:providerRequestId,p_input_tokens:Number(payload.usage?.input_tokens??payload.usage?.prompt_tokens??0),
+        p_output_tokens:Number(payload.usage?.output_tokens??payload.usage?.completion_tokens??0),p_provider_cost_usd:providerCost,
         p_retail_value_usd:providerCost*markup,p_task_type:"image_generation",
       });
       if(settleError)needsAttention=true;
@@ -145,12 +145,13 @@ export async function generateBusinessImage(input:{
       content_type:parsed.contentType,file_size_bytes:parsed.bytes.byteLength,
     });
     if(creativeError)needsAttention=true;
-    await admin.from("image_generation_jobs").update({
-      status:needsAttention?"needs_attention":"completed",provider_request_id:payload.id??null,
-      provider_model:payload.model??"openrouter/auto",provider_cost_usd:providerCost,actual_credits:actualCredits,
-      storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost or credit settlement requires administrator review.":null,
+    const {error:jobUpdateError}=await admin.from("image_generation_jobs").update({
+      status:needsAttention?"needs_attention":"completed",provider_request_id:providerRequestId,
+      provider_model:payload.model??config.image_default_model,provider_cost_usd:providerCost,actual_credits:actualCredits,
+      storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost, credit settlement or creative indexing requires administrator review.":null,
       updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
     }).eq("id",jobId);
+    if(jobUpdateError)throw new Error("The image was generated, but its job record could not be finalized.");
     await notifyKalizaUser({admin,userId,businessId,category:"creative",title:"Ad image generated",body:"Kaliza generated a new image and added it to this business's creative library.",idempotencyKey:"image:"+jobId+":ready"});
     return {creativeUrl:publicUrl,jobId,status:needsAttention?"needs_attention":"completed",creditsCharged:actualCredits,needsAttention};
   }catch(error){
