@@ -947,6 +947,7 @@ create table if not exists public.video_generation_jobs (
   user_id uuid not null references auth.users(id) on delete cascade,
   agent_task_id uuid references public.agent_tasks(id) on delete set null,
   reservation_id uuid references public.ai_credit_reservations(id) on delete set null,
+  source_creative_id uuid references public.business_creatives(id) on delete set null,
   idempotency_key text not null unique,
   provider_job_id text unique,
   polling_url text,
