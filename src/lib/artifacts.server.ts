@@ -64,6 +64,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
     let reservationId:string|null=null;
     let providerUsed=false;
     let providerOutcomeUnknown=false;
+    const usageDetails:Record<string,unknown>[]=[];
     let reservationSettled=false;
     try{
       const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
@@ -109,10 +110,11 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const actualCredits=Math.min(calculated,reservationCredits);
       let needsAttention=calculated>reservationCredits||providerOutcomeUnknown;
       if(!providerOutcomeUnknown){
-        const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
+        const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits_with_metadata",{
           p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:extracted.model,
           p_provider_request_id:extracted.requestId,p_input_tokens:inputTokens,p_output_tokens:outputTokens,
           p_provider_cost_usd:providerCost,p_retail_value_usd:retailValue,p_task_type:"artifact_processing",
+          p_metadata:{usage_components:usageDetails},
         });
         if(settleError)needsAttention=true;else reservationSettled=true;
       }
@@ -154,7 +156,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const requiresReview=providerUsed||providerOutcomeUnknown||reservationSettled||releaseFailed;
       await admin.from("business_artifacts").update({
         processing_status:requiresReview?"needs_attention":"failed",
-        last_error:(releaseFailed?"Reserved credits could not be released. ":message).slice(0,500),
+        last_error:(releaseFailed?"Reserved credits could not be released. ":message).slice(0,500),provider_usage_details:usageDetails,
         updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
       await notifyKalizaUser({
