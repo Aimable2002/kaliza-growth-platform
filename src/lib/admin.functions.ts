@@ -111,6 +111,11 @@ export const savePlatformConfig=createServerFn({method:"POST"})
   if(data.payments_enabled&&process.env["KALIZA_PAYMENTS_ENABLED"]!=="true")throw new Error("Payments cannot be enabled until the payment provider environment switch is enabled.");
   if(data.meta_execution_enabled&&process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta execution cannot be enabled until the Superclerk environment switch is enabled.");
   if(data.notifications_enabled&&process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true")throw new Error("Notifications cannot be enabled until the Bird environment switch is enabled.");
+  const {error:bucketError}=await admin.storage.updateBucket("business-artifacts",{
+    public:false,fileSizeLimit:data.business_artifact_max_size_bytes,
+    allowedMimeTypes:["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"],
+  });
+  if(bucketError)throw new Error("The business document storage limit could not be updated.");
   const {accessToken,...config}=data;
   const {error}=await admin.from("platform_config").update({...config,updated_at:new Date().toISOString()}).eq("id",true);
   if(error)throw new Error("Platform configuration could not be saved.");
