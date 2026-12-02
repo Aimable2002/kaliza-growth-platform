@@ -383,7 +383,7 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       const {data:publicData}=admin.storage.from(bucket).getPublicUrl(storagePath);
       const publicUrl=publicData.publicUrl;
       const cost=typeof status.usage?.cost==="number"?status.usage.cost:null;
-      let actualCredits=0,needsAttention=false;
+      let actualCredits=0,needsAttention=false,reservationSettled=false;
       if(cost===null){
         needsAttention=true;
       }else{
@@ -400,7 +400,7 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
           p_provider_request_id:status.generation_id??job.provider_job_id,p_input_tokens:0,p_output_tokens:0,
           p_provider_cost_usd:cost,p_retail_value_usd:cost*Number(config.ai_retail_markup),p_task_type:"video_generation",
         });
-        if(settleError)needsAttention=true;
+        if(settleError)needsAttention=true;else reservationSettled=true;
       }
       const {error:creativeError}=await admin.from("business_creatives").insert({
         business_id:job.business_id,created_by:job.user_id,agent_task_id:job.agent_task_id,video_job_id:job.id,
@@ -410,7 +410,7 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       });
       if(creativeError)needsAttention=true;
       const {error:jobUpdateError}=await admin.from("video_generation_jobs").update({
-        status:needsAttention?"needs_attention":"completed",provider_cost_usd:cost,actual_credits:actualCredits,
+        status:needsAttention?"needs_attention":"completed",provider_cost_usd:cost,actual_credits:reservationSettled?actualCredits:0,
         storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost, credit settlement or creative indexing requires administrator review.":null,
         claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
       }).eq("id",job.id).eq("claim_token",job.claim_token);
