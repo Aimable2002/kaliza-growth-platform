@@ -1,0 +1,118 @@
+# Kaliza operations and production setup
+
+This runbook separates repository implementation from external account configuration. A feature is not production-ready until its database migration, server credentials, provider connection and live workflow have all been verified.
+
+## Local secrets
+
+1. Copy `.environment.example` to `.environment`.
+2. Put local development secrets only in `.environment`.
+3. Keep `.environment` out of Git. Never put service-role keys, provider secrets or webhook secrets in source files or chat.
+4. The Vite configuration loads `.environment` for local development. Netlify does not read this local file.
+
+## Supabase
+
+Apply migrations in numeric order:
+
+- `db/migrations/0001_core.sql`
+- `db/migrations/0002_business_agent_memory.sql`
+- `db/migrations/0003_operations_engine.sql`
+- `db/migrations/0004_security_hardening.sql`
+- `db/migrations/0005_invoker_role_check.sql`
+- `db/migrations/0006_video_duration_model_range.sql`
+- `db/migrations/0007_video_job_leases.sql`
+- `db/migrations/0008_document_processing_limits.sql`
+- `db/migrations/0009_ai_usage_metadata.sql`
+- `db/migrations/0010_private_challenge_policy.sql`
+- `db/migrations/0011_rls_performance_hardening.sql`
+- `db/migrations/0012_artifact_size_limit.sql`
+- `db/migrations/0013_image_edit_provenance.sql`
+- `db/migrations/0014_business_rate_limits.sql`
+- `db/migrations/0015_rate_limit_concurrency_leases.sql`
+
+Verify that all migrations completed without errors. The migrations create the financial ledger, payment and subscription records, AI credit accounts and reservations, agent task/event tables, business memory and artifact records, notification preferences, phone verification, campaign reconciliation, creative library, storage buckets and RLS policies.
+
+In Supabase Auth → URL Configuration, allow the exact production domain and the Netlify deploy-preview domains used for testing. Confirm the email confirmation policy matches the intended signup experience.
+
+The browser publishable key is not a secret. The service-role key is a secret and must only be available to server functions.
+
+## Netlify environment variables
+
+Set server variables in Site configuration → Environment variables. Do not add secrets to source control.
+
+Required before any authenticated server workflow:
+
+- `VITE_SUPABASE_URL` (public browser configuration)
+- `VITE_SUPABASE_PUBLISHABLE_KEY` (public browser configuration)
+- `KALIZA_SUPABASE_URL`
+- `KALIZA_SUPABASE_PUBLISHABLE_KEY`
+- `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
+
+Provider variables:
+
+- `OPENROUTER_API_KEY`
+- `SUPERCLERK_API_KEY`
+- `SUPERCLERK_META_CONNECTION_ID`
+- `SUPERCLERK_META_AD_ACCOUNT_ID`
+- `SUPERCLERK_META_PAGE_ID`
+- `BIRD_API_KEY`
+- `BIRD_WORKSPACE_ID`
+- `BIRD_SMS_ORIGINATOR`
+- `FLUTTERWAVE_SECRET_KEY`
+- `FLUTTERWAVE_WEBHOOK_SECRET`
+- `FLUTTERWAVE_V3_BASE_URL`
+- `FLUTTERWAVE_BASE_URL`
+- `KALIZA_APP_URL`
+- `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
+
+Feature gates:
+
+- `KALIZA_AGENT_ENABLED=false`
+- `KALIZA_AGENT_BILLING_ENFORCED=false`
+- `KALIZA_META_EXECUTION_ENABLED=false`
+- `KALIZA_PAYMENTS_ENABLED=false`
+- `KALIZA_NOTIFICATIONS_ENABLED=false`
+
+Enable a feature only after its provider credentials, database migrations, webhook/signature checks, idempotency and live end-to-end tests have been verified. Both the environment gate and the matching `platform_config` switch must be enabled.
+
+## Provider setup
+
+### OpenRouter
+
+Configure the API key. The agent uses OpenRouter Auto Router for text inference. Image generation uses OpenRouter's image-generation tool. Video generation requires a concrete model because the OpenRouter video endpoint requires a model ID; an administrator selects one global default from the live OpenRouter video-model catalogue. Customers do not select models per task.
+
+### Superclerk / Meta
+
+Configure the central Superclerk connection, central ad account and Page. Keep Meta execution disabled until the central connection, permissions, account currency, campaign creation, pause, reporting and spend reconciliation are tested against a non-production budget.
+
+### Flutterwave
+
+Configure the server secret and webhook verification secret. Register the production webhook endpoint shown by the application. Test checkout, verified webhook, duplicate webhook delivery, top-up settlement, subscription renewal and cancellation before enabling payments.
+
+### Bird
+
+Configure the Bird workspace, API key and SMS originator. Users must verify their phone number with a Bird-delivered OTP before SMS alerts can be sent. In-app notification preferences are stored separately.
+
+## Scheduled maintenance
+
+The Netlify scheduled function `kaliza-maintenance-scheduled` runs every five minutes after a production deploy and invokes the protected `kaliza-maintenance` background function. The background worker reconciles Meta insights/spend, polls OpenRouter video jobs, processes business artifacts, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review. Set `KALIZA_APP_URL` and a long random `KALIZA_WORKER_SECRET` in Netlify. The background endpoint rejects calls without the shared secret.
+
+Scheduled functions are not verified by a branch build alone. After deploying to Netlify, confirm that the scheduled invocation runs and that the integration-health page records the provider results.
+
+## Release checks
+
+Before production enablement:
+
+1. Run `bun run lint`.
+2. Run `bun run test`.
+3. Run `bun run build`.
+4. Apply and verify all Supabase migrations.
+5. Test signup, email confirmation, login, recovery and business switching.
+6. Test business-scoped conversations and RLS using two unrelated businesses.
+7. Test AI credit reservation, insufficient balance, settlement, failure release and replay/idempotency.
+8. Test Flutterwave checkout and verified webhook replay.
+9. Test Meta campaign launch, pause, delayed spend reconciliation and withdrawal freeze.
+10. Test Bird phone verification and preference-aware notifications.
+11. Test image generation, asynchronous video completion and creative-library access.
+12. Confirm no feature gate is enabled while its required external configuration or migration is missing.
+
+A green local build does not prove provider credentials, Supabase migrations, Netlify schedules or live external workflows are working.

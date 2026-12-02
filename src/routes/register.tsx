@@ -7,7 +7,10 @@ export const Route = createFileRoute("/register")({
       { title: "Create your account — Kaliza" },
       { name: "description", content: "Create your Kaliza account and set up your business." },
       { property: "og:title", content: "Create your account — Kaliza" },
-      { property: "og:description", content: "Create your Kaliza account and set up your business." },
+      {
+        property: "og:description",
+        content: "Create your Kaliza account and set up your business.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

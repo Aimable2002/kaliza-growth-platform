@@ -3,7 +3,12 @@ import { calculateDeposit } from "@/lib/finance";
 
 describe("marketing fee deduction", () => {
   it("$10 at 2% gives $0.20 fee and $9.80 net allocation", () => {
-    expect(calculateDeposit(1000, 0.02)).toEqual({ grossMinor: 1000, feeRate: 0.02, feeMinor: 20, netMinor: 980 });
+    expect(calculateDeposit(1000, 0.02)).toEqual({
+      grossMinor: 1000,
+      feeRate: 0.02,
+      feeMinor: 20,
+      netMinor: 980,
+    });
   });
   it("fee plus net always equals gross", () => {
     const r = calculateDeposit(12345, 0.035);

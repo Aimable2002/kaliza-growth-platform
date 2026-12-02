@@ -4,7 +4,8 @@ type Tone = "light" | "dark" | "mono";
 
 /** Kaliza K symbol: a solid stem and lower leg, with the upper arm rising as a growth arrow. */
 export function KSymbol({ className, tone = "light" }: { className?: string; tone?: Tone }) {
-  const body = tone === "dark" ? "var(--cloud)" : tone === "mono" ? "currentColor" : "var(--midnight)";
+  const body =
+    tone === "dark" ? "var(--cloud)" : tone === "mono" ? "currentColor" : "var(--midnight)";
   const arrow = tone === "mono" ? "currentColor" : "var(--mint)";
   return (
     <svg viewBox="0 0 48 48" className={cn("h-8 w-8", className)} aria-hidden="true">
@@ -41,7 +42,12 @@ export function Logo({ className, tone = "light" }: { className?: string; tone?:
 
 export function AppIcon({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-grid h-14 w-14 place-items-center rounded-2xl bg-midnight shadow-lift", className)}>
+    <span
+      className={cn(
+        "inline-grid h-14 w-14 place-items-center rounded-2xl bg-midnight shadow-lift",
+        className,
+      )}
+    >
       <KSymbol tone="dark" className="h-[62%] w-[62%]" />
     </span>
   );
