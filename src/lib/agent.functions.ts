@@ -2,216 +2,372 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
+import { requiredEnv } from "./provider-http.server";
+import { runMetaTool, centralMetaAccountId } from "./superclerk.server";
+import { executeMetaTrafficCampaign, syncMetaCampaignInsightsForBusiness } from "./campaigns.functions";
+import type { TrafficCampaignInput } from "./campaigns.functions";
+import { notifyKalizaUser } from "./notifications.server";
+import { summariseLedger, formatMoney } from "./finance";
 
-const messageSchema = z.object({
-  role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(12000),
+const messageSchema=z.object({role:z.enum(["user","assistant"]),content:z.string().trim().min(1).max(12000)});
+const agentSchema=z.object({
+  accessToken:z.string().min(20),requestId:z.string().uuid(),businessId:z.string().uuid(),
+  conversationId:z.string().uuid().nullable().optional(),messages:z.array(messageSchema).min(1).max(16),
 });
-const agentSchema = z.object({
-  accessToken: z.string().min(20),
-  businessId: z.string().uuid(),
-  conversationId: z.string().uuid().nullable().optional(),
-  messages: z.array(messageSchema).min(1).max(16),
+const launchToolSchema=z.object({
+  name:z.string().trim().min(3).max(120),budgetMinor:z.number().int().positive(),
+  destinationUrl:z.string().url(),imageUrl:z.string().url(),headline:z.string().trim().min(3).max(40),
+  primaryText:z.string().trim().min(5).max(4096),
+  callToAction:z.enum(["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]).default("LEARN_MORE"),
+  specialAdCategory:z.enum(["NONE","EMPLOYMENT","FINANCIAL_PRODUCTS_SERVICES","HOUSING","ISSUES_ELECTIONS_POLITICS","ONLINE_GAMBLING_AND_GAMING"]).default("NONE"),
+  countryCode:z.string().regex(/^[A-Z]{2}$/),ageMin:z.number().int().min(18).max(65).default(18),ageMax:z.number().int().min(18).max(65).default(65),
+}).refine(v=>v.ageMax>=v.ageMin,{message:"Maximum age must be greater than or equal to minimum age."});
+const saveKnowledgeSchema=z.object({
+  category:z.string().trim().min(2).max(60),key:z.string().trim().min(2).max(100),
+  value:z.unknown(),factStatus:z.enum(["confirmed","assumption","needs_confirmation"]),
+  confidence:z.number().min(0).max(1).default(0.8),
 });
+const campaignListSchema=z.object({status:z.enum(["all","active","paused","completed","failed"]).default("all")});
+const pauseSchema=z.object({campaignId:z.string().uuid()});
 
-export const runBusinessAgent = createServerFn({ method: "POST" })
-  .inputValidator((value) => agentSchema.parse(value))
-  .handler(async ({ data }) => {
-    if (process.env["KALIZA_AGENT_ENABLED"] !== "true") {
-      return { ok: false as const, code: "disabled" as const, message: "The Kaliza agent is currently paused by the platform." };
-    }
-    if (process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true") {
-      return { ok: false as const, code: "billing_unavailable" as const, message: "AI credit enforcement is not enabled. Your business information remains saved." };
-    }
+type ToolCall={id:string;type?:string;function:{name:string;arguments:string}};
+type Completion={
+  id?:string;model?:string;
+  choices?:Array<{message?:{content?:string|null;tool_calls?:ToolCall[]}}>;
+  usage?:{prompt_tokens?:number;completion_tokens?:number;total_tokens?:number;cost?:number};
+};
 
-    const url = process.env["KALIZA_SUPABASE_URL"];
-    const publishableKey = process.env["KALIZA_SUPABASE_PUBLISHABLE_KEY"];
-    const openRouterKey = process.env["OPENROUTER_API_KEY"];
-    if (!url || !publishableKey || !openRouterKey) {
-      return { ok: false as const, code: "configuration" as const, message: "The agent service is missing server configuration." };
-    }
+const agentTools=[
+  {type:"function",function:{name:"list_campaigns",description:"Read this business's campaigns, status, budgets, last-synced performance and dates. Use before making claims about campaigns.",parameters:{type:"object",properties:{status:{type:"string",enum:["all","active","paused","completed","failed"]}},additionalProperties:false}}},
+  {type:"function",function:{name:"get_advertising_wallet",description:"Read the verified advertising wallet balance, campaign reservations, Meta spend and frozen withdrawal amounts.",parameters:{type:"object",properties:{},additionalProperties:false}}},
+  {type:"function",function:{name:"refresh_campaign_metrics",description:"Fetch current Meta campaign insights and reconcile provider spend into the advertising ledger. Use when the user asks for current or latest campaign results.",parameters:{type:"object",properties:{},additionalProperties:false}}},
+  {type:"function",function:{name:"pause_campaign",description:"Pause a specific active Meta campaign. Only call when the user explicitly asks to pause it or confirms a pause decision.",parameters:{type:"object",properties:{campaignId:{type:"string",format:"uuid"}},required:["campaignId"],additionalProperties:false}}},
+  {type:"function",function:{name:"save_business_knowledge",description:"Save a stable business fact, preference or owner decision explicitly stated by the user. Never save guesses as confirmed facts.",parameters:{type:"object",properties:{category:{type:"string"},key:{type:"string"},value:{},factStatus:{type:"string",enum:["confirmed","assumption","needs_confirmation"]},confidence:{type:"number",minimum:0,maximum:1}},required:["category","key","value","factStatus"],additionalProperties:false}}},
+  {type:"function",function:{name:"launch_traffic_campaign",description:"Launch a Facebook/Instagram traffic campaign only when the user explicitly asks to launch and the user has supplied or previously approved the exact total budget, destination URL, public image URL, headline, primary text and audience country. The campaign is budget-reserved and executed through the central Meta account. Never invent any required field.",parameters:{type:"object",properties:{name:{type:"string"},budgetMinor:{type:"integer",minimum:1,description:"Total campaign lifetime budget in the advertising wallet's minor currency units."},destinationUrl:{type:"string",format:"uri"},imageUrl:{type:"string",format:"uri"},headline:{type:"string",maxLength:40},primaryText:{type:"string"},callToAction:{type:"string",enum:["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]},specialAdCategory:{type:"string",enum:["NONE","EMPLOYMENT","FINANCIAL_PRODUCTS_SERVICES","HOUSING","ISSUES_ELECTIONS_POLITICS","ONLINE_GAMBLING_AND_GAMING"]},countryCode:{type:"string",minLength:2,maxLength:2},ageMin:{type:"integer",minimum:18,maximum:65},ageMax:{type:"integer",minimum:18,maximum:65}},required:["name","budgetMinor","destinationUrl","imageUrl","headline","primaryText","countryCode"],additionalProperties:false}}},
+];
 
-    const authClient = createClient(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: auth, error: authError } = await authClient.auth.getUser(data.accessToken);
-    if (authError || !auth.user) return { ok: false as const, code: "unauthorized" as const, message: "Your session has expired. Sign in again." };
-
-    const admin = getAdminClient();
-    const [{ data: business, error: businessError }, { data: config, error: configError }] = await Promise.all([
-      admin.from("businesses")
-        .select("id, owner_id, name, business_type, description, location, website, products, pricing, target_customers, goals, challenges, brand_preferences")
-        .eq("id", data.businessId).eq("owner_id", auth.user.id).maybeSingle(),
-      admin.from("platform_config")
-        .select("agent_enabled, ai_credit_value_usd, ai_retail_markup, ai_input_cost_per_million_usd, ai_output_cost_per_million_usd, ai_max_reservation_credits, ai_task_max_tokens")
-        .eq("id", true).single(),
-    ]);
-    if (businessError || !business) return { ok: false as const, code: "forbidden" as const, message: "This business is not available to your account." };
-    if (configError || !config) return { ok: false as const, code: "configuration" as const, message: "AI usage policy is unavailable." };
-    if (!config.agent_enabled) return { ok: false as const, code: "disabled" as const, message: "The agent is currently disabled by an administrator." };
-
-    const inputRate = Number(config.ai_input_cost_per_million_usd);
-    const outputRate = Number(config.ai_output_cost_per_million_usd);
-    const creditValue = Number(config.ai_credit_value_usd);
-    const markup = Number(config.ai_retail_markup);
-    const maxTokens = Number(config.ai_task_max_tokens);
-    const maxReservation = Number(config.ai_max_reservation_credits);
-    if (![inputRate, outputRate, creditValue, markup, maxTokens, maxReservation].every(Number.isFinite) ||
-      inputRate < 0 || outputRate < 0 || creditValue <= 0 || markup < 1 || maxTokens < 128 || maxReservation < 1) {
-      return { ok: false as const, code: "pricing_unconfigured" as const, message: "AI usage pricing is not configured. An administrator must configure provider rates, markup and credit value before inference can run." };
-    }
-
-    let conversationId = data.conversationId ?? null;
-    if (conversationId) {
-      const { data: existing } = await admin.from("business_conversations").select("id")
-        .eq("id", conversationId).eq("business_id", business.id).eq("user_id", auth.user.id).maybeSingle();
-      if (!existing) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to the selected business." };
-    } else {
-      const firstQuestion = data.messages.find((message) => message.role === "user")?.content ?? "Business growth conversation";
-      const { data: created, error } = await admin.from("business_conversations").insert({
-        business_id: business.id, user_id: auth.user.id, title: firstQuestion.slice(0, 90),
-      }).select("id").single();
-      if (error || !created) return { ok: false as const, code: "storage" as const, message: "The conversation could not be saved. Please try again." };
-      conversationId = created.id;
-    }
-
-    const latestUserMessage = [...data.messages].reverse().find((message) => message.role === "user");
-    if (!latestUserMessage) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
-
-    const [{ data: prior }, { data: knowledge }] = await Promise.all([
-      admin.from("business_messages").select("role, content").eq("conversation_id", conversationId)
-        .eq("business_id", business.id).order("created_at", { ascending: true }).limit(12),
-      admin.from("business_knowledge").select("category, knowledge_key, value, fact_status, confidence")
-        .eq("business_id", business.id).in("fact_status", ["confirmed", "assumption", "needs_confirmation"])
-        .order("updated_at", { ascending: false }).limit(60),
-    ]);
-
-    const profileContext = [
-      `Business: ${business.name}`,
-      business.business_type && `Type: ${business.business_type}`,
-      business.description && `Description: ${business.description}`,
-      business.location && `Location: ${business.location}`,
-      business.website && `Website: ${business.website}`,
-      business.products && `Products/services: ${business.products}`,
-      business.pricing && `Pricing: ${business.pricing}`,
-      business.target_customers && `Target customers: ${business.target_customers}`,
-      business.goals && `Goals: ${business.goals}`,
-      business.challenges && `Challenges: ${business.challenges}`,
-      business.brand_preferences && `Brand preferences: ${business.brand_preferences}`,
-    ].filter(Boolean).join("\n");
-    const memoryContext = (knowledge ?? []).map(item =>
-      `[${item.fact_status}; confidence ${item.confidence}] ${item.category}/${item.knowledge_key}: ${JSON.stringify(item.value)}`
-    ).join("\n");
-    const system = `You are Kaliza, the business-growth manager for the selected business. You are not a generic chatbot. Give practical, specific, honest guidance. Ask only one concise follow-up question when a missing fact materially changes the recommendation. Never claim that you launched, paused, changed, paid for, or measured a campaign unless a connected provider confirms it. Kaliza supports Facebook and Instagram advertising only. Do not promise sales or guaranteed results. Distinguish confirmed facts from assumptions and flag uncertain or stale knowledge. Never invent metrics, balances, provider connections, or campaign results. If the user asks for a campaign, develop a clear proposal; execution requires the connected Meta workflow, budget reservation and configured account. Keep responses readable and action-oriented.
-
-BUSINESS PROFILE
-${profileContext}
-
-BUSINESS-SCOPED KNOWLEDGE
-${memoryContext || "No additional verified business knowledge has been recorded yet."}`;
-
-    const history = (prior ?? []).map(item => ({ role: item.role, content: item.content }));
-    const messages = [{ role: "system", content: system }, ...history, { role: "user", content: latestUserMessage.content }].slice(-14);
-    const estimatedInputTokens = Math.max(1, Math.ceil(messages.reduce((sum, item) => sum + item.content.length, 0) / 4));
-    const estimatedProviderCost = (estimatedInputTokens * inputRate + maxTokens * outputRate) / 1_000_000;
-    const estimatedRetail = estimatedProviderCost * markup;
-    const reservationCredits = Math.max(1, Math.ceil(estimatedRetail / creditValue));
-    if (!Number.isFinite(reservationCredits) || reservationCredits > maxReservation) {
-      return { ok: false as const, code: "reservation_limit" as const, message: "This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the AI usage policy." };
-    }
-
-    const { error: userSaveError } = await admin.from("business_messages").insert({
-      conversation_id: conversationId, business_id: business.id, user_id: auth.user.id, role: "user", content: latestUserMessage.content,
-    });
-    if (userSaveError) return { ok: false as const, code: "storage" as const, conversationId, message: "Your message could not be saved. Please try again." };
-
-    const taskId = crypto.randomUUID();
-    const { data: reservationId, error: reserveError } = await admin.rpc("kaliza_reserve_ai_credits", {
-      p_user_id: auth.user.id, p_business_id: business.id, p_task_id: taskId, p_amount: reservationCredits,
-    });
-    if (reserveError || !reservationId) {
-      const insufficient = reserveError?.message?.toLowerCase().includes("insufficient");
-      return { ok: false as const, code: insufficient ? "insufficient_credits" as const : "credit_reservation" as const,
-        conversationId, message: insufficient ? "You've used your available AI credits. Add credits or wait for your daily allowance to reset." : "AI credits could not be reserved safely. Please try again." };
-    }
-
-    const releaseReservation = async (reason: string) => {
-      const { error } = await admin.rpc("kaliza_release_ai_credits", { p_reservation_id: reservationId, p_reason: reason });
-      if (error) console.error("AI credit release failed", reservationId, error.message);
-    };
-
-    let response: Response;
-    try {
-      response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openRouterKey}`, "Content-Type": "application/json",
-          ...(process.env["KALIZA_APP_URL"] ? { "HTTP-Referer": process.env["KALIZA_APP_URL"] } : {}),
-          "X-Title": "Kaliza",
-        },
-        body: JSON.stringify({
-          model: "openrouter/auto", messages, temperature: 0.4, max_tokens: maxTokens,
-          usage: { include: true },
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-    } catch {
-      await releaseReservation("OpenRouter request failed before a response was received.");
-      return { ok: false as const, code: "provider" as const, conversationId, message: "The AI service could not be reached. Your message is saved; no credits were consumed." };
-    }
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      console.error("OpenRouter request failed", response.status, detail.slice(0, 500));
-      await releaseReservation("OpenRouter returned an unsuccessful response.");
-      return { ok: false as const, code: "provider" as const, conversationId, message: "The AI service is temporarily unavailable. No credits were consumed." };
-    }
-
-    const payload = await response.json() as {
-      id?: string; model?: string;
-      choices?: Array<{ message?: { content?: string } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; cost?: number };
-    };
-    const reply = payload.choices?.[0]?.message?.content?.trim();
-    if (!reply) {
-      await releaseReservation("OpenRouter returned an empty response.");
-      return { ok: false as const, code: "empty" as const, conversationId, message: "The agent returned an empty response. No credits were consumed." };
-    }
-
-    const inputTokens = payload.usage?.prompt_tokens ?? estimatedInputTokens;
-    const outputTokens = payload.usage?.completion_tokens ?? 0;
-    const providerCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0
-      ? payload.usage.cost
-      : (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
-    const retailValue = providerCost * markup;
-    const actualCredits = providerCost === 0 ? 0 : Math.max(1, Math.ceil(retailValue / creditValue));
-    if (actualCredits > reservationCredits) {
-      await releaseReservation("Actual provider usage exceeded the pre-authorized credit reservation.");
-      console.error("AI usage exceeded reservation", { reservationCredits, actualCredits, providerCost, model: payload.model });
-      return { ok: false as const, code: "usage_limit" as const, conversationId, message: "This response exceeded the safe usage limit. No credits were consumed; please retry with a shorter request." };
-    }
-
-    const { data: assistantMessage, error: assistantSaveError } = await admin.from("business_messages").insert({
-      conversation_id: conversationId, business_id: business.id, user_id: auth.user.id, role: "assistant",
-      content: reply, provider_model: payload.model ?? "openrouter/auto", provider_request_id: payload.id ?? null,
-      input_tokens: inputTokens, output_tokens: outputTokens, provider_cost_usd: providerCost,
-    }).select("id").single();
-    if (assistantSaveError || !assistantMessage) {
-      await releaseReservation("Assistant response could not be persisted.");
-      console.error("Could not persist agent response", assistantSaveError?.message);
-      return { ok: false as const, code: "storage" as const, conversationId, message: "The response could not be saved. No credits were consumed." };
-    }
-
-    const { error: settlementError } = await admin.rpc("kaliza_settle_ai_credits", {
-      p_reservation_id: reservationId, p_actual_credits: actualCredits,
-      p_provider_model: payload.model ?? "openrouter/auto", p_provider_request_id: payload.id ?? null,
-      p_input_tokens: inputTokens, p_output_tokens: outputTokens,
-      p_provider_cost_usd: providerCost, p_retail_value_usd: retailValue, p_task_type: "business_agent",
-    });
-    if (settlementError) {
-      await admin.from("business_messages").delete().eq("id", assistantMessage.id);
-      await releaseReservation("AI credit settlement failed; response withheld.");
-      console.error("AI credit settlement failed", settlementError.message);
-      return { ok: false as const, code: "settlement" as const, conversationId, message: "The response could not be settled safely. No response was delivered; please try again." };
-    }
-
-    await admin.from("business_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
-    return { ok: true as const, conversationId, reply, creditsUsed: actualCredits };
+async function getUser(token:string){
+  const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error}=await client.auth.getUser(token);
+  if(error||!data.user)throw new Error("Your session has expired. Sign in again.");
+  return data.user;
+}
+async function openRouterCompletion(key:string,messages:Record<string,unknown>[],maxTokens:number,tools:boolean):Promise<Completion>{
+  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+    method:"POST",
+    headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
+    body:JSON.stringify({model:"openrouter/auto",messages,temperature:0.3,max_tokens:maxTokens,usage:{include:true},...(tools?{tools:agentTools,tool_choice:"auto"}:{tool_choice:"none"})}),
+    signal:AbortSignal.timeout(45000),
   });
+  if(!response.ok){
+    const detail=await response.text().catch(()=>"");
+    console.error("OpenRouter request failed",response.status,detail.slice(0,500));
+    throw new Error("The AI service is temporarily unavailable.");
+  }
+  return await response.json() as Completion;
+}
+function completionUsage(payload:Completion,inputRate:number,outputRate:number){
+  const input=Number(payload.usage?.prompt_tokens??0);
+  const output=Number(payload.usage?.completion_tokens??0);
+  const cost=typeof payload.usage?.cost==="number"&&payload.usage.cost>=0
+    ?payload.usage.cost:(input*inputRate+output*outputRate)/1_000_000;
+  return {input,output,cost};
+}
+
+async function executeAgentTool(input:{
+  name:string;args:unknown;admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;
+  conversationId:string;taskId:string;accessToken:string;currency:string;
+}):Promise<Record<string,unknown>>{
+  const {name,args,admin,userId,businessId,conversationId,taskId,accessToken,currency}=input;
+  if(name==="list_campaigns"){
+    const parsed=campaignListSchema.parse(args);
+    let query=admin.from("campaigns").select("id,name,objective,status,pause_reason,budget_minor,reserved_minor,currency,last_synced_at,created_at,campaign_performance(date,impressions,reach,clicks,spend_minor,results,result_type,frequency,cpc_minor,cost_per_result_minor)")
+      .eq("business_id",businessId).order("created_at",{ascending:false}).limit(30);
+    if(parsed.status!=="all")query=query.eq("status",parsed.status);
+    const {data,error}=await query;
+    if(error)throw new Error("Campaign records could not be loaded.");
+    return {campaigns:(data??[]).map(c=>({
+      id:c.id,name:c.name,status:c.status,objective:c.objective,pauseReason:c.pause_reason,
+      totalBudget:formatMoney(Number(c.budget_minor),c.currency),remainingReserved:formatMoney(Number(c.reserved_minor),c.currency),
+      lastSyncedAt:c.last_synced_at,createdAt:c.created_at,performance:c.campaign_performance??[],
+    }))};
+  }
+  if(name==="get_advertising_wallet"){
+    const {data,error}=await admin.from("ledger_entries").select("entry_type,amount_minor").eq("business_id",businessId);
+    if(error)throw new Error("Advertising wallet could not be loaded.");
+    const summary=summariseLedger(data??[]);
+    return {currency,available:formatMoney(summary.remainingMinor,currency),grossDeposits:formatMoney(summary.grossMinor,currency),
+      marketingFees:formatMoney(summary.feesMinor,currency),netAllocation:formatMoney(summary.netMinor,currency),
+      reserved:formatMoney(summary.reservedMinor,currency),confirmedMetaSpend:formatMoney(summary.spendMinor,currency),
+      withdrawalHolds:formatMoney(summary.frozenMinor,currency)};
+  }
+  if(name==="refresh_campaign_metrics"){
+    if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta reporting is disabled.");
+    return await syncMetaCampaignInsightsForBusiness(admin,{id:userId},businessId);
+  }
+  if(name==="pause_campaign"){
+    const parsed=pauseSchema.parse(args);
+    if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
+    const {data:campaign}=await admin.from("campaigns").select("id,name,status,provider_campaign_id").eq("id",parsed.campaignId).eq("business_id",businessId).maybeSingle();
+    if(!campaign)throw new Error("That campaign does not belong to the selected business.");
+    if(campaign.status==="paused")return {status:"already_paused",campaign:campaign.name};
+    if(campaign.status!=="active"||!campaign.provider_campaign_id)throw new Error("Only a confirmed active Meta campaign can be paused.");
+    await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},"agent:"+taskId+":pause:"+campaign.id);
+    const {error}=await admin.from("campaigns").update({status:"paused",pause_reason:"agent_requested",manually_paused:true,updated_at:new Date().toISOString()}).eq("id",campaign.id);
+    if(error)throw new Error("Meta confirmed the pause but Kaliza could not update its campaign record. Admin reconciliation is required.");
+    await notifyKalizaUser({admin,userId,businessId,category:"campaign",title:"Campaign paused",body:"Kaliza confirmed that "+campaign.name+" is paused in Meta.",idempotencyKey:"agent:"+taskId+":campaign-paused"});
+    return {status:"paused",campaign:campaign.name,providerConfirmed:true};
+  }
+  if(name==="save_business_knowledge"){
+    const parsed=saveKnowledgeSchema.parse(args);
+    if(JSON.stringify(parsed.value).length>5000)throw new Error("The saved business fact is too large.");
+    const {data:latest,error:readError}=await admin.from("business_knowledge").select("id,version,value,fact_status")
+      .eq("business_id",businessId).eq("category",parsed.category).eq("knowledge_key",parsed.key)
+      .order("version",{ascending:false}).limit(1).maybeSingle();
+    if(readError)throw new Error("Business knowledge could not be checked.");
+    if(latest&&JSON.stringify(latest.value)===JSON.stringify(parsed.value)&&latest.fact_status===parsed.factStatus)
+      return {saved:false,reason:"The same fact is already recorded.",version:latest.version};
+    const {data:saved,error}=await admin.from("business_knowledge").insert({
+      business_id:businessId,created_by:userId,category:parsed.category,knowledge_key:parsed.key,value:parsed.value,
+      confidence:parsed.confidence,fact_status:parsed.factStatus,source_type:"conversation",source_id:conversationId,
+      version:(latest?.version??0)+1,supersedes_id:latest?.id??null,
+    }).select("id,version,fact_status").single();
+    if(error||!saved)throw new Error("Business knowledge could not be saved.");
+    return {saved:true,version:saved.version,factStatus:saved.fact_status};
+  }
+  if(name==="launch_traffic_campaign"){
+    if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
+    const parsed=launchToolSchema.parse(args);
+    const campaignInput={accessToken,businessId,requestId:taskId,...parsed,countryCode:parsed.countryCode.toUpperCase()} as TrafficCampaignInput;
+    return await executeMetaTrafficCampaign(admin,{id:userId},campaignInput) as unknown as Record<string,unknown>;
+  }
+  throw new Error("Kaliza does not allow this tool.");
+}
+
+export const runBusinessAgent=createServerFn({method:"POST"})
+.inputValidator(v=>agentSchema.parse(v))
+.handler(async ({data})=>{
+  if(process.env["KALIZA_AGENT_ENABLED"]!=="true")return {ok:false as const,code:"disabled" as const,message:"The Kaliza agent is currently paused by the platform."};
+  if(process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true")return {ok:false as const,code:"billing_unavailable" as const,message:"AI credit enforcement is not enabled. Your business information remains saved."};
+  const openRouterKey=process.env["OPENROUTER_API_KEY"];
+  if(!openRouterKey)return {ok:false as const,code:"configuration" as const,message:"The agent service is missing its OpenRouter API key."};
+  const user=await getUser(data.accessToken);
+  const admin=getAdminClient();
+  const [{data:business,error:businessError},{data:config,error:configError}]=await Promise.all([
+    admin.from("businesses").select("id,owner_id,name,business_type,description,location,website,products,pricing,target_customers,goals,challenges,brand_preferences")
+      .eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
+    admin.from("platform_config").select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision")
+      .eq("id",true).single(),
+  ]);
+  if(businessError||!business)return {ok:false as const,code:"forbidden" as const,message:"This business is not available to your account."};
+  if(configError||!config)return {ok:false as const,code:"configuration" as const,message:"AI usage policy is unavailable."};
+  if(!config.agent_enabled)return {ok:false as const,code:"disabled" as const,message:"The agent is currently disabled by an administrator."};
+
+  const [{data:existingTask},{data:knowledge}]=await Promise.all([
+    admin.from("agent_tasks").select("id,status,result_text,conversation_id").eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle(),
+    admin.from("business_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+      .eq("business_id",business.id).in("fact_status",["confirmed","assumption","needs_confirmation"])
+      .order("updated_at",{ascending:false}).limit(60),
+  ]);
+  if(existingTask){
+    if(existingTask.status==="completed"&&existingTask.result_text)return {ok:true as const,conversationId:existingTask.conversation_id,reply:existingTask.result_text,creditsUsed:0,replayed:true};
+    return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed. Refresh the conversation in a moment."};
+  }
+
+  let conversationId=data.conversationId??null;
+  if(conversationId){
+    const {data:existing}=await admin.from("business_conversations").select("id")
+      .eq("id",conversationId).eq("business_id",business.id).eq("user_id",user.id).maybeSingle();
+    if(!existing)return {ok:false as const,code:"forbidden" as const,message:"This conversation does not belong to the selected business."};
+  }else{
+    const firstQuestion=data.messages.find(m=>m.role==="user")?.content??"Business growth conversation";
+    const {data:created,error}=await admin.from("business_conversations").insert({business_id:business.id,user_id:user.id,title:firstQuestion.slice(0,90)})
+      .select("id").single();
+    if(error||!created)return {ok:false as const,code:"storage" as const,message:"The conversation could not be saved."};
+    conversationId=created.id;
+  }
+  const latestUserMessage=[...data.messages].reverse().find(m=>m.role==="user");
+  if(!latestUserMessage)return {ok:false as const,code:"invalid" as const,message:"Write a message before sending."};
+
+  const {data:prior}=await admin.from("business_messages").select("role,content")
+    .eq("conversation_id",conversationId).eq("business_id",business.id).order("created_at",{ascending:true}).limit(12);
+  const profileContext=[
+    "Business: "+business.name,business.business_type&&"Type: "+business.business_type,
+    business.description&&"Description: "+business.description,business.location&&"Location: "+business.location,
+    business.website&&"Website: "+business.website,business.products&&"Products/services: "+business.products,
+    business.pricing&&"Pricing: "+business.pricing,business.target_customers&&"Target customers: "+business.target_customers,
+    business.goals&&"Goals: "+business.goals,business.challenges&&"Challenges: "+business.challenges,
+    business.brand_preferences&&"Brand preferences: "+business.brand_preferences,
+  ].filter(Boolean).join("\n");
+  const memoryContext=(knowledge??[]).map(item=>"["+item.fact_status+"; confidence "+item.confidence+"] "+item.category+"/"+item.knowledge_key+": "+JSON.stringify(item.value)).join("\n");
+  const system="You are Kaliza, the business-growth manager for the selected business. You are an agent that can inspect business data, manage Meta campaigns and maintain business knowledge—not a generic chatbot. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n"+
+    "You may execute tools only within this selected business. Never use information from another business. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n"+
+    "EXECUTION RULES\n"+
+    "- Use list_campaigns and get_advertising_wallet before making claims about campaign status or available advertising funds.\n"+
+    "- Use refresh_campaign_metrics when the user asks for current/latest results; clearly identify the date range returned.\n"+
+    "- Pause a campaign only when the user explicitly asks to pause it.\n"+
+    "- Launch a traffic campaign only when the user explicitly requests launch and you already have an explicit total budget, destination URL, public HTTPS image URL, headline, primary text and audience country. The budgetMinor is in "+config.currency+" minor units (precision "+config.currency_precision+"); convert the user's stated major-unit amount accordingly.\n"+
+    "- Never invent an image URL, landing page, budget, target country, product price or performance metric. If any required campaign input is missing, ask for it rather than calling the launch tool.\n"+
+    "- The current builder supports standard traffic campaigns only. If the campaign falls under employment, financial services, housing, politics or another special category, do not launch it through the standard workflow.\n"+
+    "- Save stable business facts only when explicitly stated or corrected by the owner. Use confirmed for direct owner statements, assumption only for clearly labelled hypotheses, and needs_confirmation for uncertain facts. Do not silently overwrite history.\n"+
+    "- Be clear about tool outcomes, including failures and pending reconciliation.\n\n"+
+    "BUSINESS PROFILE\n"+profileContext+"\n\nBUSINESS-SCOPED KNOWLEDGE\n"+(memoryContext||"No additional business knowledge has been recorded yet.")+
+    "\n\nPLATFORM CURRENCY\n"+config.currency+" with "+config.currency_precision+" minor-unit decimal places.";
+  const history=(prior??[]).map(m=>({role:m.role,content:m.content}));
+  const messages:Record<string,unknown>[]=[{role:"system",content:system},...history,{role:"user",content:latestUserMessage.content}].slice(-14);
+  const estimatedInputTokens=Math.max(1,Math.ceil(messages.reduce((sum,m)=>sum+String(m["content"]??"").length,0)/4));
+  const inputRate=Number(config.ai_input_cost_per_million_usd),outputRate=Number(config.ai_output_cost_per_million_usd);
+  const creditValue=Number(config.ai_credit_value_usd),markup=Number(config.ai_retail_markup);
+  const maxTokens=Number(config.ai_task_max_tokens),maxReservation=Number(config.ai_max_reservation_credits);
+  if(![inputRate,outputRate,creditValue,markup,maxTokens,maxReservation].every(Number.isFinite)||
+    inputRate<=0||outputRate<=0||creditValue<=0||markup<1||maxTokens<128||maxReservation<1){
+    return {ok:false as const,code:"pricing_unconfigured" as const,message:"AI usage pricing is not configured. An administrator must configure positive provider rates, markup and credit value."};
+  }
+  const estimatedProviderCost=(estimatedInputTokens*2*inputRate+maxTokens*outputRate)/1_000_000;
+  const reservationCredits=Math.max(1,Math.ceil(estimatedProviderCost*markup/creditValue));
+  if(!Number.isFinite(reservationCredits)||reservationCredits>maxReservation)return {ok:false as const,code:"reservation_limit" as const,message:"This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy."};
+
+  const {error:taskError}=await admin.from("agent_tasks").insert({
+    id:data.requestId,business_id:business.id,user_id:user.id,conversation_id:conversationId,request_id:data.requestId,
+    status:"processing",input_text:latestUserMessage.content,reserved_credits:reservationCredits,
+  });
+  if(taskError)return {ok:false as const,code:"storage" as const,message:"The agent task could not be initialized. Try sending again."};
+
+  const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
+    p_user_id:user.id,p_business_id:business.id,p_task_id:data.requestId,p_amount:reservationCredits,
+  });
+  if(reserveError||!reservationId){
+    await admin.from("agent_tasks").update({status:"failed",error_code:"credit_reservation",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    const insufficient=reserveError?.message?.toLowerCase().includes("insufficient");
+    return {ok:false as const,code:insufficient?"insufficient_credits" as const:"credit_reservation" as const,conversationId,
+      message:insufficient?"You've used your available AI credits. Add credits or wait for your daily allowance to reset.":"AI credits could not be reserved safely. Please try again."};
+  }
+
+  const {error:userSaveError}=await admin.from("business_messages").insert({
+    conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"user",content:latestUserMessage.content,
+  });
+  if(userSaveError){
+    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"User message could not be persisted."});
+    await admin.from("agent_tasks").update({status:"failed",error_code:"message_storage",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:false as const,code:"storage" as const,conversationId,message:"Your message could not be saved. No credits were consumed."};
+  }
+
+  const toolResults:Record<string,unknown>[]=[];
+  const toolCallsLog:Record<string,unknown>[]=[];
+  let totalInputTokens=0,totalOutputTokens=0,totalProviderCost=0;
+  let firstProviderRequestId:string|null=null,lastModel="openrouter/auto";
+  let reply="";
+  const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
+  try{
+    const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
+    const usage=completionUsage(first,inputRate,outputRate);
+    totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
+    firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
+    const assistant=first.choices?.[0]?.message;
+    const calls=(assistant?.tool_calls??[]).slice(0,3);
+    if(calls.length){
+      messages.push({role:"assistant",content:assistant?.content??null,tool_calls:calls});
+      for(const call of calls){
+        const eventKey="agent:"+data.requestId+":"+call.id;
+        const {data:existingEvent}=await admin.from("agent_task_events").select("status,output,error_message").eq("idempotency_key",eventKey).maybeSingle();
+        if(existingEvent?.status==="succeeded"&&existingEvent.output){
+          const output=existingEvent.output as Record<string,unknown>;
+          toolResults.push({tool:call.function.name,output});
+          messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
+          continue;
+        }
+        let parsedArgs:unknown={};
+        try{parsedArgs=JSON.parse(call.function.arguments||"{}");}
+        catch{parsedArgs={};}
+        if(!existingEvent){
+          const {error:eventInsertError}=await admin.from("agent_task_events").insert({
+            task_id:data.requestId,business_id:business.id,tool_name:call.function.name,status:"running",input:parsedArgs,idempotency_key:eventKey,
+          });
+          if(eventInsertError)throw new Error("Agent tool execution could not be recorded safely.");
+        }else{
+          await admin.from("agent_task_events").update({status:"running",error_message:null,started_at:new Date().toISOString(),completed_at:null})
+            .eq("idempotency_key",eventKey);
+        }
+        try{
+          const output=await executeAgentTool({
+            name:call.function.name,args:parsedArgs,admin,userId:user.id,businessId:business.id,
+            conversationId,taskId:data.requestId,accessToken:data.accessToken,currency:config.currency,
+          });
+          await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
+          toolResults.push({tool:call.function.name,output});
+          toolCallsLog.push({tool:call.function.name,status:"succeeded",output});
+          messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
+        }catch(error){
+          const message=error instanceof Error?error.message:"Tool execution failed.";
+          await admin.from("agent_task_events").update({status:"failed",error_message:message,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
+          const output={error:message};
+          toolResults.push({tool:call.function.name,output});
+          toolCallsLog.push({tool:call.function.name,status:"failed",error:message});
+          messages.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(output)});
+        }
+      }
+      try{
+        const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);
+        const secondUsage=completionUsage(second,inputRate,outputRate);
+        totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
+        lastModel=second.model??lastModel;
+        reply=second.choices?.[0]?.message?.content?.trim()??"";
+      }catch(error){
+        console.error("Agent final synthesis failed after tool execution",error);
+      }
+    }else{
+      reply=assistant?.content?.trim()??"";
+    }
+  }catch(error){
+    const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"OpenRouter or agent orchestration failed before a completed response."});
+    if(releaseError)console.error("AI credit release failed",releaseError.message);
+    await admin.from("agent_tasks").update({status:"failed",error_code:"provider_or_tool",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    console.error("Agent execution failed",error);
+    return {ok:false as const,code:"provider" as const,conversationId,message:"Kaliza could not complete this request. Any unused reserved credits were returned."};
+  }
+
+  if(!reply){
+    if(toolResults.length)reply=toolResults.map(item=>String(item.tool)+": "+JSON.stringify(item.output)).join("\n");
+    else{
+      await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"OpenRouter returned an empty response."});
+      await admin.from("agent_tasks").update({status:"failed",error_code:"empty_response",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+      return {ok:false as const,code:"empty" as const,conversationId,message:"The agent returned an empty response. No credits were consumed."};
+    }
+  }
+
+  const retailValue=totalProviderCost*markup;
+  const calculatedCredits=totalProviderCost===0?0:Math.max(1,Math.ceil(retailValue/creditValue));
+  const overrun=calculatedCredits>reservationCredits;
+  const actualCredits=Math.min(calculatedCredits,reservationCredits);
+  const {data:assistantMessage,error:assistantError}=await admin.from("business_messages").insert({
+    conversation_id:conversationId,business_id:business.id,user_id:user.id,task_id:data.requestId,role:"assistant",
+    content:reply,provider_model:lastModel,provider_request_id:firstProviderRequestId,
+    input_tokens:totalInputTokens,output_tokens:totalOutputTokens,provider_cost_usd:totalProviderCost,
+  }).select("id").single();
+  if(assistantError||!assistantMessage){
+    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Assistant response could not be persisted."});
+    await admin.from("agent_tasks").update({status:"failed",error_code:"response_storage",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:false as const,code:"storage" as const,conversationId,message:"The response could not be saved. No credits were consumed."};
+  }
+
+  const {error:settlementError}=await admin.rpc("kaliza_settle_ai_credits",{
+    p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:lastModel,
+    p_provider_request_id:firstProviderRequestId,p_input_tokens:totalInputTokens,p_output_tokens:totalOutputTokens,
+    p_provider_cost_usd:totalProviderCost,p_retail_value_usd:retailValue,p_task_type:"business_agent",
+  });
+  if(settlementError){
+    await admin.from("agent_tasks").update({status:"needs_attention",error_code:"settlement",result_text:reply,tool_calls:toolCallsLog,
+      provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString()}).eq("id",data.requestId);
+    return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
+  }
+
+  await admin.from("agent_tasks").update({
+    status:overrun?"needs_attention":"completed",result_text:reply,tool_calls:toolCallsLog,
+    actual_credits:actualCredits,provider_model:lastModel,provider_request_id:firstProviderRequestId,
+    provider_cost_usd:totalProviderCost,input_tokens:totalInputTokens,output_tokens:totalOutputTokens,
+    error_code:overrun?"usage_overrun":null,updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
+  }).eq("id",data.requestId);
+  await admin.from("business_conversations").update({updated_at:new Date().toISOString()}).eq("id",conversationId);
+  return {ok:true as const,conversationId,reply,creditsUsed:actualCredits,actions:toolCallsLog,needsAttention:overrun};
+});
