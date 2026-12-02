@@ -34,8 +34,8 @@ function SettingsPage() {
         Promise.resolve(typeof window !== "undefined" ? window.localStorage.getItem("kaliza.notificationPreferences") : null),
       ]);
       if (!mounted) return;
-      setName(String(data.user?.user_metadata?.full_name ?? ""));
-      setPhone(String(data.user?.user_metadata?.phone ?? ""));
+      setName(String(data.user?.user_metadata?.["full_name"] ?? ""));
+      setPhone(String(data.user?.user_metadata?.["phone"] ?? ""));
       if (stored) {
         try { setPreferences({ ...defaults, ...JSON.parse(stored) as Partial<Preferences> }); } catch { /* retain safe defaults */ }
       }
