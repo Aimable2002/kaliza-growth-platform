@@ -582,7 +582,9 @@ begin
   update public.campaigns set status='paused',pause_reason='withdrawal_request',updated_at=now()
     where business_id=p_business_id and status='active' and manually_paused=false;
   return request_id;
-end $$;
+end $;
+revoke all on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) to service_role;
 revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) from public,anon,authenticated;
 grant execute on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) to service_role;
 
