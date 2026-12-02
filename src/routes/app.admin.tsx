@@ -8,134 +8,205 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
 
-type Config = { currency: string; marketing_fee_rate: number; min_deposit_minor: number; min_active_balance_minor: number };
+type Config = {
+  currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
+  daily_free_ai_credits:number;ai_credit_value_usd:number;ai_retail_markup:number;
+  ai_input_cost_per_million_usd:number|null;ai_output_cost_per_million_usd:number|null;
+  ai_max_reservation_credits:number;ai_task_max_tokens:number;server_timezone:string;
+  agent_enabled:boolean;payments_enabled:boolean;meta_execution_enabled:boolean;notifications_enabled:boolean;
+  campaign_default_duration_days:number;meta_currency_minor_unit_factor:number;
+};
 
 export const Route = createFileRoute("/app/admin")({
-  head: () => ({ meta: [{ title: "Admin control centre — Kaliza" }, { name: "description", content: "Platform operations and configurable financial policy." }] }),
+  head: () => ({ meta: [{ title: "Admin control centre — Kaliza" }, { name: "description", content: "Platform operations and configurable commercial policy." }] }),
   component: AdminPage,
 });
 
 function AdminPage() {
-  const qc = useQueryClient();
-  const access = useQuery({
-    queryKey: ["admin-access"],
-    queryFn: async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return false;
-      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
-      if (error) throw error;
-      return (data ?? []).some((item) => item.role === "admin");
+  const qc=useQueryClient();
+  const access=useQuery({
+    queryKey:["admin-access"],
+    queryFn:async()=>{
+      const {data:auth}=await supabase.auth.getUser();
+      if(!auth.user) return false;
+      const {data,error}=await supabase.from("user_roles").select("role").eq("user_id",auth.user.id);
+      if(error) throw error;
+      return (data??[]).some(item=>item.role==="admin");
     },
   });
-  const config = useQuery({
-    queryKey: ["admin-platform-config"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("platform_config")
-        .select("currency, marketing_fee_rate, min_deposit_minor, min_active_balance_minor").eq("id", true).single();
-      if (error) throw error;
+  const config=useQuery({
+    queryKey:["admin-platform-config"],enabled:access.data===true,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("platform_config")
+        .select("currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,meta_currency_minor_unit_factor")
+        .eq("id",true).single();
+      if(error) throw error;
       return data as Config;
     },
   });
-  const metrics = useQuery({
-    queryKey: ["admin-overview"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const [businesses, deposits] = await Promise.all([
-        supabase.from("businesses").select("id", { count: "exact", head: true }),
-        supabase.from("deposits").select("id", { count: "exact", head: true }).eq("status", "pending"),
+  const metrics=useQuery({
+    queryKey:["admin-overview"],enabled:access.data===true,
+    queryFn:async()=>{
+      const [businesses,payments,withdrawals]=await Promise.all([
+        supabase.from("businesses").select("id",{count:"exact",head:true}),
+        supabase.from("payment_intents").select("id",{count:"exact",head:true}).in("status",["pending","processing"]),
+        supabase.from("withdrawal_requests").select("id",{count:"exact",head:true}).in("status",["requested","reconciling","approved","processing"]),
       ]);
-      if (businesses.error || deposits.error) throw new Error("Platform overview could not be loaded.");
-      return { businesses: businesses.count ?? 0, pendingDeposits: deposits.count ?? 0 };
+      if(businesses.error||payments.error||withdrawals.error) throw new Error("Platform overview could not be loaded.");
+      return {businesses:businesses.count??0,pendingPayments:payments.count??0,pendingWithdrawals:withdrawals.count??0};
     },
   });
-  const [feePercent, setFeePercent] = useState("");
-  const [minimumDeposit, setMinimumDeposit] = useState("");
-  const [minimumBalance, setMinimumBalance] = useState("10");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [errorText, setErrorText] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!config.data) return;
-    setFeePercent(String(Number(config.data.marketing_fee_rate) * 100));
-    setMinimumDeposit(String(Number(config.data!.min_deposit_minor) / 100));
-    setMinimumBalance(String(Number(config.data!.min_active_balance_minor) / 100));
-  }, [config.data]);
+  const [feePercent,setFeePercent]=useState("2");
+  const [minimumDeposit,setMinimumDeposit]=useState("10");
+  const [minimumBalance,setMinimumBalance]=useState("10");
+  const [dailyCredits,setDailyCredits]=useState("5");
+  const [creditValue,setCreditValue]=useState("0.01");
+  const [markup,setMarkup]=useState("3");
+  const [inputRate,setInputRate]=useState("");
+  const [outputRate,setOutputRate]=useState("");
+  const [maxReservation,setMaxReservation]=useState("50");
+  const [maxTokens,setMaxTokens]=useState("1200");
+  const [timezone,setTimezone]=useState("Africa/Kigali");
+  const [campaignDays,setCampaignDays]=useState("7");
+  const [metaFactor,setMetaFactor]=useState("100");
+  const [agentEnabled,setAgentEnabled]=useState(false);
+  const [paymentsEnabled,setPaymentsEnabled]=useState(false);
+  const [metaEnabled,setMetaEnabled]=useState(false);
+  const [notificationsEnabled,setNotificationsEnabled]=useState(false);
+  const [notice,setNotice]=useState<string|null>(null);
+  const [errorText,setErrorText]=useState<string|null>(null);
 
-  const save = useMutation({
-    mutationFn: async () => {
-      const fee = Number(feePercent);
-      const deposit = Number(minimumDeposit);
-      const balance = Number(minimumBalance);
-      if (!Number.isFinite(fee) || fee < 0 || fee >= 100) throw new Error("Marketing fee must be between 0 and 100 percent.");
-      if (!Number.isFinite(deposit) || deposit <= 0) throw new Error("Minimum deposit must be greater than zero.");
-      if (!Number.isFinite(balance) || balance < 0) throw new Error("Minimum active balance cannot be negative.");
-      const { error } = await supabase.from("platform_config").update({
-        marketing_fee_rate: fee / 100,
-        min_deposit_minor: Math.round(deposit * 100),
-        min_active_balance_minor: Math.round(balance * 100),
-        updated_at: new Date().toISOString(),
-      }).eq("id", true);
-      if (error) throw new Error("Configuration could not be saved. Confirm that your account has admin access.");
+  useEffect(()=>{
+    if(!config.data) return;
+    const c=config.data;
+    const factor=10**c.currency_precision;
+    setFeePercent(String(Number(c.marketing_fee_rate)*100));
+    setMinimumDeposit(String(Number(c.min_deposit_minor)/factor));
+    setMinimumBalance(String(Number(c.min_active_balance_minor)/factor));
+    setDailyCredits(String(c.daily_free_ai_credits));
+    setCreditValue(String(c.ai_credit_value_usd));
+    setMarkup(String(c.ai_retail_markup));
+    setInputRate(c.ai_input_cost_per_million_usd==null?"":String(c.ai_input_cost_per_million_usd));
+    setOutputRate(c.ai_output_cost_per_million_usd==null?"":String(c.ai_output_cost_per_million_usd));
+    setMaxReservation(String(c.ai_max_reservation_credits));
+    setMaxTokens(String(c.ai_task_max_tokens));
+    setTimezone(c.server_timezone);
+    setCampaignDays(String(c.campaign_default_duration_days));
+    setMetaFactor(String(c.meta_currency_minor_unit_factor));
+    setAgentEnabled(c.agent_enabled);setPaymentsEnabled(c.payments_enabled);
+    setMetaEnabled(c.meta_execution_enabled);setNotificationsEnabled(c.notifications_enabled);
+  },[config.data]);
+
+  const save=useMutation({
+    mutationFn:async()=>{
+      const c=config.data;
+      if(!c) throw new Error("Configuration is not loaded.");
+      const fee=Number(feePercent),deposit=Number(minimumDeposit),balance=Number(minimumBalance);
+      const daily=Number(dailyCredits),value=Number(creditValue),retail=Number(markup);
+      const input=Number(inputRate),output=Number(outputRate),reservation=Number(maxReservation),tokens=Number(maxTokens);
+      const days=Number(campaignDays),metaUnit=Number(metaFactor);
+      if(!Number.isFinite(fee)||fee<0||fee>=100) throw new Error("Marketing fee must be between 0 and 100 percent.");
+      if(!Number.isFinite(deposit)||deposit<=0||!Number.isFinite(balance)||balance<0) throw new Error("Deposit and balance thresholds are invalid.");
+      if(!Number.isInteger(daily)||daily<0) throw new Error("Daily free credits must be a non-negative whole number.");
+      if(!Number.isFinite(value)||value<=0||!Number.isFinite(retail)||retail<1) throw new Error("Credit value must be positive and retail markup must be at least 1×.");
+      if(!Number.isFinite(input)||input<0||!Number.isFinite(output)||output<0) throw new Error("Configure valid OpenRouter input and output cost rates per million tokens.");
+      if(!Number.isInteger(reservation)||reservation<1||!Number.isInteger(tokens)||tokens<128||tokens>32000) throw new Error("AI reservation or maximum token limit is invalid.");
+      if(!timezone.trim()||!Number.isInteger(days)||days<1||days>90||!Number.isInteger(metaUnit)||metaUnit<1) throw new Error("Timezone, campaign duration or Meta currency unit factor is invalid.");
+      const factor=10**c.currency_precision;
+      const {error}=await supabase.from("platform_config").update({
+        marketing_fee_rate:fee/100,min_deposit_minor:Math.round(deposit*factor),min_active_balance_minor:Math.round(balance*factor),
+        daily_free_ai_credits:daily,ai_credit_value_usd:value,ai_retail_markup:retail,
+        ai_input_cost_per_million_usd:input,ai_output_cost_per_million_usd:output,
+        ai_max_reservation_credits:reservation,ai_task_max_tokens:tokens,server_timezone:timezone.trim(),
+        campaign_default_duration_days:days,meta_currency_minor_unit_factor:metaUnit,
+        agent_enabled:agentEnabled,payments_enabled:paymentsEnabled,meta_execution_enabled:metaEnabled,notifications_enabled:notificationsEnabled,
+        updated_at:new Date().toISOString(),
+      }).eq("id",true);
+      if(error) throw new Error("Configuration could not be saved. Confirm that this account has admin access and migration 0003 is applied.");
     },
-    onSuccess: async () => {
-      setNotice("Financial configuration saved.");
-      setErrorText(null);
-      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
-    },
-    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Save failed."); },
+    onSuccess:async()=>{setNotice("Platform configuration saved.");setErrorText(null);await qc.invalidateQueries({queryKey:["admin-platform-config"]});},
+    onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Save failed.");},
   });
 
-  if (access.isLoading) return <p className="py-12 text-sm text-muted-foreground">Checking administrator access…</p>;
-  if (access.isError) return <p role="alert" className="py-12 text-sm text-destructive">Administrator access could not be verified.</p>;
-  if (!access.data) return (
-    <div className="mx-auto max-w-lg py-16 text-center">
-      <ShieldCheck className="mx-auto h-9 w-9 text-muted-foreground" />
-      <h1 className="mt-4 text-2xl font-semibold">Administrator access required</h1>
-      <p className="mt-2 text-sm text-muted-foreground">This area is restricted to accounts with the admin role. Access is checked against Supabase, not the browser interface.</p>
-    </div>
-  );
+  if(access.isLoading) return <p className="py-12 text-sm text-muted-foreground">Checking administrator access…</p>;
+  if(access.isError) return <p role="alert" className="py-12 text-sm text-destructive">Administrator access could not be verified.</p>;
+  if(!access.data) return <div className="mx-auto max-w-lg py-16 text-center"><ShieldCheck className="mx-auto h-9 w-9 text-muted-foreground"/><h1 className="mt-4 text-2xl font-semibold">Administrator access required</h1><p className="mt-2 text-sm text-muted-foreground">Access is checked against Supabase, not the browser interface.</p></div>;
 
+  const moneyFactor=10**(config.data?.currency_precision??2);
   return (
     <div className="mx-auto max-w-5xl space-y-9">
       <header>
-        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground"><ShieldCheck className="h-4 w-4" /> Platform administration</p>
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground"><ShieldCheck className="h-4 w-4"/> Platform administration</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Control centre</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Operational visibility and financial policies. Sensitive values are enforced by Supabase RLS and server-side services.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Commercial policy and operational switches. Provider secrets remain in the server environment, never in this page.</p>
       </header>
-
-      <section className="grid gap-5 sm:grid-cols-2">
-        <div className="border-b border-border/70 pb-5 sm:border-b-0 sm:border-r sm:pr-6">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><Building2 className="h-4 w-4" /> Businesses</div>
-          <p className="num mt-3 text-4xl font-semibold">{metrics.data?.businesses ?? "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Business profiles in the platform</p>
-        </div>
-        <div className="pb-5 sm:pl-2">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><AlertTriangle className="h-4 w-4" /> Pending deposits</div>
-          <p className="num mt-3 text-4xl font-semibold">{metrics.data?.pendingDeposits ?? "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Awaiting server-side payment verification</p>
-        </div>
+      <section className="grid gap-5 sm:grid-cols-3">
+        <div className="border-b border-border/70 pb-5 sm:border-b-0 sm:border-r sm:pr-6"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><Building2 className="h-4 w-4"/> Businesses</div><p className="num mt-3 text-4xl font-semibold">{metrics.data?.businesses??"—"}</p></div>
+        <div className="border-b border-border/70 pb-5 sm:border-b-0 sm:border-r sm:px-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><AlertTriangle className="h-4 w-4"/> Pending payments</div><p className="num mt-3 text-4xl font-semibold">{metrics.data?.pendingPayments??"—"}</p></div>
+        <div className="pb-5 sm:pl-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><AlertTriangle className="h-4 w-4"/> Withdrawals to review</div><p className="num mt-3 text-4xl font-semibold">{metrics.data?.pendingWithdrawals??"—"}</p></div>
       </section>
 
-      <section className="border-t border-border/70 pt-7">
-        <div className="mb-6"><h2 className="text-xl font-semibold">Financial configuration</h2><p className="mt-1 text-sm text-muted-foreground">Changes apply to future deposits. Existing ledger entries retain their original fee calculation.</p></div>
-        {config.isLoading ? <p className="text-sm text-muted-foreground">Loading platform configuration…</p> : config.isError ? <p role="alert" className="text-sm text-destructive">Platform configuration could not be loaded.</p> : (
-          <>
+      {config.isLoading?<p className="text-sm text-muted-foreground">Loading platform configuration…</p>:config.isError||!config.data?<p role="alert" className="text-sm text-destructive">Platform configuration could not be loaded. Apply the database migrations first.</p>:(
+        <>
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Advertising wallet policy</h2><p className="mt-1 text-sm text-muted-foreground">The marketing fee is deducted from the customer's gross deposit.</p></div>
             <div className="grid gap-5 md:grid-cols-3">
-              <div className="space-y-2"><Label htmlFor="fee">Marketing fee (%)</Label><Input id="fee" type="number" min="0" max="99.99" step="0.01" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} /><p className="text-xs text-muted-foreground">Deducted from gross ad deposits.</p></div>
-              <div className="space-y-2"><Label htmlFor="deposit">Minimum deposit ({config.data!.currency})</Label><Input id="deposit" type="number" min="0.01" step="0.01" value={minimumDeposit} onChange={(e) => setMinimumDeposit(e.target.value)} /><p className="text-xs text-muted-foreground">Smallest deposit accepted by the platform.</p></div>
-              <div className="space-y-2"><Label htmlFor="balance">Minimum active balance ({config.data!.currency})</Label><Input id="balance" type="number" min="0" step="0.01" value={minimumBalance} onChange={(e) => setMinimumBalance(e.target.value)} /><p className="text-xs text-muted-foreground">Below this threshold, eligible marketing must pause.</p></div>
+              <div className="space-y-2"><Label htmlFor="fee">Marketing fee (%)</Label><Input id="fee" type="number" min="0" max="99.99" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="deposit">Minimum deposit ({config.data.currency})</Label><Input id="deposit" type="number" min="0.01" step="0.01" value={minimumDeposit} onChange={e=>setMinimumDeposit(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="balance">Minimum active balance ({config.data.currency})</Label><Input id="balance" type="number" min="0" step="0.01" value={minimumBalance} onChange={e=>setMinimumBalance(e.target.value)}/></div>
             </div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-              <p className="text-xs text-muted-foreground">Current minimum deposit: {formatMoney(config.data!.min_deposit_minor, config.data!.currency)} · Active balance threshold: {formatMoney(config.data!.min_active_balance_minor, config.data!.currency)}</p>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save financial policy</Button>
+            <p className="text-xs text-muted-foreground">Currency precision: {config.data.currency_precision} decimal places · Meta minor-unit factor: {metaFactor}</p>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">AI credits and usage pricing</h2><p className="mt-1 text-sm text-muted-foreground">OpenRouter Auto Router remains the model selector. Configure your provider cost inputs and Kaliza's retail policy here.</p></div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2"><Label htmlFor="daily">Daily free credits</Label><Input id="daily" type="number" min="0" step="1" value={dailyCredits} onChange={e=>setDailyCredits(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="credit-value">Value per credit (USD)</Label><Input id="credit-value" type="number" min="0.000001" step="0.001" value={creditValue} onChange={e=>setCreditValue(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="markup">Retail markup (×)</Label><Input id="markup" type="number" min="1" step="0.1" value={markup} onChange={e=>setMarkup(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="input-rate">Input cost / 1M tokens (USD)</Label><Input id="input-rate" type="number" min="0" step="0.000001" value={inputRate} onChange={e=>setInputRate(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="output-rate">Output cost / 1M tokens (USD)</Label><Input id="output-rate" type="number" min="0" step="0.000001" value={outputRate} onChange={e=>setOutputRate(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="reservation">Maximum reservation (credits)</Label><Input id="reservation" type="number" min="1" step="1" value={maxReservation} onChange={e=>setMaxReservation(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="tokens">Maximum output tokens per task</Label><Input id="tokens" type="number" min="128" max="32000" step="1" value={maxTokens} onChange={e=>setMaxTokens(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="timezone">Server reset timezone</Label><Input id="timezone" value={timezone} onChange={e=>setTimezone(e.target.value)}/></div>
             </div>
-          </>
-        )}
-        {errorText && <p role="alert" className="mt-4 text-sm text-destructive">{errorText}</p>}
-        {notice && <p role="status" className="mt-4 flex items-center gap-2 text-sm text-success"><Check className="h-4 w-4" /> {notice}</p>}
-      </section>
-      <p className="rounded-xl border border-border/70 px-4 py-3 text-xs leading-5 text-muted-foreground">This control centre currently exposes the financial settings that exist in the live schema. Subscription plans, AI credit policy, provider health, withdrawals, campaign controls, memory administration and audit logs are not yet wired into this repository and are not represented as operational here.</p>
+            <p className="text-xs text-muted-foreground">No inference runs until provider rates, credit value and markup are valid and the admin enables the agent. Daily reset uses this server timezone, never the browser timezone.</p>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Campaign policy</h2><p className="mt-1 text-sm text-muted-foreground">Campaign lifetime budgets are reserved before provider execution. Every new campaign is built paused, then activated only after its ad set, creative and ad exist.</p></div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2"><Label htmlFor="campaign-days">Default campaign duration (days)</Label><Input id="campaign-days" type="number" min="1" max="90" value={campaignDays} onChange={e=>setCampaignDays(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="meta-factor">Meta currency minor-unit factor</Label><Input id="meta-factor" type="number" min="1" step="1" value={metaFactor} onChange={e=>setMetaFactor(e.target.value)}/></div>
+            </div>
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Service switches</h2><p className="mt-1 text-sm text-muted-foreground">These switches are stored server-side. Turning one on does not replace the provider credentials or integration health checks.</p></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["agent","Kaliza AI agent",agentEnabled,setAgentEnabled],
+                ["payments","Flutterwave payments",paymentsEnabled,setPaymentsEnabled],
+                ["meta","Meta campaign execution",metaEnabled,setMetaEnabled],
+                ["notifications","Bird SMS notifications",notificationsEnabled,setNotificationsEnabled],
+              ].map(([id,label,value,setter])=>(
+                <label key={String(id)} className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
+                  <span className="font-medium">{String(label)}</span>
+                  <input aria-label={String(label)} type="checkbox" checked={Boolean(value)} onChange={e=>(setter as (v:boolean)=>void)(e.target.checked)} className="h-4 w-4 accent-primary"/>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-6">
+            <p className="text-xs text-muted-foreground">Current minimum deposit: {formatMoney(config.data.min_deposit_minor,config.data.currency)} · Active threshold: {formatMoney(config.data.min_active_balance_minor,config.data.currency)}</p>
+            <Button onClick={()=>save.mutate()} disabled={save.isPending}>{save.isPending?<LoaderCircle className="h-4 w-4 animate-spin"/>:<Save className="h-4 w-4"/>} Save platform policy</Button>
+          </div>
+        </>
+      )}
+      {errorText&&<p role="alert" className="text-sm text-destructive">{errorText}</p>}
+      {notice&&<p role="status" className="flex items-center gap-2 text-sm text-success"><Check className="h-4 w-4"/>{notice}</p>}
     </div>
   );
 }
