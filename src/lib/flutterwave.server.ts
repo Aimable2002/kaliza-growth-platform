@@ -93,8 +93,8 @@ export async function createFlutterwaveOrder(input: {
   });
   if(result.status==="failed"||result.status==="error")throw new Error(result.message||"Flutterwave rejected the payment order.");
   const data = result.data;
-  const orderId=typeof data?.id==="string"?data.id:"";
-  if(!orderId)throw new ProviderRequestError("Flutterwave accepted the order request but did not return an order ID.",201,true);
+  if(!data||typeof data.id!=="string"||!data.id)throw new ProviderRequestError("Flutterwave accepted the order request but did not return an order ID.",201,true);
+  const orderId=data.id;
   const redirect=data.next_action?.redirect_url;
   const checkoutUrl=(typeof redirect==="string"?redirect:redirect?.url)??data.redirect_url??null;
   if(!checkoutUrl)throw new ProviderRequestError("Flutterwave created the order but did not return a checkout URL.",201,true);
