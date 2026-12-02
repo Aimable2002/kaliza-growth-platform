@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Check, Edit3, FileText, Package, RefreshCw, Save, Target, Upload, Users, X } from "lucide-react";
+import { Brain, Check, Edit3, FileText, Package, RefreshCw, Save, Target, Upload, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,7 @@ import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { useActiveBusiness, businessesQuery, type Business } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { retryBusinessArtifact } from "@/lib/artifacts.server";
+import { reviewBusinessKnowledge } from "@/lib/business-memory.functions";
 
 export const Route = createFileRoute("/app/business")({
   head: () => ({
@@ -51,6 +52,23 @@ function BusinessPage() {
       });
     }
   }, [active]);
+
+  const knowledge=useQuery({
+    queryKey:["business-knowledge",active?.id],enabled:!!active,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("business_knowledge").select("id,category,knowledge_key,value,confidence,fact_status,source_type,source_id,version,created_at,updated_at")
+        .eq("business_id",active!.id).neq("fact_status","superseded").order("updated_at",{ascending:false}).limit(60);
+      if(error)throw new Error("Business knowledge could not be loaded.");
+      return data??[];
+    },
+  });
+  const reviewKnowledge=useMutation({
+    mutationFn:async(input:{knowledgeId:string;status:"confirmed"|"assumption"|"needs_confirmation"|"rejected"})=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session||!active)throw new Error("Sign in and select a business.");
+      return reviewBusinessKnowledge({data:{accessToken:session.session.access_token,businessId:active.id,knowledgeId:input.knowledgeId,status:input.status}});
+    },
+    onSuccess:()=>qc.invalidateQueries({queryKey:["business-knowledge",active?.id]}),
+  });
 
   const artifacts=useQuery({
     queryKey:["business-artifacts",active?.id],enabled:!!active,
