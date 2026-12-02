@@ -181,8 +181,15 @@ export async function executeMetaTrafficCampaign(
     if(created.adSetId)await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad-set`).catch(()=>undefined);
     if(created.adId)await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad`).catch(()=>undefined);
     if(providerPauseConfirmed){
-      await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; Meta pause confirmed and reservation released"});
-      await admin.from("campaigns").update({status:"failed",provider_campaign_id:created.campaignId??null,pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+      const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; Meta pause confirmed and reservation released"});
+      if(releaseError){
+        await admin.from("campaigns").update({status:"pending_approval",provider_campaign_id:created.campaignId??null,pause_reason:"reservation_release_pending",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+        await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",data.businessId);
+        await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign budget needs reconciliation",body:"Meta confirmed the campaign is paused, but Kaliza could not release its unused reservation. The funds remain held for administrator reconciliation.",idempotencyKey:"campaign:"+campaignId+":reservation-release-pending"});
+        throw new Error("Meta paused the campaign, but its reservation could not be released. Funds remain held for reconciliation.");
+      }
+      const {error:finalizeError}=await admin.from("campaigns").update({status:"failed",provider_campaign_id:created.campaignId??null,pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+      if(finalizeError)throw new Error("The failed campaign reservation was released, but its status needs administrator reconciliation.");
     }else{
       await admin.from("campaigns").update({status:"active",provider_campaign_id:created.campaignId,pause_reason:"provider_pause_pending",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
       await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",data.businessId);
@@ -278,8 +285,10 @@ export async function syncMetaCampaignInsightsForBusiness(
     if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
       try{
         await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:scheduled-end`);
-        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
-        await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
+        if(releaseError)throw new Error("Meta paused the campaign but its unused reservation could not be released.");
+        const {error:completeError}=await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        if(completeError)throw new Error("Campaign budget was reconciled but local completion status could not be saved.");
         await notifyKalizaUser({admin,userId:campaign.created_by,businessId:businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
         completed++;
       }catch(error){console.error("Campaign end reconciliation failed",campaign.id,error);}
@@ -350,8 +359,10 @@ export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdm
     if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
       try{
         await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},"campaign:"+campaign.id+":scheduled-end");
-        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
-        await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
+        if(releaseError)throw new Error("Meta paused the campaign but its unused reservation could not be released.");
+        const {error:completeError}=await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        if(completeError)throw new Error("Campaign budget was reconciled but local completion status could not be saved.");
         await notifyKalizaUser({admin,userId:campaign.created_by,businessId:campaign.business_id,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:"campaign:"+campaign.id+":completed"});
         completed++;
       }catch(error){console.error("Scheduled campaign end reconciliation failed",campaign.id,error);}
