@@ -563,8 +563,8 @@ begin
     when entry_type='reservation_release' then amount_minor else 0 end),0)
     into available from public.ledger_entries where business_id=p_business_id;
   if p_amount_minor > available then raise exception 'withdrawal exceeds available allocation'; end if;
-  insert into public.withdrawal_requests(business_id,user_id,requested_minor,currency)
-    values(p_business_id,v_owner_id,p_amount_minor,cur) returning id into request_id;
+  insert into public.withdrawal_requests(business_id,user_id,requested_minor,currency,status)
+    values(p_business_id,v_owner_id,p_amount_minor,cur,'reconciling') returning id into request_id;
   insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
     values(p_business_id,'withdrawal_freeze',p_amount_minor,cur,'withdrawal-freeze:'||request_id::text,'Funds frozen for withdrawal reconciliation');
   update public.businesses set marketing_status='withdrawal_pending',updated_at=now() where id=p_business_id;
