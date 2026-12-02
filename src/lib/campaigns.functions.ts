@@ -317,27 +317,32 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
 export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdminClient>){
   if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")return {synced:0,completed:0,skipped:true};
   const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
-    admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency")
+    admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency,last_synced_at")
       .not("provider_campaign_id","is",null),
-    admin.from("platform_config").select("currency_precision,meta_execution_enabled").eq("id",true).single(),
+    admin.from("platform_config").select("currency_precision,meta_execution_enabled,meta_sync_interval_minutes").eq("id",true).single(),
   ]);
   if(campaignError||configError||!config)throw new Error("Scheduled Meta reporting configuration is unavailable.");
   if(!config.meta_execution_enabled||!campaigns?.length)return {synced:0,completed:0,skipped:false};
+  const syncIntervalMinutes=Math.max(5,Math.min(1440,Number(config.meta_sync_interval_minutes??15)));
+  const dueBefore=Date.now()-syncIntervalMinutes*60*1000;
+  const dueCampaigns=campaigns.filter(item=>!item.last_synced_at||!Number.isFinite(new Date(item.last_synced_at).getTime())||new Date(item.last_synced_at).getTime()<=dueBefore);
   const allRows:Record<string,unknown>[]=[];
   let after:string|undefined;
-  for(let page=0;page<5;page++){
-    const output=await runMetaTool("meta_ads_get_insights",{
-      accountId:centralMetaAccountId(),
-      query:{level:"campaign",fields:["campaign_id","campaign_name","impressions","reach","clicks","spend","actions","frequency","date_start","date_stop"],dateRange:{preset:"last_30d"},timeIncrement:1},
-      limit:100,...(after?{after}:{}),
-    });
-    if(Array.isArray(output["rows"]))allRows.push(...output["rows"] as Record<string,unknown>[]);
-    after=typeof output["after"]==="string"?output["after"]:undefined;
-    if(!after)break;
+  if(dueCampaigns.length){
+    for(let page=0;page<5;page++){
+      const output=await runMetaTool("meta_ads_get_insights",{
+        accountId:centralMetaAccountId(),
+        query:{level:"campaign",fields:["campaign_id","campaign_name","impressions","reach","clicks","spend","actions","frequency","date_start","date_stop"],dateRange:{preset:"last_30d"},timeIncrement:1},
+        limit:100,...(after?{after}:{}),
+      });
+      if(Array.isArray(output["rows"]))allRows.push(...output["rows"] as Record<string,unknown>[]);
+      after=typeof output["after"]==="string"?output["after"]:undefined;
+      if(!after)break;
+    }
   }
   const precision=Number(config.currency_precision??2);
   for(const row of allRows){
-    const campaign=campaigns.find(item=>item.provider_campaign_id===String(row["campaign_id"]));
+    const campaign=dueCampaigns.find(item=>item.provider_campaign_id===String(row["campaign_id"]));
     if(!campaign)continue;
     const spendMinor=Math.round(Number(row["spend"]??0)*Math.pow(10,precision));
     const clicks=Number(row["clicks"]??0);
@@ -376,13 +381,13 @@ export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdm
       }catch(error){console.error("Scheduled campaign end reconciliation failed",campaign.id,error);}
     }
   }
-  await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).not("provider_campaign_id","is",null);
+  if(dueCampaigns.length){const {error:syncError}=await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).in("id",dueCampaigns.map(item=>item.id));if(syncError)throw new Error("Meta reporting timestamps could not be saved.");}
   const businessIds=[...new Set(campaigns.map(campaign=>campaign.business_id))];
   if(businessIds.length){
     const {data:businesses}=await admin.from("businesses").select("id,owner_id").in("id",businessIds);
     for(const business of businesses??[])await notifyLowAdvertisingBalance(admin,business.id,business.owner_id);
   }
-  return {synced:allRows.length,completed,skipped:false};
+  return {synced:allRows.length,completed,skipped:dueCampaigns.length===0};
 }
 
 
