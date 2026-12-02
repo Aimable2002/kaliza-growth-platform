@@ -6,8 +6,6 @@ import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
 
 const bucket="business-creatives";
-const imageInput=z.object({prompt:z.string().trim().min(10).max(4000),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).default("4:5"),quality:z.enum(["low","medium","high"]).default("high")});
-const videoInput=z.object({prompt:z.string().trim().min(10).max(4000),durationSeconds:z.number().int().min(1).max(30).optional(),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).optional()});
 
 async function userFromToken(token:string){
   const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
