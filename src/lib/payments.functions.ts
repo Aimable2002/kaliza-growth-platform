@@ -102,7 +102,15 @@ async function verifyV3AgainstIntent(transactionId:string,intent:Record<string,u
   return tx;
 }
 
-export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
+
+async function recordFlutterwaveHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
+  await admin.from("provider_health").upsert({
+    provider:"flutterwave",status,last_checked_at:new Date().toISOString(),
+    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error:null}:{last_error:(error??"Flutterwave request failed").slice(0,500)}),
+    updated_at:new Date().toISOString(),
+  });
+}
+\nexport const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
   if(process.env["KALIZA_PAYMENTS_ENABLED"]!=="true") return {ok:false as const,message:"Payments are disabled by the deployment configuration."};
   const user=await userFromToken(data.accessToken);
   const admin=getAdminClient();
@@ -177,7 +185,7 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
       }).eq("id",intent.id);
       if(updateError) throw new Error("The provider order was created but could not be recorded. Contact support before retrying.");
     }
-    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
+    await recordFlutterwaveHealth(admin,"healthy");\n    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
   }catch(error){
     await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",intent.id);
     throw error;
