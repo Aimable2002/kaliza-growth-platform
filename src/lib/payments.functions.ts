@@ -21,6 +21,7 @@ const customerSchema=z.object({
 });
 const paymentSchema=z.object({
   accessToken:z.string().min(20),
+  requestId:z.string().uuid(),
   businessId:z.string().uuid().optional(),
   purpose:z.enum(["ad_deposit","ai_topup","subscription"]),
   paymentMethod:z.literal("card"),
@@ -131,9 +132,17 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
     amountMinor=Number(plan.price_minor);currency=plan.currency;currencyPrecision=Number(plan.currency_precision);planId=plan.id;providerVersion="v3";
   }
 
-  const reference=`KZ-${crypto.randomUUID().replace(/-/g,"")}`;
+  const reference=`KZ-${data.requestId.replace(/-/g,"")}`;
+  const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,purpose,amount_minor,currency")
+    .eq("request_id",data.requestId).eq("user_id",user.id).maybeSingle();
+  if(existing){
+    if(existing.purpose!==data.purpose) throw new Error("Payment request id was already used for a different purchase.");
+    if(existing.status==="processing"&&existing.checkout_url) return {ok:true as const,paymentIntentId:existing.id,checkoutUrl:existing.checkout_url,providerVersion:existing.provider_version};
+    if(existing.status==="succeeded") throw new Error("This payment has already been completed. Refresh your wallet or billing page.");
+    throw new Error("This payment request is already being processed or failed. Start a new checkout if needed.");
+  }
   const {data:intent,error:insertError}=await admin.from("payment_intents").insert({
-    business_id:data.businessId??null,user_id:user.id,purpose:data.purpose,payment_method:"card",
+    business_id:data.businessId??null,user_id:user.id,request_id:data.requestId,purpose:data.purpose,payment_method:"card",
     amount_minor:amountMinor,currency_precision:currencyPrecision,currency,credit_amount:creditAmount,
     package_id:packageId,subscription_plan_id:planId,provider_version:providerVersion,reference,status:"pending",
   }).select("id").single();
