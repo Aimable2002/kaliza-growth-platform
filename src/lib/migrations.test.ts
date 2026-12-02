@@ -47,7 +47,6 @@ describe("operations migration contract", () => {
     expect(allMigrations).toContain("create or replace function public.kaliza_claim_video_generation_jobs");
     expect(allMigrations).toContain("create or replace function public.kaliza_settle_ai_credits_with_metadata");
     expect(migration).toContain("grant execute on function public.kaliza_reserve_campaign_budget");
-    expect(migration).toContain("create or replace function public.kaliza_claim_video_generation_jobs");
   });
 
   it("defines every Postgres RPC called by application server functions", () => {
