@@ -219,7 +219,7 @@ function BusinessPage() {
               <div className="flex flex-wrap gap-2">
                 {item.fact_status!=="confirmed"&&<Button size="sm" variant="outline" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"confirmed"})} disabled={reviewKnowledge.isPending}>Confirm fact</Button>}
                 {item.fact_status!=="stale"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"stale"})} disabled={reviewKnowledge.isPending}>Mark stale / outdated</Button>}
-                {item.fact_status==="rejected"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"needs_confirmation"})} disabled={reviewKnowledge.isPending}>Restore for review</Button>}
+                {item.fact_status==="conflicted"&&<Button size="sm" variant="ghost" onClick={()=>reviewKnowledge.mutate({knowledgeId:item.id,status:"needs_confirmation"})} disabled={reviewKnowledge.isPending}>Restore for review</Button>}
               </div>
             </article>)}
           </div>
