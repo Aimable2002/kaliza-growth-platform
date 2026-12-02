@@ -93,6 +93,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     });
     created.campaignId=resourceId(campaignOutput)??undefined;
     if(!created.campaignId) throw new Error("Meta did not return a campaign ID.");
+    await admin.from("campaigns").update({provider_campaign_id:created.campaignId,provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
 
     const adSetOutput=await runMetaTool("meta_ads_create_ad_set",{
       accountId,campaignId:created.campaignId,name:`${data.name} audience`,
@@ -104,9 +105,10 @@ export const createMetaCampaign=createServerFn({method:"POST"})
       },
       destinationType:"WEBSITE",bidStrategy:"LOWEST_COST_WITHOUT_CAP",
       startsAt:startedAt.toISOString(),endsAt:endsAt.toISOString(),
-    });
+    },`campaign:${campaignId}:create-ad-set`);
     created.adSetId=resourceId(adSetOutput)??undefined;
     if(!created.adSetId) throw new Error("Meta did not return an ad set ID.");
+    await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
 
     const creativeOutput=await runMetaTool("meta_ads_create_ad_creative",{
       accountId,name:`${data.name} creative`,
@@ -115,18 +117,20 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     });
     created.creativeId=resourceId(creativeOutput)??undefined;
     if(!created.creativeId) throw new Error("Meta did not return a creative ID.");
+    await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
 
     const adOutput=await runMetaTool("meta_ads_create_ad",{
       accountId,adSetId:created.adSetId,creativeId:created.creativeId,name:`${data.name} ad`,status:"PAUSED",
     });
     created.adId=resourceId(adOutput)??undefined;
     if(!created.adId) throw new Error("Meta did not return an ad ID.");
+    await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
 
     // Activate the ad first, the ad set second, and the campaign last.
     // The campaign's PAUSED state is the final spend gate until all assets exist.
-    await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"ACTIVE"});
-    await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"ACTIVE"});
-    await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"ACTIVE"});
+    await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"ACTIVE"},`campaign:${campaignId}:activate-ad`);
+    await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"ACTIVE"},`campaign:${campaignId}:activate-ad-set`);
+    await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"ACTIVE"},`campaign:${campaignId}:activate-campaign`);
 
     const providerData={...created,accountId,pageId,destinationUrl:data.destinationUrl,imageUrl:data.imageUrl,startsAt:startedAt.toISOString(),endsAt:endsAt.toISOString()};
     const {error:updateError}=await admin.from("campaigns").update({
@@ -145,15 +149,15 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     let providerPauseConfirmed=!created.campaignId;
     if(created.campaignId){
       try{
-        await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"});
+        await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"},`campaign:${campaignId}:rollback-pause`);
         providerPauseConfirmed=true;
       }catch(pauseError){
         providerPauseConfirmed=false;
         console.error("Partial campaign could not be paused in Meta",created.campaignId,pauseError);
       }
     }
-    if(created.adSetId) await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"}).catch(()=>undefined);
-    if(created.adId) await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"}).catch(()=>undefined);
+    if(created.adSetId) await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad-set`).catch(()=>undefined);
+    if(created.adId) await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"},`campaign:${campaignId}:rollback-ad`).catch(()=>undefined);
     if(providerPauseConfirmed){
       await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; Meta pause confirmed and reservation released"});
       await admin.from("campaigns").update({status:"failed",provider_campaign_id:created.campaignId??null,pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
@@ -177,7 +181,7 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
   if(!business) throw new Error("Business access denied.");
   if(!campaign.provider_campaign_id) throw new Error("This campaign has no confirmed Meta campaign ID.");
-  await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
+  await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause`);
   const {error}=await admin.from("campaigns").update({status:"paused",pause_reason:"owner_requested",manually_paused:true,updated_at:new Date().toISOString()}).eq("id",campaign.id);
   if(error) throw new Error("Meta paused the campaign, but Kaliza could not update its local status. Refresh and reconcile.");
   await admin.from("businesses").update({marketing_status:"paused"}).eq("id",data.businessId).eq("marketing_status","provider_pause_pending");
@@ -244,7 +248,7 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
     const endsAt=typeof providerData["endsAt"]==="string"?new Date(providerData["endsAt"]):null;
     if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
       try{
-        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:owner-pause`);
         await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
         await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
         await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
