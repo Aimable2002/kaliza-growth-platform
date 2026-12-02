@@ -16,6 +16,7 @@ KALIZA_APP_URL=
 # Flutterwave v4 (server-side only)
 FLUTTERWAVE_SECRET_KEY=
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
+FLUTTERWAVE_V3_BASE_URL=https://ravesandboxapi.flutterwave.com/v3
 FLUTTERWAVE_WEBHOOK_SECRET=
 FLUTTERWAVE_PUBLIC_KEY=
 
