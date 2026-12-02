@@ -145,7 +145,7 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
   }
 
   const reference=`KZ-${data.requestId.replace(/-/g,"")}`;
-  const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id")
+  const {data:existing}=await admin.from("payment_intents").select("id,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id,reference")
     .eq("request_id",data.requestId).eq("user_id",user.id).maybeSingle();
   const retryV4Checkout=async(paymentIntentId:string,providerReference:string)=>{
     const origin=process.env["KALIZA_APP_URL"]||"";
@@ -406,7 +406,7 @@ export const adminReconcilePaymentIntent=createServerFn({method:"POST"}).inputVa
   if(intent.provider_version==="v3"){
     if(!intent.provider_charge_id)return {ok:false as const,status:intent.status,message:"No verified Flutterwave transaction ID is recorded. Reconcile the transaction in Flutterwave before allocating funds."};
     const transaction=await verifyV3AgainstIntent(String(intent.provider_charge_id),intent as Record<string,unknown>);
-    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(transaction.id??intent.provider_charge_id),transaction);
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(transaction["id"]??intent.provider_charge_id),transaction);
     return {ok:true as const,status:"succeeded"};
   }
   return {ok:false as const,status:intent.status,message:"Unsupported payment provider version."};
