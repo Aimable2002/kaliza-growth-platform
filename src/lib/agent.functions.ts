@@ -31,6 +31,7 @@ const saveKnowledgeSchema=z.object({
 });
 const campaignListSchema=z.object({status:z.enum(["all","active","paused","completed","failed"]).default("all")});
 const pauseSchema=z.object({campaignId:z.string().uuid()});
+const resumeSchema=z.object({campaignId:z.string().uuid()});
 const imageSchema=z.object({prompt:z.string().min(10).max(4000),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).default("4:5"),quality:z.enum(["low","medium","high"]).default("high")});
 const videoSchema=z.object({prompt:z.string().min(10).max(4000),durationSeconds:z.number().int().min(1).max(30).optional(),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).optional()});
 
