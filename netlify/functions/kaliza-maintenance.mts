@@ -83,20 +83,30 @@ export default async function maintenance(request: Request) {
   const {data:staleImageJobs}=await admin.from("image_generation_jobs").select("id,business_id,user_id")
     .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
   for(const job of staleImageJobs??[]){
-    await admin.from("image_generation_jobs").update({
+    const {error:updateError}=await admin.from("image_generation_jobs").update({
       status:"needs_attention",error_message:"Image submission stopped before its provider result was recorded. Provider outcome and reserved credits require reconciliation.",
       updated_at:checkedAt,completed_at:checkedAt,
     }).eq("id",job.id).eq("status","submitting");
-    await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Image generation needs reconciliation",body:"The image provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"image:"+job.id+":stale-submission"});
+    if(!updateError)await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Image generation needs reconciliation",body:"The image provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"image:"+job.id+":stale-submission"});
   }
+  const {data:staleArtifacts}=await admin.from("business_artifacts").select("id,business_id,uploaded_by")
+    .eq("processing_status","processing").lt("updated_at",staleBefore).limit(50);
+  for(const artifact of staleArtifacts??[]){
+    const {error:updateError}=await admin.from("business_artifacts").update({
+      processing_status:"needs_attention",last_error:"Document processing stopped before its result was fully recorded. Provider usage and reserved credits require reconciliation.",
+      updated_at:checkedAt,
+    }).eq("id",artifact.id).eq("processing_status","processing");
+    if(!updateError)await notifyKalizaUser({admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",title:"Business document needs reconciliation",body:"Document processing stopped before its result was fully recorded. Any uncertain AI credit reservation remains held for administrator review.",idempotencyKey:"artifact:"+artifact.id+":stale-processing"});
+  }
+  results["staleArtifactsRequiringReview"]=staleArtifacts?.length??0;
   const {data:staleVideoJobs}=await admin.from("video_generation_jobs").select("id,business_id,user_id")
     .eq("status","submitting").lt("updated_at",staleBefore).limit(50);
   for(const job of staleVideoJobs??[]){
-    await admin.from("video_generation_jobs").update({
+    const {error:updateError}=await admin.from("video_generation_jobs").update({
       status:"needs_attention",error_message:"Video submission stopped before its provider job reference was recorded. Provider outcome and reserved credits require reconciliation.",
       updated_at:checkedAt,completed_at:checkedAt,
     }).eq("id",job.id).eq("status","submitting");
-    await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation needs reconciliation",body:"The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"video:"+job.id+":stale-submission"});
+    if(!updateError)await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation needs reconciliation",body:"The video provider result could not be confirmed. Reserved credits remain held while the job is reviewed.",idempotencyKey:"video:"+job.id+":stale-submission"});
   }
   results["mediaReconciliationRequired"]={images:staleImageJobs?.length??0,videos:staleVideoJobs?.length??0};
   const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
