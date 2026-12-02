@@ -30,11 +30,19 @@ async function resolveUser(token:string){
   if(error||!data.user) throw new Error("Your session has expired.");
   return data.user;
 }
+function resourceField(value:unknown,key:string,depth=0):unknown{
+  if(!value||typeof value!=="object"||depth>4)return undefined;
+  const record=value as Record<string,unknown>;
+  if(record[key]!==undefined&&record[key]!==null)return record[key];
+  for(const nestedKey of ["resource","data","result","campaign","adSet","ad_set","ad","creative","account"]){
+    const nested=record[nestedKey];
+    const found=resourceField(nested,key,depth+1);
+    if(found!==undefined)return found;
+  }
+  return undefined;
+}
 function resourceId(value:unknown){
-  if(!value||typeof value!=="object")return null;
-  const outer=value as Record<string,unknown>;
-  const resource=outer["resource"]&&typeof outer["resource"]==="object"?outer["resource"] as Record<string,unknown>:outer;
-  const id=resource["id"];
+  const id=resourceField(value,"id");
   return typeof id==="string"&&id.length>0?id:null;
 }
 
