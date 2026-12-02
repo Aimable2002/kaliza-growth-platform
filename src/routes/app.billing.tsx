@@ -35,7 +35,7 @@ function BillingPage(){
         supabase.from("subscription_plans").select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits").eq("active",true).order("sort_order"),
         supabase.from("ai_credit_packages").select("id,code,name,description,price_minor,currency,currency_precision,credits").eq("active",true).order("sort_order"),
         supabase.from("ai_credit_accounts").select("daily_credits_remaining,daily_reset_on,subscription_credits,purchased_credits,reserved_credits").maybeSingle(),
-        supabase.from("subscriptions").select("id,plan_id,status,current_period_start,current_period_end,provider_subscription_id,subscription_plans(name,price_minor,currency,billing_period,included_credits)").in("status",["active","past_due"]).maybeSingle(),
+        supabase.from("subscriptions").select("id,plan_id,status,current_period_start,current_period_end,provider_subscription_id,subscription_plans(name,price_minor,currency,billing_period,included_credits)").in("status",["active","past_due"]).order("created_at",{ascending:false}).limit(1).maybeSingle(),
         supabase.from("ai_usage_events").select("id,task_type,provider_model,input_tokens,output_tokens,credits_charged,status,created_at").order("created_at",{ascending:false}).limit(30),
         supabase.from("platform_config").select("currency,currency_precision").eq("id",true).single(),
       ]);
@@ -125,7 +125,7 @@ function BillingPage(){
                 <p className="mt-1 text-sm text-muted-foreground">{activePlan?.price_minor!=null?formatMoney(activePlan.price_minor,activePlan.currency??"USD"):""} / {activePlan?.billing_period??"billing cycle"} · {activePlan?.included_credits??0} credits per cycle</p>
                 <p className="mt-1 text-xs text-muted-foreground">Current period ends {subscription.current_period_end?new Date(subscription.current_period_end).toLocaleDateString():"when provider confirms"}</p>
               </div>
-              {subscription.status==="active"&&<Button variant="outline" disabled={cancel.isPending} onClick={()=>cancel.mutate()}><XCircle className="mr-2 h-4 w-4"/> Cancel subscription</Button>}
+              {["active","past_due"].includes(subscription.status)&&<Button variant="outline" disabled={cancel.isPending} onClick={()=>cancel.mutate()}><XCircle className="mr-2 h-4 w-4"/> Cancel subscription</Button>}
             </div>
           ):<EmptyState icon={CreditCard} title="No active subscription" description="Choose a plan below to enable a recurring subscription allowance."/>}
         </section>
@@ -137,7 +137,7 @@ function BillingPage(){
               {billing.data.plans.map(plan=><article key={plan.id} className="space-y-3 border-b border-border/70 pb-5">
                 <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{plan.name}</h3><p className="mt-1 text-xs text-muted-foreground">{plan.description}</p></div><p className="num text-lg font-semibold">{formatMoney(plan.price_minor,plan.currency)}</p></div>
                 <p className="text-sm text-muted-foreground">{plan.included_credits} AI credits · {plan.billing_period} recurring</p>
-                <Button onClick={()=>checkout.mutate({purpose:"subscription",planId:plan.id})} disabled={checkout.isPending||!customerReady}>Subscribe with card</Button>
+                <Button onClick={()=>checkout.mutate({purpose:"subscription",planId:plan.id})} disabled={checkout.isPending||!customerReady||subscription?.status==="active"}>Subscribe with card</Button>
               </article>)}
             </div>
           ):<p className="text-sm text-muted-foreground">No subscription plans are currently available.</p>}
