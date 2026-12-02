@@ -96,56 +96,64 @@ function SignOutButton() {
 
 function AppLayout() {
   return (
-    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className="sticky top-0 hidden h-screen flex-col gap-6 bg-sidebar p-5 text-sidebar-foreground lg:flex">
-        <Link to="/"><Logo tone="dark" /></Link>
-        <BusinessSwitcher />
+    <div className="kaliza-shell min-h-screen bg-background lg:grid lg:grid-cols-[276px_minmax(0,1fr)]">
+      <aside className="kaliza-sidebar sticky top-0 hidden h-screen flex-col px-5 py-6 text-sidebar-foreground lg:flex">
+        <Link to="/" className="mb-9 px-2"><Logo tone="dark" /></Link>
+        <div className="mb-7">
+          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Your workspace</p>
+          <BusinessSwitcher />
+        </div>
         <nav className="space-y-1">
+          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Grow your business</p>
           {nav.map(({ to, label, icon: Icon, exact }) => (
-            <Link
-              key={to}
-              to={to}
-              activeOptions={{ exact }}
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-sidebar-accent data-[status=active]:text-cloud [&[data-status=active]_svg]:text-mint"
-            >
-              <Icon className="h-4 w-4" /> {label}
+            <Link key={to} to={to} activeOptions={{ exact }}
+              className="kaliza-nav-link group flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-medium text-sidebar-foreground/75 transition-all hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-mint data-[status=active]:font-semibold data-[status=active]:text-midnight [&[data-status=active]_svg]:text-midnight">
+              <Icon className="h-[17px] w-[17px] opacity-80" /> {label}
             </Link>
           ))}
         </nav>
-        <div className="mt-auto space-y-1 border-t border-sidebar-border pt-4">
+        <div className="mt-auto space-y-1 border-t border-sidebar-border pt-5">
+          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Account</p>
           {[
-            { to: "/app/wallet", label: "Wallet", icon: Wallet },
+            { to: "/app/wallet", label: "Advertising wallet", icon: Wallet },
             { to: "/app/notifications", label: "Notifications", icon: Bell },
             { to: "/app/settings", label: "Settings", icon: Settings },
           ].map(({ to, label, icon: Icon }) => (
-            <Link key={to} to={to} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-sidebar-accent data-[status=active]:text-cloud">
+            <Link key={to} to={to} className="kaliza-nav-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-sidebar-accent data-[status=active]:text-cloud">
               <Icon className="h-4 w-4" /> {label}
             </Link>
           ))}
           <AdminNav />
+          <div className="mt-5 flex items-center justify-between rounded-xl border border-sidebar-border bg-cloud/[0.04] px-3 py-3">
+            <div><p className="text-xs font-semibold text-cloud">Kaliza Growth</p><p className="mt-0.5 text-[10px] text-sidebar-foreground/50">Your business, moving forward</p></div>
+            <span className="h-2 w-2 rounded-full bg-mint shadow-[0_0_12px_var(--mint)]" />
+          </div>
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-col pb-20 lg:pb-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/85 px-5 backdrop-blur-md">
-          <Link to="/" className="lg:hidden"><Logo /></Link>
-          <MarketingStatus />
-          <div className="flex items-center gap-1">
-            <Button asChild variant="ghost" size="icon" aria-label="Wallet"><Link to="/app/wallet"><Wallet /></Link></Button>
-            <Button asChild variant="ghost" size="icon" aria-label="Notifications"><Link to="/app/notifications"><Bell /></Link></Button>
-            <Button asChild variant="ghost" size="icon" aria-label="Settings"><Link to="/app/settings"><Settings /></Link></Button>
+      <div className="flex min-h-screen min-w-0 flex-col pb-20 lg:pb-0">
+        <header className="kaliza-topbar sticky top-0 z-30 flex h-[76px] items-center justify-between gap-4 border-b border-border/70 bg-background/90 px-5 backdrop-blur-xl md:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link to="/" className="lg:hidden"><Logo /></Link>
+            <div className="hidden lg:block"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Business growth workspace</p><MarketingStatus /></div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" className="hidden h-10 rounded-xl border-border/80 bg-card px-4 text-xs sm:inline-flex"><Link to="/app/agent"><Bot className="mr-2 h-4 w-4" /> Ask Kaliza</Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Wallet" className="rounded-xl"><Link to="/app/wallet"><Wallet /></Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Notifications" className="rounded-xl"><Link to="/app/notifications"><Bell /></Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Settings" className="rounded-xl"><Link to="/app/settings"><Settings /></Link></Button>
             <SignOutButton />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-5 md:p-8">
+        <main className="kaliza-main mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-8 md:py-9 xl:px-12">
           <Outlet />
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-card/95 backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
         {nav.map(({ to, label, icon: Icon, exact }) => (
-          <Link key={to} to={to} activeOptions={{ exact }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-muted-foreground data-[status=active]:text-foreground [&[data-status=active]_svg]:text-accent-foreground">
-            <Icon className="h-5 w-5" />{label}
+          <Link key={to} to={to} activeOptions={{ exact }} className="flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium text-muted-foreground transition-colors data-[status=active]:bg-accent/70 data-[status=active]:font-semibold data-[status=active]:text-accent-foreground [&[data-status=active]_svg]:text-accent-foreground">
+            <Icon className="h-[19px] w-[19px]" />{label}
           </Link>
         ))}
       </nav>

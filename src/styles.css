@@ -176,3 +176,52 @@
 @utility glow-mint {
   background-image: var(--glow-mint);
 }
+
+
+/* Kaliza workspace visual system: quiet surfaces, strong hierarchy, confident actions. */
+@layer components {
+  .kaliza-shell {
+    background:
+      radial-gradient(ellipse at 90% 0%, oklch(0.92 0.045 172 / 35%), transparent 34rem),
+      var(--background);
+  }
+
+  .kaliza-sidebar {
+    background: linear-gradient(155deg, var(--midnight) 0%, var(--deep-navy) 58%, oklch(0.24 0.045 250) 100%);
+    box-shadow: 12px 0 44px oklch(0.215 0.035 252 / 8%);
+  }
+
+  .kaliza-topbar {
+    box-shadow: 0 1px 0 oklch(0.215 0.035 252 / 3%);
+  }
+
+  .kaliza-main {
+    animation: kaliza-enter 420ms cubic-bezier(.2,.75,.25,1) both;
+  }
+
+  .kaliza-nav-link {
+    min-height: 43px;
+    letter-spacing: -0.01em;
+  }
+
+  .kaliza-nav-link[data-status="active"] {
+    box-shadow: 0 5px 18px oklch(0.8 0.13 172 / 15%);
+  }
+
+  input, textarea, select {
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+
+  button, a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes kaliza-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kaliza-main { animation: none; }
+}
