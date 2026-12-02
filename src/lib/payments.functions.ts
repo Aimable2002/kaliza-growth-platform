@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
+import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder, createFlutterwaveSubscriptionCheckout, verifyFlutterwaveOrder,
   verifyFlutterwaveV3Transaction, listFlutterwaveSubscriptions, cancelFlutterwaveSubscription,
@@ -368,3 +369,28 @@ export async function handleFlutterwaveWebhook(request:Request){
   }
   return new Response("OK",{status:200});
 }
+
+
+const adminPaymentReconcileSchema=z.object({accessToken:z.string().min(20),paymentIntentId:z.string().uuid()});
+export const adminReconcilePaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>adminPaymentReconcileSchema.parse(v)).handler(async ({data})=>{
+  const {admin}=await requireAdmin(data.accessToken);
+  const {data:intent,error}=await admin.from("payment_intents").select("*").eq("id",data.paymentIntentId).maybeSingle();
+  if(error||!intent)throw new Error("Payment intent not found.");
+  if(intent.status==="succeeded")return {ok:true as const,status:"succeeded"};
+  if(intent.provider_version==="v4"){
+    if(!intent.provider_order_id)return {ok:false as const,status:intent.status,message:"No Flutterwave order ID is recorded. Retry the original checkout with its existing request ID to recover the idempotent order."};
+    const order=await verifyFlutterwaveOrder(intent.provider_order_id);
+    const expected=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
+    if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expected)>0.000001||!["completed","succeeded"].includes(String(order.status).toLowerCase()))
+      return {ok:false as const,status:intent.status,message:"Flutterwave has not confirmed a matching completed order."};
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(order.id??intent.provider_order_id),order);
+    return {ok:true as const,status:"succeeded"};
+  }
+  if(intent.provider_version==="v3"){
+    if(!intent.provider_charge_id)return {ok:false as const,status:intent.status,message:"No verified Flutterwave transaction ID is recorded. Reconcile the transaction in Flutterwave before allocating funds."};
+    const transaction=await verifyV3AgainstIntent(String(intent.provider_charge_id),intent as Record<string,unknown>);
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(transaction.id??intent.provider_charge_id),transaction);
+    return {ok:true as const,status:"succeeded"};
+  }
+  return {ok:false as const,status:intent.status,message:"Unsupported payment provider version."};
+});
