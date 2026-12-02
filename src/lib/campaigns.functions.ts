@@ -285,3 +285,66 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
   const user=await resolveUser(data.accessToken);
   return syncMetaCampaignInsightsForBusiness(getAdminClient(),user,data.businessId);
 });
+export async function syncAllMetaCampaignInsights(admin:ReturnType<typeof getAdminClient>){
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")return {synced:0,completed:0,skipped:true};
+  const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
+    admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency")
+      .not("provider_campaign_id","is",null),
+    admin.from("platform_config").select("currency_precision,meta_execution_enabled").eq("id",true).single(),
+  ]);
+  if(campaignError||configError||!config)throw new Error("Scheduled Meta reporting configuration is unavailable.");
+  if(!config.meta_execution_enabled||!campaigns?.length)return {synced:0,completed:0,skipped:false};
+  const allRows:Record<string,unknown>[]=[];
+  let after:string|undefined;
+  for(let page=0;page<5;page++){
+    const output=await runMetaTool("meta_ads_get_insights",{
+      accountId:centralMetaAccountId(),
+      query:{level:"campaign",fields:["campaign_id","campaign_name","impressions","reach","clicks","spend","actions","frequency","date_start","date_stop"],dateRange:{preset:"last_30d"},timeIncrement:1},
+      limit:100,...(after?{after}:{}),
+    });
+    if(Array.isArray(output["rows"]))allRows.push(...output["rows"] as Record<string,unknown>[]);
+    after=typeof output["after"]==="string"?output["after"]:undefined;
+    if(!after)break;
+  }
+  const precision=Number(config.currency_precision??2);
+  for(const row of allRows){
+    const campaign=campaigns.find(item=>item.provider_campaign_id===String(row["campaign_id"]));
+    if(!campaign)continue;
+    const spendMinor=Math.round(Number(row["spend"]??0)*Math.pow(10,precision));
+    const clicks=Number(row["clicks"]??0);
+    const actions=Array.isArray(row["actions"])?row["actions"] as Record<string,unknown>[]:[];
+    const preferred=["lead","onsite_conversion.lead_grouped","messaging_conversation_started","link_click","landing_page_view"];
+    const resultAction=actions.find(action=>preferred.includes(String(action["action_type"])));
+    const results=Number(resultAction?.["value"]??0);
+    const date=String(row["date_start"]??new Date().toISOString().slice(0,10));
+    const {error:reconcileError}=await admin.rpc("kaliza_reconcile_meta_spend",{p_campaign_id:campaign.id,p_spend_date:date,p_spend_minor:spendMinor});
+    if(reconcileError)throw new Error("Scheduled Meta spend reconciliation failed for campaign "+campaign.id);
+    const {error:performanceError}=await admin.from("campaign_performance").upsert({
+      business_id:campaign.business_id,campaign_id:campaign.id,date,impressions:Number(row["impressions"]??0),
+      reach:Number(row["reach"]??0),clicks,
+      landing_page_views:Number(actions.find(action=>action["action_type"]==="landing_page_view")?.["value"]??0),
+      spend_minor:spendMinor,results,result_type:resultAction?String(resultAction["action_type"]):null,
+      frequency:row["frequency"]==null?null:Number(row["frequency"]),
+      cpc_minor:clicks>0?Math.round(spendMinor/clicks):null,
+      cost_per_result_minor:results>0?Math.round(spendMinor/results):null,raw_metrics:row,
+    },{onConflict:"campaign_id,date"});
+    if(performanceError)throw new Error("Scheduled Meta performance write failed for campaign "+campaign.id);
+  }
+  let completed=0;
+  for(const campaign of campaigns){
+    if(campaign.status!=="active")continue;
+    const providerData=campaign.provider_data&&typeof campaign.provider_data==="object"?campaign.provider_data as Record<string,unknown>:{};
+    const endsAt=typeof providerData["endsAt"]==="string"?new Date(providerData["endsAt"]):null;
+    if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
+      try{
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},"campaign:"+campaign.id+":scheduled-end");
+        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
+        await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:campaign.business_id,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:"campaign:"+campaign.id+":completed"});
+        completed++;
+      }catch(error){console.error("Scheduled campaign end reconciliation failed",campaign.id,error);}
+    }
+  }
+  await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).not("provider_campaign_id","is",null);
+  return {synced:allRows.length,completed,skipped:false};
+}
