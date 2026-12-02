@@ -342,7 +342,7 @@ begin
     'campaign-reservation:'||p_request_id::text,'Campaign lifetime budget reserved before Meta execution'
   );
   return jsonb_build_object('campaign_id',campaign_id,'existing',false,'status','draft');
-end $;
+end $$;
 revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) from public,anon,authenticated;
 grant execute on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) to service_role;
 
@@ -520,7 +520,7 @@ begin
     values(r.user_id,r.business_id,r.id,'adjustment','release',r.reserved_credits,'release:'||r.id::text,p_reason)
     on conflict(idempotency_key) do nothing;
   return true;
-end $;
+end $$;
 revoke all on function public.kaliza_release_ai_credits(uuid,text) from public,anon,authenticated;
 grant execute on function public.kaliza_release_ai_credits(uuid,text) to service_role;
 
@@ -669,7 +669,7 @@ begin
   update public.campaigns set status='paused',pause_reason='withdrawal_request',updated_at=now()
     where business_id=p_business_id and status='active' and manually_paused=false;
   return request_id;
-end $;
+end $$;
 revoke all on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) from public,anon,authenticated;
 grant execute on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) to service_role;
 revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) from public,anon,authenticated;
