@@ -50,7 +50,6 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   if(ledgerError) throw new Error("Advertising balance could not be verified.");
   const total=(ledger??[]).reduce((sum,e)=>sum+(["net_allocation","adjustment","reservation_release"].includes(e.entry_type)?Number(e.amount_minor):["reservation","ad_spend","withdrawal_freeze","withdrawal_paid"].includes(e.entry_type)?-Number(e.amount_minor):0),0);
   if(total-data.budgetMinor<Number(config.min_active_balance_minor)) throw new Error("The campaign would leave the business below its required minimum active balance.");
-  const localId=crypto.randomUUID();
   const {data:campaign,error:insertError}=await admin.from("campaigns").insert({
     business_id:data.businessId,created_by:user.id,name:data.name,objective:data.objective,budget_minor:data.budgetMinor,
     currency,status:"pending_approval",pause_reason:"provider_creation_pending",
