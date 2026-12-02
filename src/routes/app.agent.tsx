@@ -94,6 +94,11 @@ function AgentPage() {
     },
     onSuccess: async (result) => {
       if (!result.ok) {
+        if ("conversationId" in result && result.conversationId) {
+          setConversationId(result.conversationId);
+          await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
+          await qc.invalidateQueries({ queryKey: ["agent-messages", result.conversationId] });
+        }
         setNotice(result.message);
         return;
       }

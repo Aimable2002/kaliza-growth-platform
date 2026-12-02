@@ -89,7 +89,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
     const { error: userSaveError } = await admin.from("business_messages").insert({
       conversation_id: conversationId, business_id: business.id, user_id: auth.user.id, role: "user", content: latestUserMessage.content,
     });
-    if (userSaveError) return { ok: false as const, code: "storage" as const, message: "Your message could not be saved. Please try again." };
+    if (userSaveError) return { ok: false as const, code: "storage" as const, conversationId, message: "Your message could not be saved. Please try again." };
 
     let response: Response;
     try {
@@ -100,11 +100,11 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         signal: AbortSignal.timeout(45000),
       });
     } catch {
-      return { ok: false as const, code: "provider" as const, message: "The AI service could not be reached. Your message is saved; please try again." };
+      return { ok: false as const, code: "provider" as const, conversationId, message: "The AI service could not be reached. Your message is saved; please try again." };
     }
     if (!response.ok) {
       console.error("OpenRouter request failed", response.status, await response.text().catch(() => ""));
-      return { ok: false as const, code: "provider" as const, message: "The AI service is temporarily unavailable. Please try again shortly." };
+      return { ok: false as const, code: "provider" as const, conversationId, message: "The AI service is temporarily unavailable. Please try again shortly." };
     }
     const payload = await response.json() as {
       id?: string; model?: string;
@@ -112,7 +112,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; cost?: number };
     };
     const reply = payload.choices?.[0]?.message?.content?.trim();
-    if (!reply) return { ok: false as const, code: "empty" as const, message: "The agent returned an empty response. Please try again." };
+    if (!reply) return { ok: false as const, code: "empty" as const, conversationId, message: "The agent returned an empty response. Please try again." };
 
     const { error: assistantSaveError } = await admin.from("business_messages").insert({
       conversation_id: conversationId, business_id: business.id, user_id: auth.user.id, role: "assistant",
@@ -121,7 +121,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
     });
     if (assistantSaveError) {
       console.error("Could not persist agent response", assistantSaveError.message);
-      return { ok: false as const, code: "storage" as const, message: "The response arrived but could not be saved. Please retry." };
+      return { ok: false as const, code: "storage" as const, conversationId, message: "The response arrived but could not be saved. Please retry." };
     }
     await admin.from("business_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
     return { ok: true as const, conversationId, reply };
