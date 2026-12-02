@@ -318,12 +318,22 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
     try{
       const pollUrl=String(job.polling_url??"");
       if(!pollUrl.startsWith("https://openrouter.ai/api/v1/videos/"))throw new Error("Untrusted video polling URL.");
-      const poll=await fetch(pollUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(30000)});
+      let poll:Response;
+      try{poll=await fetch(pollUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(30000)});}
+      catch{
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
       if(!poll.ok){
         await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
         continue;
       }
-      const status=await poll.json() as {status?:string;error?:string;unsigned_urls?:string[];usage?:{cost?:number};generation_id?:string};
+      let status:{status?:string;error?:string;unsigned_urls?:string[];usage?:{cost?:number};generation_id?:string};
+      try{status=await poll.json() as typeof status;}
+      catch{
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
       const current=String(status.status??"");
       if(["failed","cancelled","expired"].includes(current)){
         const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:job.reservation_id,p_reason:"OpenRouter video generation "+current+"."});
@@ -341,12 +351,28 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       }
       const contentUrl=String(status.unsigned_urls?.[0]??"");
       if(!contentUrl||new URL(contentUrl).origin!=="https://openrouter.ai")throw new Error("OpenRouter did not return a trusted video content URL.");
-      const videoResponse=await fetch(contentUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(120000)});
-      if(!videoResponse.ok)throw new Error("The completed video could not be downloaded.");
-      const bytes=new Uint8Array(await videoResponse.arrayBuffer());
+      let videoResponse:Response;
+      try{videoResponse=await fetch(contentUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(120000)});}
+      catch{
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
+      if(!videoResponse.ok){
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
+      let bytes:Uint8Array;
+      try{bytes=new Uint8Array(await videoResponse.arrayBuffer());}
+      catch{
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
       const storagePath=job.business_id+"/"+job.id+".mp4";
-      const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,bytes,{contentType:"video/mp4",upsert:false});
-      if(uploadError)throw new Error("The completed video could not be saved to the business creative library.");
+      const {error:uploadError}=await admin.storage.from(bucket).upload(storagePath,bytes,{contentType:"video/mp4",upsert:true});
+      if(uploadError){
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
       const {data:publicData}=admin.storage.from(bucket).getPublicUrl(storagePath);
       const publicUrl=publicData.publicUrl;
       const cost=typeof status.usage?.cost==="number"?status.usage.cost:null;
