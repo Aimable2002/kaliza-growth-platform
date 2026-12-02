@@ -8,6 +8,7 @@ import { executeMetaTrafficCampaign, syncMetaCampaignInsightsForBusiness } from 
 import type { TrafficCampaignInput } from "./campaigns.functions";
 import { notifyKalizaUser } from "./notifications.server";
 import { summariseLedger, formatMoney } from "./finance";
+import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
 
 const messageSchema=z.object({role:z.enum(["user","assistant"]),content:z.string().trim().min(1).max(12000)});
 const agentSchema=z.object({
@@ -29,6 +30,8 @@ const saveKnowledgeSchema=z.object({
 });
 const campaignListSchema=z.object({status:z.enum(["all","active","paused","completed","failed"]).default("all")});
 const pauseSchema=z.object({campaignId:z.string().uuid()});
+const imageSchema=z.object({prompt:z.string().min(10).max(4000),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).default("4:5"),quality:z.enum(["low","medium","high"]).default("high")});
+const videoSchema=z.object({prompt:z.string().min(10).max(4000),durationSeconds:z.number().int().min(1).max(30).optional(),aspectRatio:z.enum(["1:1","4:5","9:16","16:9"]).optional()});
 
 type ToolCall={id:string;type?:string;function:{name:string;arguments:string}};
 type Completion={
@@ -43,6 +46,8 @@ const agentTools=[
   {type:"function",function:{name:"refresh_campaign_metrics",description:"Fetch current Meta campaign insights and reconcile provider spend into the advertising ledger. Use when the user asks for current or latest campaign results.",parameters:{type:"object",properties:{},additionalProperties:false}}},
   {type:"function",function:{name:"pause_campaign",description:"Pause a specific active Meta campaign. Only call when the user explicitly asks to pause it or confirms a pause decision.",parameters:{type:"object",properties:{campaignId:{type:"string",format:"uuid"}},required:["campaignId"],additionalProperties:false}}},
   {type:"function",function:{name:"save_business_knowledge",description:"Save a stable business fact, preference or owner decision explicitly stated by the user. Never save guesses as confirmed facts.",parameters:{type:"object",properties:{category:{type:"string"},key:{type:"string"},value:{},factStatus:{type:"string",enum:["confirmed","assumption","needs_confirmation"]},confidence:{type:"number",minimum:0,maximum:1}},required:["category","key","value","factStatus"],additionalProperties:false}}},
+  {type:"function",function:{name:"generate_business_image",description:"Generate a new image for this business when the owner explicitly asks to create or generate an image or ad creative. Save it to the business creative library and return its public URL. Do not invent a real product photo; create an illustrative marketing visual unless the user provides reference imagery.",parameters:{type:"object",properties:{prompt:{type:"string"},aspectRatio:{type:"string",enum:["1:1","4:5","9:16","16:9"]},quality:{type:"string",enum:["low","medium","high"]},},required:["prompt"],additionalProperties:false}}},
+  {type:"function",function:{name:"generate_business_video",description:"Start an asynchronous OpenRouter video-generation job when the owner explicitly asks to create a video. Return the job status; never claim the video is ready until the provider completes it.",parameters:{type:"object",properties:{prompt:{type:"string"},durationSeconds:{type:"integer",minimum:1,maximum:30},aspectRatio:{type:"string",enum:["1:1","4:5","9:16","16:9"]}},required:["prompt"],additionalProperties:false}}},
   {type:"function",function:{name:"launch_traffic_campaign",description:"Launch a Facebook/Instagram traffic campaign only when the user explicitly asks to launch and the user has supplied or previously approved the exact total budget, destination URL, public image URL, headline, primary text and audience country. The campaign is budget-reserved and executed through the central Meta account. Never invent any required field.",parameters:{type:"object",properties:{name:{type:"string"},budgetMinor:{type:"integer",minimum:1,description:"Total campaign lifetime budget in the advertising wallet's minor currency units."},destinationUrl:{type:"string",format:"uri"},imageUrl:{type:"string",format:"uri"},headline:{type:"string",maxLength:40},primaryText:{type:"string"},callToAction:{type:"string",enum:["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]},specialAdCategory:{type:"string",enum:["NONE","EMPLOYMENT","FINANCIAL_PRODUCTS_SERVICES","HOUSING","ISSUES_ELECTIONS_POLITICS","ONLINE_GAMBLING_AND_GAMING"]},countryCode:{type:"string",minLength:2,maxLength:2},ageMin:{type:"integer",minimum:18,maximum:65},ageMax:{type:"integer",minimum:18,maximum:65}},required:["name","budgetMinor","destinationUrl","imageUrl","headline","primaryText","countryCode"],additionalProperties:false}}},
 ];
 
@@ -135,6 +140,14 @@ async function executeAgentTool(input:{
     if(error||!saved)throw new Error("Business knowledge could not be saved.");
     return {saved:true,version:saved.version,factStatus:saved.fact_status};
   }
+  if(name==="generate_business_image"){
+    const parsed=imageSchema.parse(args);
+    return await generateBusinessImage({admin,userId,businessId,agentTaskId:taskId,prompt:parsed.prompt,aspectRatio:parsed.aspectRatio,quality:parsed.quality});
+  }
+  if(name==="generate_business_video"){
+    const parsed=videoSchema.parse(args);
+    return await queueBusinessVideo({admin,userId,businessId,agentTaskId:taskId,prompt:parsed.prompt,durationSeconds:parsed.durationSeconds,aspectRatio:parsed.aspectRatio});
+  }
   if(name==="launch_traffic_campaign"){
     if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
     const parsed=launchToolSchema.parse(args);
@@ -211,6 +224,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     "- Pause a campaign only when the user explicitly asks to pause it.\n"+
     "- Launch a traffic campaign only when the user explicitly requests launch and you already have an explicit total budget, destination URL, public HTTPS image URL, headline, primary text and audience country. The budgetMinor is in "+config.currency+" minor units (precision "+config.currency_precision+"); convert the user's stated major-unit amount accordingly.\n"+
     "- Never invent an image URL, landing page, budget, target country, product price or performance metric. If any required campaign input is missing, ask for it rather than calling the launch tool.\n"+
+    "- Generate an image or video only when the owner explicitly asks for a new image, ad creative or video. After image generation, include the returned public URL. For video, say it is queued and use the job ID; do not claim completion until the job status says completed.\n"+
     "- The current builder supports standard traffic campaigns only. If the campaign falls under employment, financial services, housing, politics or another special category, do not launch it through the standard workflow.\n"+
     "- Save stable business facts only when explicitly stated or corrected by the owner. Use confirmed for direct owner statements, assumption only for clearly labelled hypotheses, and needs_confirmation for uncertain facts. Do not silently overwrite history.\n"+
     "- Be clear about tool outcomes, including failures and pending reconciliation.\n\n"+
