@@ -58,8 +58,8 @@ function AdminPage() {
   useEffect(() => {
     if (!config.data) return;
     setFeePercent(String(Number(config.data.marketing_fee_rate) * 100));
-    setMinimumDeposit(String(Number(config.data.min_deposit_minor) / 100));
-    setMinimumBalance(String(Number(config.data.min_active_balance_minor) / 100));
+    setMinimumDeposit(String(Number(config.data!.min_deposit_minor) / 100));
+    setMinimumBalance(String(Number(config.data!.min_active_balance_minor) / 100));
   }, [config.data]);
 
   const save = useMutation({
@@ -123,11 +123,11 @@ function AdminPage() {
           <>
             <div className="grid gap-5 md:grid-cols-3">
               <div className="space-y-2"><Label htmlFor="fee">Marketing fee (%)</Label><Input id="fee" type="number" min="0" max="99.99" step="0.01" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} /><p className="text-xs text-muted-foreground">Deducted from gross ad deposits.</p></div>
-              <div className="space-y-2"><Label htmlFor="deposit">Minimum deposit ({config.data.currency})</Label><Input id="deposit" type="number" min="0.01" step="0.01" value={minimumDeposit} onChange={(e) => setMinimumDeposit(e.target.value)} /><p className="text-xs text-muted-foreground">Smallest deposit accepted by the platform.</p></div>
-              <div className="space-y-2"><Label htmlFor="balance">Minimum active balance ({config.data.currency})</Label><Input id="balance" type="number" min="0" step="0.01" value={minimumBalance} onChange={(e) => setMinimumBalance(e.target.value)} /><p className="text-xs text-muted-foreground">Below this threshold, eligible marketing must pause.</p></div>
+              <div className="space-y-2"><Label htmlFor="deposit">Minimum deposit ({config.data!.currency})</Label><Input id="deposit" type="number" min="0.01" step="0.01" value={minimumDeposit} onChange={(e) => setMinimumDeposit(e.target.value)} /><p className="text-xs text-muted-foreground">Smallest deposit accepted by the platform.</p></div>
+              <div className="space-y-2"><Label htmlFor="balance">Minimum active balance ({config.data!.currency})</Label><Input id="balance" type="number" min="0" step="0.01" value={minimumBalance} onChange={(e) => setMinimumBalance(e.target.value)} /><p className="text-xs text-muted-foreground">Below this threshold, eligible marketing must pause.</p></div>
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-              <p className="text-xs text-muted-foreground">Current minimum deposit: {formatMoney(config.data.min_deposit_minor, config.data.currency)} · Active balance threshold: {formatMoney(config.data.min_active_balance_minor, config.data.currency)}</p>
+              <p className="text-xs text-muted-foreground">Current minimum deposit: {formatMoney(config.data!.min_deposit_minor, config.data!.currency)} · Active balance threshold: {formatMoney(config.data!.min_active_balance_minor, config.data!.currency)}</p>
               <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save financial policy</Button>
             </div>
           </>
