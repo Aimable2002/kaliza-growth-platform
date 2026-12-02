@@ -425,7 +425,7 @@ export async function applyCampaignOptimizationPolicies(admin:ReturnType<typeof 
     if(policy.last_action_at&&Date.now()-new Date(policy.last_action_at).getTime()<Number(policy.cooldown_hours)*3600000)continue;
     const lookback=new Date(Date.now()-Number(policy.lookback_days)*86400000).toISOString().slice(0,10);
     const today=new Date().toLocaleDateString("en-CA",{timeZone:config.server_timezone});
-    const {data:campaigns,error:campaignError}=await admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,manually_paused,reserved_minor,currency")
+    const {data:campaigns,error:campaignError}=await admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status,manually_paused,reserved_minor,currency,updated_at")
       .eq("business_id",policy.business_id).eq("status","active").not("provider_campaign_id","is",null);
     if(campaignError)continue;
     for(const campaign of campaigns??[]){
