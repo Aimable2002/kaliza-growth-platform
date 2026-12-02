@@ -311,10 +311,10 @@ export const runBusinessAgent=createServerFn({method:"POST"})
         const semanticContext=semanticMemory.map((item:Record<string,unknown>)=>
           "["+String(item["fact_status"])+"; confidence "+String(item["confidence"])+"] "+
           String(item["category"])+"/"+String(item["knowledge_key"])+": "+JSON.stringify(item["value"]).slice(0,800)
-        ).join("\\n");
+        ).join("\n");
         messages[0]["content"]=String(messages[0]["content"]).replace(
-          "BUSINESS-SCOPED KNOWLEDGE\\n"+memoryContext,
-          "BUSINESS-SCOPED KNOWLEDGE (semantic matches)\\n"+semanticContext,
+          "BUSINESS-SCOPED KNOWLEDGE\n"+memoryContext,
+          "BUSINESS-SCOPED KNOWLEDGE (semantic matches)\n"+semanticContext,
         );
       }
       toolCallsLog.push({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model});
