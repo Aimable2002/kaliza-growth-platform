@@ -406,6 +406,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   const toolResults:JsonObject[]=[];
   const toolCallsLog:JsonObject[]=[];
   let totalInputTokens=0,totalOutputTokens=0,totalProviderCost=0;
+  let providerOutcomeUnknown=false;
   let firstProviderRequestId:string|null=null,lastModel="openrouter/auto";
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
@@ -443,11 +444,12 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
           }).eq("id",fact.id).eq("business_id",business.id);
           totalProviderCost+=factEmbedding.providerCost;totalInputTokens+=factEmbedding.inputTokens;
           if(indexError)console.warn("Business fact embedding could not be saved",indexError);
-        }catch(indexError){console.warn("Business fact indexing deferred",indexError);}
+        }catch(indexError){providerOutcomeUnknown=true;console.warn("Business fact indexing deferred; reservation held for reconciliation",indexError);}
       }
       await recordOpenRouterHealth(admin,"healthy");
     }catch(memoryError){
-      console.warn("Semantic business memory retrieval fell back to recent facts",memoryError);
+      providerOutcomeUnknown=true;
+      console.warn("Semantic business memory retrieval fell back to recent facts; reservation held for reconciliation",memoryError);
       await recordOpenRouterHealth(admin,"degraded",memoryError instanceof Error?memoryError.message:"Embedding retrieval failed");
     }
     const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
@@ -487,11 +489,12 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             conversationId,taskId:data.requestId,accessToken:data.accessToken,currency:config.currency,
             embeddingModel:String(config.ai_embedding_model),embeddingRate,
           });
+          if(output["_needsAttention"]===true)providerOutcomeUnknown=true;
           const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number}|undefined;
           if(embeddingUsage){
             totalProviderCost+=Number(embeddingUsage.providerCost??0);
             totalInputTokens+=Number(embeddingUsage.inputTokens??0);
-            const safeOutput={...output};delete safeOutput["_usage"];output=safeOutput;
+            const safeOutput={...output};delete safeOutput["_usage"];delete safeOutput["_needsAttention"];output=safeOutput;
           }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
           toolResults.push(toJsonObject({tool:call.function.name,output}));
@@ -514,13 +517,14 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
         lastModel=second.model??lastModel;
         reply=second.choices?.[0]?.message?.content?.trim()??"";
       }catch(error){
+        if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
         console.error("Agent final synthesis failed after tool execution",error);
       }
     }else{
       reply=assistant?.content?.trim()??"";
     }
   }catch(error){
-    const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"OpenRouter or agent orchestration failed before a completed response."});
+    if(error instanceof Error&&/reserved credits remain held for reconciliation/i.test(error.message))providerOutcomeUnknown=true;
     if(releaseError)console.error("AI credit release failed",releaseError.message);
     await admin.from("agent_tasks").update({status:"failed",error_code:"provider_or_tool",updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
     console.error("Agent execution failed",error);
