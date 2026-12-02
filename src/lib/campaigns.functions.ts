@@ -198,7 +198,7 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
   if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta campaign execution is disabled.");
   const user=await resolveUser(data.accessToken);
   const admin=getAdminClient();
-  const {data:campaign}=await admin.from("campaigns").select("id,business_id,provider_campaign_id,status").eq("id",data.campaignId).eq("business_id",data.businessId).maybeSingle();
+  const {data:campaign}=await admin.from("campaigns").select("id,business_id,created_by,provider_campaign_id,status").eq("id",data.campaignId).eq("business_id",data.businessId).maybeSingle();
   if(!campaign)throw new Error("Campaign not found.");
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
   if(!business)throw new Error("Business access denied.");
