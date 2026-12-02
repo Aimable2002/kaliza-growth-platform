@@ -38,8 +38,8 @@ function CampaignsPage(){
   const [imageUrl,setImageUrl]=useState("");
   const [headline,setHeadline]=useState("");
   const [primaryText,setPrimaryText]=useState("");
-  const [callToAction,setCallToAction]=useState("LEARN_MORE");
-  const [specialAdCategory,setSpecialAdCategory]=useState("NONE");
+  const [callToAction,setCallToAction]=useState<"LEARN_MORE"|"SHOP_NOW"|"SIGN_UP"|"BOOK_NOW"|"CONTACT_US"|"GET_QUOTE"|"ORDER_NOW"|"BUY_NOW">("LEARN_MORE");
+  const [specialAdCategory,setSpecialAdCategory]=useState<"NONE"|"EMPLOYMENT"|"FINANCIAL_PRODUCTS_SERVICES"|"HOUSING"|"ISSUES_ELECTIONS_POLITICS"|"ONLINE_GAMBLING_AND_GAMING">("NONE");
   const [countryCode,setCountryCode]=useState("RW");
   const [ageMin,setAgeMin]=useState("18");
   const [ageMax,setAgeMax]=useState("65");
@@ -155,7 +155,7 @@ function CampaignsPage(){
     mutationFn:async(campaignId:string)=>{
       if(!active) throw new Error("Select a business.");
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
-      return pauseMetaCampaign({data:{accessToken:session.session.access_token,businessId:active.id,campaignId}});
+      return pauseMetaCampaign({data:{accessToken:session.session.access_token,businessId:active.id,campaignId,requestId:crypto.randomUUID()}});
     },
     onSuccess:async()=>{setNotice("Meta confirmed the campaign is paused.");await qc.invalidateQueries({queryKey:["business-campaigns",active?.id]});},
     onError:error=>setFormError(error instanceof Error?error.message:"Could not pause the campaign."),
