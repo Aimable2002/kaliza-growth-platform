@@ -137,8 +137,8 @@ export async function generateBusinessImage(input:{
       needsAttention=true;
     }else{
       const calculated=calculateCredits(providerCost,markup,creditValue);
-      actualCredits=Math.min(calculated,Number(config.image_generation_max_reservation_credits));
-      needsAttention=calculated>Number(config.image_generation_max_reservation_credits);
+      actualCredits=Math.min(calculated,reservationCredits);
+      needsAttention=calculated>reservationCredits;
       const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
         p_reservation_id:reservationId,p_actual_credits:actualCredits,p_provider_model:payload.model??config.image_default_model,
         p_provider_request_id:providerRequestId,p_input_tokens:Number(payload.usage?.input_tokens??payload.usage?.prompt_tokens??0),
@@ -385,8 +385,8 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
         const {data:config}=await admin.from("platform_config").select("ai_credit_value_usd,ai_retail_markup,video_generation_max_reservation_credits").eq("id",true).single();
         if(!config)throw new Error("AI credit policy unavailable during video settlement.");
         const calculated=calculateCredits(cost,Number(config.ai_retail_markup),Number(config.ai_credit_value_usd));
-        actualCredits=Math.min(calculated,Number(config.video_generation_max_reservation_credits));
-        needsAttention=calculated>Number(config.video_generation_max_reservation_credits);
+        actualCredits=Math.min(calculated,Number(job.reserved_credits));
+        needsAttention=calculated>Number(job.reserved_credits);
         const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits",{
           p_reservation_id:job.reservation_id,p_actual_credits:actualCredits,p_provider_model:job.provider_model,
           p_provider_request_id:status.generation_id??job.provider_job_id,p_input_tokens:0,p_output_tokens:0,
