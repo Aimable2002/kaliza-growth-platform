@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { formatMoney } from "@/lib/finance";
 import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
+import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
 
 type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
@@ -30,6 +31,8 @@ function AdminPage() {
   const [withdrawalNotes,setWithdrawalNotes]=useState<Record<string,string>>({});
   const [notice,setNotice]=useState<string|null>(null);
   const [errorText,setErrorText]=useState<string|null>(null);
+  const [planCode,setPlanCode]=useState("");const [planName,setPlanName]=useState("");const [planPrice,setPlanPrice]=useState("");const [planCredits,setPlanCredits]=useState("100");const [planPeriod,setPlanPeriod]=useState<"monthly"|"yearly">("monthly");
+  const [packageCode,setPackageCode]=useState("");const [packageName,setPackageName]=useState("");const [packagePrice,setPackagePrice]=useState("");const [packageCredits,setPackageCredits]=useState("100");
 
   const access=useQuery({
     queryKey:["admin-access"],
@@ -90,6 +93,44 @@ function AdminPage() {
       await qc.invalidateQueries({queryKey:["admin-overview"]});
     },
     onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Withdrawal action failed.");},
+  });
+
+  const billingItems=useQuery({
+    queryKey:["admin-billing-items"],enabled:access.data===true,
+    queryFn:async()=>{
+      const [plans,packages]=await Promise.all([
+        supabase.from("subscription_plans").select("id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,active,flutterwave_plan_id").order("sort_order"),
+        supabase.from("ai_credit_packages").select("id,code,name,price_minor,currency,currency_precision,credits,active").order("sort_order"),
+      ]);
+      if(plans.error||packages.error) throw new Error("Billing catalogue could not be loaded.");
+      return {plans:plans.data??[],packages:packages.data??[]};
+    },
+  });
+  const createPlan=useMutation({
+    mutationFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session||!config.data)throw new Error("Sign in and load platform currency settings.");
+      const price=Number(planPrice),credits=Number(planCredits);if(!Number.isFinite(price)||price<=0||!Number.isInteger(credits)||credits<0)throw new Error("Enter a valid plan price and included credits.");
+      return createSubscriptionPlan({data:{accessToken:session.session.access_token,code:planCode.trim().toLowerCase(),name:planName.trim(),priceMinor:Math.round(price*Math.pow(10,config.data.currency_precision)),currency:config.data.currency,currencyPrecision:config.data.currency_precision,billingPeriod:planPeriod,includedCredits:credits}});
+    },
+    onSuccess:async()=>{setPlanCode("");setPlanName("");setPlanPrice("");setNotice("Recurring subscription plan created in Flutterwave and Kaliza.");await qc.invalidateQueries({queryKey:["admin-billing-items"]});},
+    onError:error=>setErrorText(error instanceof Error?error.message:"Subscription plan creation failed."),
+  });
+  const createPackage=useMutation({
+    mutationFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session||!config.data)throw new Error("Sign in and load platform currency settings.");
+      const price=Number(packagePrice),credits=Number(packageCredits);if(!Number.isFinite(price)||price<=0||!Number.isInteger(credits)||credits<=0)throw new Error("Enter a valid package price and credit amount.");
+      return createAiCreditPackage({data:{accessToken:session.session.access_token,code:packageCode.trim().toLowerCase(),name:packageName.trim(),priceMinor:Math.round(price*Math.pow(10,config.data.currency_precision)),currency:config.data.currency,currencyPrecision:config.data.currency_precision,credits}});
+    },
+    onSuccess:async()=>{setPackageCode("");setPackageName("");setPackagePrice("");setNotice("AI credit package created.");await qc.invalidateQueries({queryKey:["admin-billing-items"]});},
+    onError:error=>setErrorText(error instanceof Error?error.message:"Credit package creation failed."),
+  });
+  const toggleBillingItem=useMutation({
+    mutationFn:async(input:{id:string;kind:"plan"|"package";active:boolean})=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return setBillingItemActive({data:{accessToken:session.session.access_token,...input}});
+    },
+    onSuccess:()=>qc.invalidateQueries({queryKey:["admin-billing-items"]}),
+    onError:error=>setErrorText(error instanceof Error?error.message:"Billing item update failed."),
   });
 
   const [feePercent,setFeePercent]=useState("2");
