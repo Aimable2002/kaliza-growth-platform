@@ -4,7 +4,7 @@ const API = "https://api.superclerk.com/v1";
 type RunResult = { id?: string; status?: string; output?: unknown; message?: string; error?: { kind?: string; message?: string }; [key: string]: unknown };
 
 /** Executes an allowlisted Meta tool and follows Superclerk's async Location URL when needed. */
-export async function runMetaTool(tool: string, input: Record<string, unknown>) {
+export async function runMetaTool(tool: string, input: Record<string, unknown>, idempotencyKey?: string) {
   const allowed = new Set([
     "meta_ads_list_accounts", "meta_ads_list_campaigns", "meta_ads_get_insights",
     "meta_ads_get_campaign", "meta_ads_create_campaign", "meta_ads_set_campaign_status",
@@ -19,7 +19,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
     Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
     "Content-Type": "application/json",
     Accept: "application/json",
-    "Idempotency-Key": requestId(),
+    "Idempotency-Key": idempotencyKey ?? requestId(),
   };
   const response = await fetch(`${API}/tools/runs`, {
     method: "POST", headers, body: JSON.stringify({ tool, connectionID, input }),
