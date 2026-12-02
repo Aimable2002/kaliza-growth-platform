@@ -51,7 +51,7 @@ export const listOpenRouterImageModels=createServerFn({method:"POST"})
 
 export async function generateBusinessImage(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
-  aspectRatio:string;quality:"low"|"medium"|"high";
+  aspectRatio:string;quality:"auto"|"low"|"medium"|"high"|"xhigh"|"max";
 }){
   const {admin,userId,businessId,agentTaskId,prompt,aspectRatio,quality}=input;
   const {data:existing}=await admin.from("image_generation_jobs").select("id,status,public_url,actual_credits,error_message")
@@ -73,7 +73,8 @@ export async function generateBusinessImage(input:{
   const aspectValues=aspectSpec&&typeof aspectSpec==="object"&&Array.isArray((aspectSpec as Record<string,unknown>)["values"])?(aspectSpec as Record<string,unknown>)["values"] as unknown[]:[];
   if(!aspectSpec&&aspectRatio!=="1:1")throw new Error("The selected image model does not support the requested aspect ratio. Choose 1:1 or select a model with aspect-ratio support.");
   if(aspectValues.length&&!aspectValues.includes(aspectRatio))throw new Error("The selected image model does not support the requested aspect ratio.");
-  if(qualityValues.length&&!qualityValues.includes(quality))throw new Error("The selected image model does not support the requested quality level.");
+  const qualitySupported=!qualityValues.length||qualityValues.includes(quality);
+  const qualityToSend=qualitySupported?quality:undefined;
   const jobId=crypto.randomUUID();
   const {data:reservationId,error:reserveError}=await admin.rpc("kaliza_reserve_ai_credits",{
     p_user_id:userId,p_business_id:businessId,p_task_id:jobId,p_amount:config.image_generation_max_reservation_credits,
@@ -99,7 +100,7 @@ export async function generateBusinessImage(input:{
         ...(process.env["KALIZA_APP_URL"]?{"HTTP-Referer":process.env["KALIZA_APP_URL"]}:{}),"X-Title":"Kaliza"},
       body:JSON.stringify({
         model:config.image_default_model,prompt,
-        ...(supportedImageParameters["quality"]?{quality}:{}),
+        ...(supportedImageParameters["quality"]&&qualityToSend?{quality:qualityToSend}:{}),
         ...(supportedImageParameters["aspect_ratio"]?{aspect_ratio:aspectRatio}:{}),
       }),
       signal:AbortSignal.timeout(120000),
