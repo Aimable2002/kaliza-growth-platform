@@ -61,6 +61,8 @@ type Config = {
   ai_memory_backfill_per_task: number;
   agent_max_tool_calls_per_task: number;
   agent_max_conversation_messages: number;
+  agent_max_requests_per_business_per_hour: number;
+  agent_max_concurrent_tasks_per_business: number;
   business_artifact_max_size_bytes: number;
   business_artifact_max_text_chars: number;
   business_artifact_embedding_max_chars: number;
@@ -146,7 +148,7 @@ function AdminPage() {
       const { data, error } = await supabase
         .from("platform_config")
         .select(
-          "currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars,business_memory_retention_days,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_sync_interval_minutes,meta_currency_minor_unit_factor,image_default_model,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio",
+          "currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars,business_memory_retention_days,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_sync_interval_minutes,meta_currency_minor_unit_factor,image_default_model,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio",
         )
         .eq("id", true)
         .single();
@@ -443,6 +445,8 @@ function AdminPage() {
   const [memoryBackfill, setMemoryBackfill] = useState("3");
   const [maxToolCalls, setMaxToolCalls] = useState("6");
   const [maxConversationMessages, setMaxConversationMessages] = useState("20");
+  const [maxAgentRequestsPerHour, setMaxAgentRequestsPerHour] = useState("30");
+  const [maxConcurrentAgentTasks, setMaxConcurrentAgentTasks] = useState("3");
   const [maxArtifactSize, setMaxArtifactSize] = useState(String(20 * 1024 * 1024));
   const [artifactTextChars, setArtifactTextChars] = useState("250000");
   const [artifactEmbeddingChars, setArtifactEmbeddingChars] = useState("30000");
@@ -490,6 +494,8 @@ function AdminPage() {
     setMemoryBackfill(String(c.ai_memory_backfill_per_task));
     setMaxToolCalls(String(c.agent_max_tool_calls_per_task));
     setMaxConversationMessages(String(c.agent_max_conversation_messages));
+    setMaxAgentRequestsPerHour(String(c.agent_max_requests_per_business_per_hour));
+    setMaxConcurrentAgentTasks(String(c.agent_max_concurrent_tasks_per_business));
     setMaxArtifactSize(String(c.business_artifact_max_size_bytes));
     setArtifactTextChars(String(c.business_artifact_max_text_chars));
     setArtifactEmbeddingChars(String(c.business_artifact_embedding_max_chars));
@@ -539,6 +545,8 @@ function AdminPage() {
         memBackfill = Number(memoryBackfill),
         tools = Number(maxToolCalls),
         messages = Number(maxConversationMessages),
+        agentRequests = Number(maxAgentRequestsPerHour),
+        agentConcurrent = Number(maxConcurrentAgentTasks),
         artifactSize = Number(maxArtifactSize),
         artifactText = Number(artifactTextChars),
         artifactEmbedding = Number(artifactEmbeddingChars),
@@ -607,6 +615,12 @@ function AdminPage() {
         !Number.isInteger(messages) ||
         messages < 5 ||
         messages > 100 ||
+        !Number.isInteger(agentRequests) ||
+        agentRequests < 1 ||
+        agentRequests > 1000 ||
+        !Number.isInteger(agentConcurrent) ||
+        agentConcurrent < 1 ||
+        agentConcurrent > 50 ||
         !Number.isInteger(artifactSize) ||
         artifactSize < 1048576 ||
         artifactSize > 20971520 ||
@@ -698,6 +712,8 @@ function AdminPage() {
           ai_memory_backfill_per_task: memBackfill,
           agent_max_tool_calls_per_task: tools,
           agent_max_conversation_messages: messages,
+          agent_max_requests_per_business_per_hour: agentRequests,
+          agent_max_concurrent_tasks_per_business: agentConcurrent,
           business_artifact_max_size_bytes: artifactSize,
           business_artifact_max_text_chars: artifactText,
           business_artifact_embedding_max_chars: artifactEmbedding,
@@ -1051,6 +1067,14 @@ function AdminPage() {
                   value={maxConversationMessages}
                   onChange={(e) => setMaxConversationMessages(e.target.value)}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="agent-requests-hour">Maximum agent requests per business per hour</Label>
+                <Input id="agent-requests-hour" type="number" min="1" max="1000" value={maxAgentRequestsPerHour} onChange={(e) => setMaxAgentRequestsPerHour(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="agent-concurrent">Maximum concurrent agent tasks per business</Label>
+                <Input id="agent-concurrent" type="number" min="1" max="50" value={maxConcurrentAgentTasks} onChange={(e) => setMaxConcurrentAgentTasks(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="artifact-size">Maximum artifact size (MB)</Label>
