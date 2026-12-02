@@ -43,7 +43,7 @@ export const startPhoneVerification=createServerFn({method:"POST"})
     .eq("user_id",user.id).gte("created_at",oneDayAgo);
   if(Number(count??0)>=5)throw new Error("You have reached the daily phone verification limit.");
   const random=new Uint32Array(1);crypto.getRandomValues(random);
-  const code=String(random[0]%1_000_000).padStart(6,"0");
+  const code=String((random[0]??0)%1_000_000).padStart(6,"0");
   const challengeId=crypto.randomUUID();
   const codeHash=await hashCode(user.id,data.phone,code);
   const {error:insertError}=await admin.from("phone_verification_challenges").insert({
