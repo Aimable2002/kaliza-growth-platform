@@ -311,7 +311,7 @@ export async function queueBusinessVideo(input:{
 }
 
 export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminClient>){
-  const {data:jobs,error}=await admin.from("video_generation_jobs").select("*").in("status",["pending","processing"]).order("created_at",{ascending:true}).limit(2);
+  const {data:jobs,error}=await admin.rpc("kaliza_claim_video_generation_jobs",{p_limit:2,p_lease_seconds:900});
   if(error)throw new Error("Video job queue could not be loaded.");
   let completed=0,failed=0,attention=0;
   for(const job of jobs??[]){
@@ -319,21 +319,24 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       const pollUrl=String(job.polling_url??"");
       if(!pollUrl.startsWith("https://openrouter.ai/api/v1/videos/"))throw new Error("Untrusted video polling URL.");
       const poll=await fetch(pollUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(30000)});
-      if(!poll.ok)continue;
+      if(!poll.ok){
+        await admin.from("video_generation_jobs").update({claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
+        continue;
+      }
       const status=await poll.json() as {status?:string;error?:string;unsigned_urls?:string[];usage?:{cost?:number};generation_id?:string};
       const current=String(status.status??"");
       if(["failed","cancelled","expired"].includes(current)){
         const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:job.reservation_id,p_reason:"OpenRouter video generation "+current+"."});
         if(releaseError){
-          await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:"Provider generation failed, but the reserved AI credits could not be released.",updated_at:new Date().toISOString()}).eq("id",job.id);
+          await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:"Provider generation failed, but the reserved AI credits could not be released.",claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
           attention++;continue;
         }
-        await admin.from("video_generation_jobs").update({status:"failed",error_message:status.error??current,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",job.id);
+        await admin.from("video_generation_jobs").update({status:"failed",error_message:status.error??current,claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
         await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation failed",body:"OpenRouter could not complete your video. The reserved AI credits were returned.",idempotencyKey:"video:"+job.id+":failed"});
         failed++;continue;
       }
       if(current!=="completed"){
-        await admin.from("video_generation_jobs").update({status:"processing",updated_at:new Date().toISOString()}).eq("id",job.id);
+        await admin.from("video_generation_jobs").update({status:"processing",claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
         continue;
       }
       const contentUrl=String(status.unsigned_urls?.[0]??"");
@@ -373,14 +376,14 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       const {error:jobUpdateError}=await admin.from("video_generation_jobs").update({
         status:needsAttention?"needs_attention":"completed",provider_cost_usd:cost,actual_credits:actualCredits,
         storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost, credit settlement or creative indexing requires administrator review.":null,
-        updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
-      }).eq("id",job.id);
+        claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
+      }).eq("id",job.id).eq("claim_token",job.claim_token);
       if(jobUpdateError)throw new Error("The video was generated, but its job record could not be finalized.");
       await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video is ready",body:"Your generated video is available in the business creative library.",idempotencyKey:"video:"+job.id+":ready"});
       if(needsAttention)attention++;else completed++;
     }catch(error){
       const message=error instanceof Error?error.message:"Video processing failed.";
-      await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:message,updated_at:new Date().toISOString()}).eq("id",job.id);
+      await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:message,claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
       attention++;
     }
   }
