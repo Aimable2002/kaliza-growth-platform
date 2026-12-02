@@ -95,7 +95,7 @@ const platformConfigSchema=tokenSchema.extend({
   ai_embedding_model:z.string().min(3),ai_embedding_cost_per_million_usd:z.number().positive(),subscription_credit_rollover_enabled:z.boolean(),
   ai_memory_recent_facts_limit:z.number().int().min(1).max(100),ai_memory_semantic_matches:z.number().int().min(1).max(50),
   ai_memory_backfill_per_task:z.number().int().min(0).max(10),agent_max_tool_calls_per_task:z.number().int().min(1).max(12),
-  agent_max_conversation_messages:z.number().int().min(5).max(100),business_artifact_max_size_bytes:z.number().int().min(1048576).max(52428800),business_artifact_max_text_chars:z.number().int().min(1000).max(250000),business_artifact_embedding_max_chars:z.number().int().min(1000).max(50000),
+  agent_max_conversation_messages:z.number().int().min(5).max(100),business_artifact_max_size_bytes:z.number().int().min(1048576).max(20971520),business_artifact_max_text_chars:z.number().int().min(1000).max(250000),business_artifact_embedding_max_chars:z.number().int().min(1000).max(50000),
   business_memory_retention_days:z.number().int().min(0).max(3650),
   ai_max_reservation_credits:z.number().int().positive(),ai_task_max_tokens:z.number().int().min(128).max(32000),
   server_timezone:z.string().min(1),campaign_default_duration_days:z.number().int().min(1).max(90),campaign_optimizer_default_lookback_days:z.number().int().min(1).max(30),campaign_optimizer_default_min_clicks:z.number().int().positive(),campaign_optimizer_default_max_frequency:z.number().gt(1),campaign_optimizer_default_cooldown_hours:z.number().int().min(1).max(168),campaign_optimizer_default_min_results:z.number().int().positive(),meta_sync_interval_minutes:z.number().int().min(5).max(1440),
