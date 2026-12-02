@@ -112,7 +112,7 @@ function WalletPage(){
       if(!Number.isFinite(numeric)||numeric<=0) throw new Error("Enter a valid deposit amount.");
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
       const result=await createPaymentIntent({data:{
-        accessToken:session.session.access_token,businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
+        accessToken:session.session.access_token,requestId:crypto.randomUUID(),businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
         amountMinor:Math.round(numeric*Math.pow(10,config.data.currency_precision)),currency:config.data.currency,
         customer:{fullName,phoneCountryCode,phoneNumber,city,country:country.toUpperCase(),line1,postalCode,state},
       }});
