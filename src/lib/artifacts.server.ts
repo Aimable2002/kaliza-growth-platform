@@ -14,7 +14,7 @@ function textFromResponse(payload:{
   return (payload.output??[]).flatMap(item=>item.content??[]).filter(part=>part.type==="output_text"&&part.text)
     .map(part=>part.text??"").join("\n").trim();
 }
-async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array,maxTextChars:number,maxOutputTokens:number,userId:string){
+async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array,maxTextChars:number,maxOutputTokens:number,userId:string,inputRate:number,outputRate:number){
   const base64=Buffer.from(bytes).toString("base64");
   const instruction="Read this business document and extract useful information for its owner. Return a concise structured summary with sections: business facts, products/services, pricing, target customers, operations, brand/marketing guidance, dates and commitments. Separate explicit facts from assumptions. Preserve important numbers and short source quotations. Do not invent missing information. Output plain text.";
   let content:Record<string,unknown>[];
@@ -88,7 +88,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       if(fileError||!file)throw new Error("The uploaded business document could not be downloaded.");
       const bytes=new Uint8Array(await file.arrayBuffer());
       let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number|null};
-      try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by);providerUsed=true;}
+      try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by,Number(config.ai_input_cost_per_million_usd),Number(config.ai_output_cost_per_million_usd));providerUsed=true;}
       catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
       let providerCost=extracted.cost??(
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
