@@ -56,11 +56,12 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
     let reservationId:string|null=null;
     try{
       const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
-      if(!supportedTypes.includes(artifact.mime_type)||Number(artifact.byte_size)>20*1024*1024)throw new Error("This file type or size is not supported.");
+      if(!supportedTypes.includes(artifact.mime_type))throw new Error("This file type is not supported.");
       const {data:config,error:configError}=await admin.from("platform_config").select(
-        "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens"
+        "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes"
       ).eq("id",true).single();
       if(configError||!config)throw new Error("Artifact AI pricing is unavailable.");
+      if(Number(artifact.byte_size)>Number(config.business_artifact_max_size_bytes))throw new Error("This document exceeds the administrator-configured file size limit.");
       const estimateInput=Math.max(500,Math.ceil(Number(artifact.byte_size)/2));
       const estimateCost=(estimateInput*Number(config.ai_input_cost_per_million_usd)+Number(config.ai_task_max_tokens)*Number(config.ai_output_cost_per_million_usd)+1500*Number(config.ai_embedding_cost_per_million_usd))/1_000_000;
       const reservationCredits=Math.max(1,Math.min(Number(config.ai_artifact_max_reservation_credits),
