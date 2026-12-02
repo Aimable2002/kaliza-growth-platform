@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
+import { notifyKalizaUser } from "./notifications.server";
 
 const authSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid()});
 const createSchema=authSchema.extend({
@@ -137,6 +138,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
       throw new Error("The campaign is active in Meta but Kaliza could not finalize its record. It has been paused for reconciliation.");
     }
     await admin.from("businesses").update({marketing_status:"active"}).eq("id",data.businessId);
+    await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign is live",body:`Meta confirmed that "${data.name}" is active. Kaliza will monitor its delivery and performance.`,idempotencyKey:`campaign:${campaignId}:active`});
     return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId,adId:created.adId,status:"active"};
   }catch(error){
     // A partial Meta build is never left intentionally delivering.
