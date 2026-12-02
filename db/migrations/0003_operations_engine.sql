@@ -874,3 +874,79 @@ grant all on public.agent_task_events to service_role;
 create policy "owners read business agent tool events" on public.agent_task_events for select to authenticated
   using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
 
+
+
+-- OpenRouter image/video generation assets and asynchronous video jobs.
+alter table public.platform_config
+  add column if not exists image_generation_max_reservation_credits integer not null default 50 check (image_generation_max_reservation_credits > 0),
+  add column if not exists video_generation_max_reservation_credits integer not null default 100 check (video_generation_max_reservation_credits > 0),
+  add column if not exists video_default_model text,
+  add column if not exists video_default_duration_seconds integer not null default 5 check (video_default_duration_seconds between 1 and 30),
+  add column if not exists video_default_resolution text not null default '720p',
+  add column if not exists video_default_aspect_ratio text not null default '9:16',
+  add column if not exists video_generate_audio boolean not null default false;
+
+create table if not exists public.business_creatives (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  created_by uuid not null references auth.users(id) on delete cascade,
+  agent_task_id uuid references public.agent_tasks(id) on delete set null,
+  video_job_id uuid,
+  media_type text not null check (media_type in ('image','video')),
+  status text not null default 'ready' check (status in ('ready','needs_attention','failed')),
+  prompt text not null,
+  provider_model text not null,
+  provider_request_id text,
+  storage_path text not null unique,
+  public_url text not null,
+  content_type text not null,
+  file_size_bytes bigint,
+  created_at timestamptz not null default now()
+);
+create index if not exists business_creatives_business_created_idx on public.business_creatives(business_id,created_at desc);
+alter table public.business_creatives enable row level security;
+grant select on public.business_creatives to authenticated;
+grant all on public.business_creatives to service_role;
+create policy "owners read business creatives" on public.business_creatives for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.video_generation_jobs (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  agent_task_id uuid references public.agent_tasks(id) on delete set null,
+  reservation_id uuid references public.ai_credit_reservations(id) on delete set null,
+  idempotency_key text not null unique,
+  provider_job_id text unique,
+  polling_url text,
+  provider_model text not null,
+  prompt text not null,
+  duration_seconds integer not null,
+  resolution text not null,
+  aspect_ratio text not null,
+  generate_audio boolean not null default false,
+  status text not null default 'submitting' check (status in ('submitting','pending','processing','completed','failed','needs_attention')),
+  provider_cost_usd numeric(18,10),
+  actual_credits integer not null default 0,
+  storage_path text,
+  public_url text,
+  error_message text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists video_generation_jobs_status_idx on public.video_generation_jobs(status,created_at);
+create index if not exists video_generation_jobs_business_idx on public.video_generation_jobs(business_id,created_at desc);
+alter table public.video_generation_jobs enable row level security;
+grant select on public.video_generation_jobs to authenticated;
+grant all on public.video_generation_jobs to service_role;
+create policy "owners read business video jobs" on public.video_generation_jobs for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('business-creatives','business-creatives',true,52428800,array['image/png','image/jpeg','image/webp','video/mp4'])
+on conflict(id) do update set public=true,file_size_limit=52428800,allowed_mime_types=array['image/png','image/jpeg','image/webp','video/mp4'];
+drop policy if exists "public read business creatives" on storage.objects;
+create policy "public read business creatives" on storage.objects for select to anon,authenticated
+  using (bucket_id='business-creatives');
+
