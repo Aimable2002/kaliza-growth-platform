@@ -80,7 +80,7 @@ function CampaignsPage(){
       setFormError(null);setNotice("Campaign created and activated in Meta.");
       setName("");setBudget("");setDestinationUrl("");setImageUrl("");setHeadline("");setPrimaryText("");setCallToAction("LEARN_MORE");setSpecialAdCategory("NONE");
       await qc.invalidateQueries({queryKey:["business-campaigns",active?.id]});
-      await qc.invalidateQueries({queryKey:["business-wallet",active?.id]});
+      await qc.invalidateQueries({queryKey:["wallet",active?.id]});
       if(!result.ok) setNotice("Campaign execution did not start.");
     },
     onError:error=>{setNotice(null);setFormError(error instanceof Error?error.message:"Campaign creation failed.");},
