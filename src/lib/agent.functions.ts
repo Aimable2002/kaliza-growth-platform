@@ -197,6 +197,8 @@ export const runBusinessAgent=createServerFn({method:"POST"})
       return {ok:true as const,conversationId:existingTask.conversation_id,reply:existingTask.result_text,creditsUsed:0,replayed:true,needsAttention:existingTask.status==="needs_attention"};
     if(existingTask.status==="failed")
       return {ok:false as const,code:"failed" as const,conversationId:existingTask.conversation_id,message:"The previous attempt failed. Send the message again to start a new task."};
+    if(existingTask.status==="needs_attention")
+      return {ok:false as const,code:"needs_attention" as const,conversationId:existingTask.conversation_id,message:"This task needs administrator reconciliation before it can be replayed. Send a new message to continue."};
     return {ok:false as const,code:"processing" as const,conversationId:existingTask.conversation_id,message:"This request is already being processed. Refresh the conversation in a moment."};
   }
 
