@@ -265,7 +265,11 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
       const status=await poll.json() as {status?:string;error?:string;unsigned_urls?:string[];usage?:{cost?:number};generation_id?:string};
       const current=String(status.status??"");
       if(["failed","cancelled","expired"].includes(current)){
-        await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:job.reservation_id,p_reason:"OpenRouter video generation "+current+"."});
+        const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:job.reservation_id,p_reason:"OpenRouter video generation "+current+"."});
+        if(releaseError){
+          await admin.from("video_generation_jobs").update({status:"needs_attention",error_message:"Provider generation failed, but the reserved AI credits could not be released.",updated_at:new Date().toISOString()}).eq("id",job.id);
+          attention++;continue;
+        }
         await admin.from("video_generation_jobs").update({status:"failed",error_message:status.error??current,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",job.id);
         await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video generation failed",body:"OpenRouter could not complete your video. The reserved AI credits were returned.",idempotencyKey:"video:"+job.id+":failed"});
         failed++;continue;
@@ -301,17 +305,19 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
         });
         if(settleError)needsAttention=true;
       }
-      await admin.from("business_creatives").insert({
+      const {error:creativeError}=await admin.from("business_creatives").insert({
         business_id:job.business_id,created_by:job.user_id,agent_task_id:job.agent_task_id,video_job_id:job.id,
         media_type:"video",status:needsAttention?"needs_attention":"ready",prompt:job.prompt,provider_model:job.provider_model,
         provider_request_id:status.generation_id??job.provider_job_id,storage_path:storagePath,public_url:publicUrl,
         content_type:"video/mp4",file_size_bytes:bytes.byteLength,
       });
-      await admin.from("video_generation_jobs").update({
+      if(creativeError)needsAttention=true;
+      const {error:jobUpdateError}=await admin.from("video_generation_jobs").update({
         status:needsAttention?"needs_attention":"completed",provider_cost_usd:cost,actual_credits:actualCredits,
-        storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost or credit settlement requires administrator review.":null,
+        storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost, credit settlement or creative indexing requires administrator review.":null,
         updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
       }).eq("id",job.id);
+      if(jobUpdateError)throw new Error("The video was generated, but its job record could not be finalized.");
       await notifyKalizaUser({admin,userId:job.user_id,businessId:job.business_id,category:"creative",title:"Video is ready",body:"Your generated video is available in the business creative library.",idempotencyKey:"video:"+job.id+":ready"});
       if(needsAttention)attention++;else completed++;
     }catch(error){
