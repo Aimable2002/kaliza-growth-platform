@@ -725,7 +725,7 @@ grant execute on function public.kaliza_set_subscription_status(uuid,text) to se
 
 create or replace function public.kaliza_reconcile_meta_spend(p_campaign_id uuid,p_spend_date date,p_spend_minor bigint)
 returns bigint language plpgsql security definer set search_path=public as $$
-declare c public.campaigns%rowtype; previous_spend bigint; delta bigint; release_minor bigint;
+declare c public.campaigns%rowtype; previous_spend bigint; delta bigint; release_minor bigint; reserve_minor bigint; total_spend bigint;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   if p_spend_minor < 0 then raise exception 'invalid provider spend'; end if;
@@ -749,11 +749,15 @@ begin
         on conflict(idempotency_key) do nothing;
     end if;
   else
-    update public.campaigns set reserved_minor=reserved_minor+(-delta),updated_at=now() where id=c.id;
-    insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
-      values(c.business_id,c.id,'reservation',-delta,c.currency,
-        'meta-reserve-correction:'||c.id::text||':'||p_spend_date::text||':'||p_spend_minor::text,'Meta spend correction restored reserved budget')
-      on conflict(idempotency_key) do nothing;
+    select coalesce(sum(provider_spend_minor),0) into total_spend from public.meta_spend_reconciliations where campaign_id=c.id;
+    reserve_minor:=least(-delta,greatest(0,c.budget_minor-total_spend-c.reserved_minor));
+    if reserve_minor>0 then
+      update public.campaigns set reserved_minor=reserved_minor+reserve_minor,updated_at=now() where id=c.id;
+      insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
+        values(c.business_id,c.id,'reservation',reserve_minor,c.currency,
+          'meta-reserve-correction:'||c.id::text||':'||p_spend_date::text||':'||p_spend_minor::text,'Meta spend correction restored reserved budget')
+        on conflict(idempotency_key) do nothing;
+    end if;
   end if;
   insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
     values(c.business_id,c.id,'ad_spend',delta,c.currency,
