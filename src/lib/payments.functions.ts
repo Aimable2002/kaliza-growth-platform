@@ -363,10 +363,10 @@ export async function handleFlutterwaveWebhook(request:Request){
     if(!email||!Number.isFinite(amount)) return new Response("No subscription match",{status:200});
     const {data:matches}=await admin.from("subscriptions").select("id,user_id,plan_id,provider_plan_id,currency,amount_minor,currency_precision,customer_email")
       .eq("customer_email",email).eq("currency",currency).in("status",["active","past_due"]);
-    const match=(matches??[]).find(s=>
-      (!providerPlanId||String(s.provider_plan_id)===providerPlanId)&&
+    const match=providerPlanId?(matches??[]).find(s=>
+      String(s.provider_plan_id)===providerPlanId&&
       Math.abs(amount-amountDecimal(Number(s.amount_minor),Number(s.currency_precision??2)))<0.000001
-    );
+    ):undefined;
     if(!match) return new Response("No subscription match",{status:200});
     const {data:renewed,error}=await admin.rpc("kaliza_apply_subscription_renewal",{p_subscription_id:match.id,p_provider_transaction_id:transactionId});
     if(error) return new Response("Subscription reconciliation required",{status:500});
