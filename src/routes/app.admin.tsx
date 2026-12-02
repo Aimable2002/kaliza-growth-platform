@@ -13,6 +13,16 @@ import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } f
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import { getAdminOperations, listAdminUsers, updateAdminUserRole, savePlatformConfig } from "@/lib/admin.functions";
 
+type ProviderUsageComponent={component_type?:string;provider_model?:string;provider_cost_usd?:number|string|null;cost_source?:string};
+function getUsageComponents(value:unknown):ProviderUsageComponent[]{
+  if(!Array.isArray(value))return [];
+  return value.filter((item):item is ProviderUsageComponent=>Boolean(item)&&typeof item==="object"&&!Array.isArray(item));
+}
+function getUsageComponentsFromMetadata(value:unknown):ProviderUsageComponent[]{
+  if(!value||typeof value!=="object"||Array.isArray(value))return [];
+  return getUsageComponents((value as Record<string,unknown>)["usage_components"]);
+}
+
 type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
   daily_free_ai_credits:number;ai_credit_value_usd:number;ai_retail_markup:number;
@@ -437,7 +447,7 @@ function AdminPage() {
         {(operations.data?.artifacts??[]).length?(
           <div className="divide-y divide-border/70 border-y border-border/70">
             {(operations.data?.artifacts??[]).map((artifact)=><div key={artifact.id} className="space-y-2 py-4">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-medium">{artifact.businesses?.name??"Business"} · {artifact.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(artifact.created_at).toLocaleString()} · {artifact.credits_charged??0} credits · Provider cost {artifact.provider_cost_usd==null?"pending":("$"+Number(artifact.provider_cost_usd).toFixed(6))}</p></div><StatusBadge status={artifact.processing_status==="ready"?"active":artifact.processing_status==="processing"||artifact.processing_status==="pending"?"pending":"failed"}>{artifact.processing_status}</StatusBadge></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-medium">{artifact.businesses?.[0]?.name??"Business"} · {artifact.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(artifact.created_at).toLocaleString()} · {artifact.credits_charged??0} credits · Provider cost {artifact.provider_cost_usd==null?"pending":("$"+Number(artifact.provider_cost_usd).toFixed(6))}</p></div><StatusBadge status={artifact.processing_status==="ready"?"active":artifact.processing_status==="processing"||artifact.processing_status==="pending"?"pending":"failed"}>{artifact.processing_status}</StatusBadge></div>
               {getUsageComponents(artifact.provider_usage_details).length>0&&<p className="text-xs text-muted-foreground">{getUsageComponents(artifact.provider_usage_details).map(component=>(component.component_type??"usage")+": "+(component.provider_model??"model")+" · $"+Number(component.provider_cost_usd??0).toFixed(6)+(component.cost_source==="estimated"?" (estimated)":"")).join("  |  ")}</p>}
               {artifact.last_error&&<p className="text-xs text-destructive">{artifact.last_error}</p>}
             </div>)}
