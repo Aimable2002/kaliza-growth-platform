@@ -89,8 +89,8 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   try{
     const campaignOutput=await runMetaTool("meta_ads_create_campaign",{
       accountId,name:data.name,objective:"OUTCOME_TRAFFIC",buyingType:"AUCTION",
-      specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(metaBudgetMinorUnits),
-    });
+      specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(metaBudgetMinorUnits),status:"PAUSED",
+    },`campaign:${campaignId}:create-campaign`);
     created.campaignId=resourceId(campaignOutput)??undefined;
     if(!created.campaignId) throw new Error("Meta did not return a campaign ID.");
     await admin.from("campaigns").update({provider_campaign_id:created.campaignId,provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
@@ -114,14 +114,14 @@ export const createMetaCampaign=createServerFn({method:"POST"})
       accountId,name:`${data.name} creative`,
       content:{kind:"image",pageId,link:data.destinationUrl,imageUrl:data.imageUrl,message:data.primaryText,headline:data.headline,callToAction:{type:data.callToAction,link:data.destinationUrl}},
       multiAdvertiser:"OPT_OUT",
-    });
+    },`campaign:${campaignId}:create-creative`);
     created.creativeId=resourceId(creativeOutput)??undefined;
     if(!created.creativeId) throw new Error("Meta did not return a creative ID.");
     await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
 
     const adOutput=await runMetaTool("meta_ads_create_ad",{
       accountId,adSetId:created.adSetId,creativeId:created.creativeId,name:`${data.name} ad`,status:"PAUSED",
-    });
+    },`campaign:${campaignId}:create-ad`);
     created.adId=resourceId(adOutput)??undefined;
     if(!created.adId) throw new Error("Meta did not return an ad ID.");
     await admin.from("campaigns").update({provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
@@ -138,7 +138,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
       updated_at:new Date().toISOString(),
     }).eq("id",campaignId);
     if(updateError){
-      await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"}).catch(()=>undefined);
+      await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"},`campaign:${campaignId}:finalize-rollback`).catch(()=>undefined);
       throw new Error("The campaign is active in Meta but Kaliza could not finalize its record. It has been paused for reconciliation.");
     }
     await admin.from("businesses").update({marketing_status:"active"}).eq("id",data.businessId);
