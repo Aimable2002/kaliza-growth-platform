@@ -93,7 +93,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
         extracted.outputTokens*Number(config.ai_output_cost_per_million_usd)
       )/1_000_000;
-      let inputTokens=extracted.inputTokens,outputTokens=extracted.outputTokens;
+      let inputTokens=extracted.inputTokens;
+      const outputTokens=extracted.outputTokens;
       let embeddingVector:string|null=null,embeddingModel:string|null=null;
       try{
         const embedding=await createOpenRouterEmbedding(
