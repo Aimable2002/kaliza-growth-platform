@@ -580,6 +580,7 @@ export const adminReconcileMetaCampaign=createServerFn({method:"POST"}).inputVal
   const accountId=centralMetaAccountId();
   const providerData=(campaign.provider_data&&typeof campaign.provider_data==="object"?campaign.provider_data:{}) as Record<string,unknown>;
   let providerCampaignId=typeof campaign.provider_campaign_id==="string"?campaign.provider_campaign_id:null;
+  let reservationReleased=false;
   const providerCampaignName=String(providerData["providerCampaignName"]??(campaign.name+" [KZ-"+campaign.id.slice(0,8)+"]"));
   try{
     if(!providerCampaignId){
@@ -604,6 +605,7 @@ export const adminReconcileMetaCampaign=createServerFn({method:"POST"}).inputVal
     if(!pausedStatuses.includes(campaignStatus)&&!pausedStatuses.includes(effectiveStatus))throw new Error("Meta did not confirm that the campaign is paused.");
     const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Administrator confirmed the Meta campaign is paused."});
     if(releaseError)throw new Error("Meta confirmed the campaign is paused, but the reservation could not be released.");
+    reservationReleased=true;
     const reconciledData={...providerData,providerCampaignName,providerCampaignId,adSetId,adId,reconciledBy:user.id,reconciledAt:new Date().toISOString(),providerStatus};
     const {error:updateError}=await admin.from("campaigns").update({provider_campaign_id:providerCampaignId,status:"failed",pause_reason:"admin_reconciled_paused",provider_data:reconciledData,updated_at:new Date().toISOString()}).eq("id",campaign.id);
     if(updateError)throw new Error("The reservation was released, but the campaign record needs administrator follow-up.");
@@ -618,8 +620,11 @@ export const adminReconcileMetaCampaign=createServerFn({method:"POST"}).inputVal
     return {ok:true as const,message:"Meta confirmed the campaign is paused and its unused reservation has been released."};
   }catch(error){
     const message=error instanceof Error?error.message:"Meta campaign reconciliation failed.";
-    await admin.from("campaigns").update({status:"pending_approval",pause_reason:"admin_reconciliation_failed",provider_data:{...providerData,lastReconciliationAt:new Date().toISOString(),lastReconciliationError:message.slice(0,500)},updated_at:new Date().toISOString()}).eq("id",campaign.id);
+    await admin.from("campaigns").update({status:"pending_approval",pause_reason:reservationReleased?"reservation_released_record_pending":"admin_reconciliation_failed",
+      provider_data:{...providerData,lastReconciliationAt:new Date().toISOString(),lastReconciliationError:message.slice(0,500),reservationReleased},updated_at:new Date().toISOString()}).eq("id",campaign.id);
     await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",campaign.business_id);
-    throw new Error("Campaign remains reserved until Meta confirms it is paused. "+message);
+    throw new Error(reservationReleased
+      ?"Meta is confirmed paused and the reservation has been released, but the campaign record needs finalization. Retry administrator reconciliation."
+      :"Campaign remains reserved until Meta confirms it is paused. "+message);
   }
 });
