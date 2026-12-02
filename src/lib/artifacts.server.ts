@@ -138,7 +138,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       if(knowledgeError||!knowledge)throw new Error("Extracted business knowledge could not be stored.");
       const {error:updateError}=await admin.from("business_artifacts").update({
         extracted_text:extracted.text.slice(0,Number(config.business_artifact_max_text_chars)),processing_status:needsAttention?"needs_attention":"ready",
-        provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:actualCredits,provider_usage_details:usageDetails,
+        provider_model:extracted.model,provider_cost_usd:providerCost,credits_charged:reservationSettled?actualCredits:0,provider_usage_details:usageDetails,
         last_error:needsAttention?"Provider outcome, credit settlement or reservation limit requires administrator review.":null,
         updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
