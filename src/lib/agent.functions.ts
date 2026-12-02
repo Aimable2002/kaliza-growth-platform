@@ -288,7 +288,8 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
   try{
-    const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);\n    await recordOpenRouterHealth(admin,"healthy");
+    const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
+    await recordOpenRouterHealth(admin,"healthy");
     const usage=completionUsage(first,inputRate,outputRate);
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
@@ -337,7 +338,8 @@ export const runBusinessAgent=createServerFn({method:"POST"})
         }
       }
       try{
-        const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);\n        await recordOpenRouterHealth(admin,"healthy");
+        const second=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,false);
+        await recordOpenRouterHealth(admin,"healthy");
         const secondUsage=completionUsage(second,inputRate,outputRate);
         totalInputTokens+=secondUsage.input;totalOutputTokens+=secondUsage.output;totalProviderCost+=secondUsage.cost;
         lastModel=second.model??lastModel;
