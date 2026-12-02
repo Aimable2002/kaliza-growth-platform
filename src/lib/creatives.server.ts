@@ -53,8 +53,9 @@ export const listOpenRouterImageModels=createServerFn({method:"POST"})
 export async function generateBusinessImage(input:{
   admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;agentTaskId:string;prompt:string;
   aspectRatio:string;quality:"auto"|"low"|"medium"|"high"|"xhigh"|"max";
+  referenceImageDataUrl?:string;sourceCreativeId?:string;
 }){
-  const {admin,userId,businessId,agentTaskId,prompt,aspectRatio,quality}=input;
+  const {admin,userId,businessId,agentTaskId,prompt,aspectRatio,quality,referenceImageDataUrl,sourceCreativeId}=input;
   const {data:existing}=await admin.from("image_generation_jobs").select("id,status,public_url,actual_credits,error_message")
     .eq("idempotency_key",agentTaskId).maybeSingle();
   if(existing){
@@ -68,6 +69,7 @@ export async function generateBusinessImage(input:{
   const selectedImageModel=imageModels.find(model=>model["id"]===config.image_default_model);
   if(!selectedImageModel)throw new Error("The configured OpenRouter image model is no longer available. An administrator must select an active model.");
   const supportedImageParameters=selectedImageModel.supported_parameters;
+  if(referenceImageDataUrl&&!supportedImageParameters["input_references"])throw new Error("The administrator-selected image model does not support editing reference images. Select a model with input_references support.");
   const qualitySpec=supportedImageParameters["quality"];
   const qualityValues=qualitySpec&&typeof qualitySpec==="object"&&Array.isArray((qualitySpec as Record<string,unknown>)["values"])?(qualitySpec as Record<string,unknown>)["values"] as unknown[]:[];
   const aspectSpec=supportedImageParameters["aspect_ratio"];
@@ -85,7 +87,7 @@ export async function generateBusinessImage(input:{
   if(reserveError||!reservationId)throw new Error("There are not enough AI credits reserved for image generation.");
   const {error:insertError}=await admin.from("image_generation_jobs").insert({
     id:jobId,business_id:businessId,user_id:userId,agent_task_id:agentTaskId,reservation_id:reservationId,
-    idempotency_key:agentTaskId,status:"submitting",prompt,aspect_ratio:aspectRatio,quality,provider_model:config.image_default_model,
+    source_creative_id:sourceCreativeId??null,idempotency_key:agentTaskId,status:"submitting",prompt,aspect_ratio:aspectRatio,quality,provider_model:config.image_default_model,
   });
   if(insertError){
     await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Image job could not be initialized."});
@@ -105,6 +107,7 @@ export async function generateBusinessImage(input:{
         model:config.image_default_model,prompt,
         ...(supportedImageParameters["quality"]&&qualityToSend?{quality:qualityToSend}:{}),
         ...(supportedImageParameters["aspect_ratio"]?{aspect_ratio:aspectRatio}:{}),
+        ...(referenceImageDataUrl?{input_references:[referenceImageDataUrl]}:{}),
       }),
       signal:AbortSignal.timeout(120000),
     });}catch{providerOutcomeUnknown=true;throw new Error("OpenRouter did not confirm whether the image generation request was accepted. Credits remain reserved for reconciliation.");}
@@ -425,3 +428,39 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
   }
   return {completed,failed,needsAttention:attention};
 }
+
+
+const editBusinessImageSchema=z.object({
+  accessToken:z.string().min(20),businessId:z.string().uuid(),sourceCreativeId:z.string().uuid(),
+  requestId:z.string().uuid(),prompt:z.string().trim().min(3).max(2000),
+});
+
+export const editBusinessImage=createServerFn({method:"POST"})
+.inputValidator(v=>editBusinessImageSchema.parse(v))
+.handler(async ({data})=>{
+  const user=await userFromToken(data.accessToken);
+  const admin=getAdminClient();
+  const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+  if(!business)throw new Error("Business access denied.");
+  const {data:source,error:sourceError}=await admin.from("business_creatives")
+    .select("id,business_id,status,storage_path,content_type,file_size_bytes,image_job_id")
+    .eq("id",data.sourceCreativeId).eq("business_id",data.businessId).eq("media_type","image").maybeSingle();
+  if(sourceError||!source||source.status!=="ready"||!source.storage_path)throw new Error("The source image is unavailable for editing.");
+  if(!source.storage_path.startsWith(data.businessId+"/")||!["image/png","image/jpeg","image/webp"].includes(source.content_type))
+    throw new Error("The source image is not a supported business creative.");
+  const {data:file,error:downloadError}=await admin.storage.from(bucket).download(source.storage_path);
+  if(downloadError||!file)throw new Error("The source image could not be loaded from this business's creative library.");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.byteLength===0||bytes.byteLength>10*1024*1024)throw new Error("The source image must be smaller than 10 MB to edit.");
+  const contentType=source.content_type;
+  const referenceImageDataUrl=`data:${contentType};base64,${Buffer.from(bytes).toString("base64")}`;
+  let aspectRatio="1:1";
+  if(source.image_job_id){
+    const {data:sourceJob}=await admin.from("image_generation_jobs").select("aspect_ratio").eq("id",source.image_job_id).maybeSingle();
+    if(sourceJob?.aspect_ratio)aspectRatio=sourceJob.aspect_ratio;
+  }
+  return generateBusinessImage({
+    admin,userId:user.id,businessId:data.businessId,agentTaskId:data.requestId,prompt:data.prompt,
+    aspectRatio,quality:"auto",referenceImageDataUrl,sourceCreativeId:source.id,
+  });
+});
