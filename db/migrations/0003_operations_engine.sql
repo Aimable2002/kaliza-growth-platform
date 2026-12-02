@@ -516,12 +516,13 @@ revoke all on function public.kaliza_complete_payment(uuid,text,jsonb) from publ
 grant execute on function public.kaliza_complete_payment(uuid,text,jsonb) to service_role;
 
 -- Freeze marketing and the requested amount immediately when a withdrawal is submitted.
-create or replace function public.kaliza_request_withdrawal(p_business_id uuid,p_amount_minor bigint)
-returns uuid language plpgsql security definer set search_path=public as $$
+create or replace function public.kaliza_request_withdrawal(p_user_id uuid,p_business_id uuid,p_amount_minor bigint)
+returns uuid language plpgsql security definer set search_path=public as $
 declare v_owner_id uuid; cur text; available bigint; request_id uuid;
 begin
-  v_owner_id := auth.uid();
-  if v_owner_id is null then raise exception 'authentication required'; end if;
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  v_owner_id := p_user_id;
+  if v_owner_id is null then raise exception 'user is required'; end if;
   if p_amount_minor <= 0 then raise exception 'invalid withdrawal amount'; end if;
   perform 1 from public.businesses where id=p_business_id and owner_id=v_owner_id for update;
   if not found then raise exception 'business access denied'; end if;
@@ -540,8 +541,8 @@ begin
     where business_id=p_business_id and status='active' and manually_paused=false;
   return request_id;
 end $;
-revoke all on function public.kaliza_request_withdrawal(uuid,bigint) from public,anon;
-grant execute on function public.kaliza_request_withdrawal(uuid,bigint) to authenticated;
+revoke all on function public.kaliza_request_withdrawal(uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_request_withdrawal(uuid,uuid,bigint) to service_role;
 
 -- Storage bucket is private; access is granted only to objects whose first path segment is business_id.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
