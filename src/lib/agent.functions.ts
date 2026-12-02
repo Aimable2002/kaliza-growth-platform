@@ -551,7 +551,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
             totalProviderCost+=Number(embeddingUsage.providerCost??0);
             totalInputTokens+=Number(embeddingUsage.inputTokens??0);
             if(embeddingUsage.costSource!=="provider")providerOutcomeUnknown=true;
-            providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0)}));
+            providerUsageDetails.push(toJsonObject({component_type:"embedding",provider_model:embeddingUsage.model??config.ai_embedding_model,provider_request_id:embeddingUsage.requestId??null,input_tokens:Number(embeddingUsage.inputTokens??0),output_tokens:0,provider_cost_usd:Number(embeddingUsage.providerCost??0),cost_source:embeddingUsage.costSource??"rate_estimate"}));
             const safeOutput={...output};delete safeOutput["_usage"];delete safeOutput["_needsAttention"];output=safeOutput;
           }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
