@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
-import { getMyNotifications, markNotificationRead } from "@/lib/notifications.server";
+import { getMyNotifications, markNotificationRead } from "@/lib/notifications.functions";
 import { supabase } from "@/lib/supabase";
 
 export const Route=createFileRoute("/app/notifications")({
