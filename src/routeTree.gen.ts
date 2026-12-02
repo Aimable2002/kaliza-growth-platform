@@ -24,6 +24,7 @@ import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppWalletRouteImport } from './routes/app.wallet'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
+import { Route as FlutterwaveWebhookRouteImport } from './routes/api.webhooks.flutterwave'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -95,6 +96,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const FlutterwaveWebhookRoute = FlutterwaveWebhookRouteImport.update({
+  id: '/api/webhooks/flutterwave',
+  path: '/api/webhooks/flutterwave',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppWalletRoute = AppWalletRouteImport.update({
   id: '/wallet',
   path: '/wallet',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
   '/app/admin': typeof AppAdminRoute
+  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
 }
 export interface FileRoutesByTo {
@@ -131,6 +138,8 @@ export interface FileRoutesByTo {
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
+  '/app/admin': typeof AppAdminRoute
+  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app': typeof AppIndexRoute
 }
 export interface FileRoutesById {
@@ -148,6 +157,8 @@ export interface FileRoutesById {
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
+  '/app/admin': typeof AppAdminRoute
+  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/app/settings'
     | '/app/wallet'
     | '/app/admin'
+    | '/api/webhooks/flutterwave'
     | '/app/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -182,6 +194,8 @@ export interface FileRouteTypes {
     | '/app/onboarding'
     | '/app/settings'
     | '/app/wallet'
+    | '/app/admin'
+    | '/api/webhooks/flutterwave'
     | '/app'
   id:
     | '__root__'
@@ -198,6 +212,8 @@ export interface FileRouteTypes {
     | '/app/onboarding'
     | '/app/settings'
     | '/app/wallet'
+    | '/app/admin'
+    | '/api/webhooks/flutterwave'
     | '/app/'
   fileRoutesById: FileRoutesById
 }
@@ -208,6 +224,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  FlutterwaveWebhookRoute: typeof FlutterwaveWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -346,6 +363,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  FlutterwaveWebhookRoute: FlutterwaveWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
