@@ -1,7 +1,7 @@
 import { requiredEnv, requestId } from "./provider-http.server";
 
 const API = "https://api.superclerk.com/v1";
-type RunResult = { id?: string; status?: string; output?: unknown; error?: { kind?: string; message?: string }; [key: string]: unknown };
+type RunResult = { id?: string; status?: string; output?: unknown; message?: string; error?: { kind?: string; message?: string }; [key: string]: unknown };
 
 /** Executes an allowlisted Meta tool and follows Superclerk's async Location URL when needed. */
 export async function runMetaTool(tool: string, input: Record<string, unknown>) {
@@ -26,7 +26,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
   const bodyText = await response.text();
   let body: RunResult = {};
   try { body = bodyText ? JSON.parse(bodyText) as RunResult : {}; } catch { throw new Error("Superclerk returned an unreadable response."); }
-  if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : `Superclerk request failed (${response.status})`);
+  if (!response.ok) throw new Error(typeof body["message"] === "string" ? body.message : `Superclerk request failed (${response.status})`);
   if (body.error) throw new Error(body.error.message || body.error.kind || "Superclerk operation failed");
   const location = response.headers.get("Location");
   if (response.status === 202 && location) {
@@ -38,7 +38,7 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>) 
       const pollText=await poll.text();
       let result:RunResult={};
       try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
-      if(!poll.ok) throw new Error(typeof result.message==="string"?result.message:"Could not read Meta run status.");
+      if(!poll.ok) throw new Error(typeof result["message"]==="string"?result.message:"Could not read Meta run status.");
       if(result.error || result.status==="failed") throw new Error(result.error?.message||"Meta operation failed.");
       if(result.status==="succeeded" || result.status==="completed" || result.output) return result;
     }
