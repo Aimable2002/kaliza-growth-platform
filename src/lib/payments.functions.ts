@@ -104,12 +104,15 @@ async function verifyV3AgainstIntent(transactionId:string,intent:Record<string,u
 
 
 async function recordFlutterwaveHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
-  await admin.from("integration_health").upsert({
-    provider:"flutterwave",status,last_checked_at:new Date().toISOString(),
-    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"flutterwave_request_failed",metadata:{message:(error??"Flutterwave request failed").slice(0,500)}}),
-  });
+  try{
+    await admin.from("integration_health").upsert({
+      provider:"flutterwave",status,last_checked_at:new Date().toISOString(),
+      ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"flutterwave_request_failed",metadata:{message:(error??"Flutterwave request failed").slice(0,500)}}),
+    });
+  }catch(logError){console.error("Flutterwave health logging failed",logError);}
 }
-\nexport const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
+
+export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
   if(process.env["KALIZA_PAYMENTS_ENABLED"]!=="true") return {ok:false as const,message:"Payments are disabled by the deployment configuration."};
   const user=await userFromToken(data.accessToken);
   const admin=getAdminClient();
