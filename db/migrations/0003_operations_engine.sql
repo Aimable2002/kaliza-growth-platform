@@ -9,7 +9,7 @@ alter table public.platform_config
   add column if not exists ai_retail_markup numeric(10,4) not null default 3 check (ai_retail_markup >= 1),
   add column if not exists ai_input_cost_per_million_usd numeric(18,8),
   add column if not exists ai_output_cost_per_million_usd numeric(18,8),
-  add column if not exists image_default_model text not null default 'openai/gpt-image-2.6-flare',
+  add column if not exists image_default_model text,
   add column if not exists ai_max_reservation_credits integer not null default 50 check (ai_max_reservation_credits > 0),
   add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 8),
   add column if not exists meta_currency_minor_unit_factor integer not null default 100 check (meta_currency_minor_unit_factor > 0),
