@@ -498,7 +498,7 @@ create or replace function public.kaliza_complete_payment(
   p_payment_intent_id uuid,p_provider_reference text,p_provider_payload jsonb default '{}'::jsonb
 ) returns jsonb language plpgsql security definer set search_path=public as $$
 declare p public.payment_intents%rowtype; cfg public.platform_config%rowtype;
-  fee bigint; net bigint; deposit_id uuid; credits integer;
+  fee bigint; net bigint; deposit_id uuid; credits integer; old_subscription_credits integer; included_credits integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   select * into p from public.payment_intents where id=p_payment_intent_id for update;
@@ -537,9 +537,19 @@ begin
         select p.user_id,sp.id,'active',now(),now()+case when sp.billing_period='yearly' then interval '1 year' else interval '1 month' end
         from public.subscription_plans sp where sp.id=p.subscription_plan_id;
     end if;
+    select included_credits into included_credits from public.subscription_plans where id=p.subscription_plan_id;
+    select subscription_credits into old_subscription_credits from public.ai_credit_accounts where user_id=p.user_id;
+    if not cfg.subscription_credit_rollover_enabled and coalesce(old_subscription_credits,0)>0 then
+      insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+        values(p.user_id,'subscription','expiry',-old_subscription_credits,'subscription-start-expiry:'||p.id::text,'Unused included subscription credits expired at the start of a new billing period')
+        on conflict(idempotency_key) do nothing;
+    end if;
     insert into public.ai_credit_accounts(user_id,subscription_credits)
-      values(p.user_id,(select included_credits from public.subscription_plans where id=p.subscription_plan_id))
-      on conflict(user_id) do update set subscription_credits=public.ai_credit_accounts.subscription_credits+excluded.subscription_credits,updated_at=now();
+      values(p.user_id,included_credits)
+      on conflict(user_id) do update set subscription_credits=
+        case when cfg.subscription_credit_rollover_enabled
+          then public.ai_credit_accounts.subscription_credits+excluded.subscription_credits
+          else excluded.subscription_credits end,updated_at=now();
   end if;
   update public.payment_intents set status='succeeded',provider_status='succeeded',provider_charge_id=p_provider_reference,
     fee_rate=case when p.purpose='ad_deposit' then cfg.marketing_fee_rate else null end,
@@ -626,7 +636,7 @@ grant execute on function public.kaliza_admin_withdrawal_action(uuid,text,text,t
 \n
 create or replace function public.kaliza_apply_subscription_renewal(p_subscription_id uuid,p_provider_transaction_id text)
 returns boolean language plpgsql security definer set search_path=public as $$
-declare s public.subscriptions%rowtype; p public.subscription_plans%rowtype; inserted_id uuid;
+declare s public.subscriptions%rowtype; p public.subscription_plans%rowtype; inserted_id uuid; cfg public.platform_config%rowtype; old_credits integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   if coalesce(p_provider_transaction_id,'')='' then raise exception 'provider transaction reference required'; end if;
@@ -634,13 +644,23 @@ begin
   if not found then raise exception 'subscription not found'; end if;
   select * into p from public.subscription_plans where id=s.plan_id;
   if not found then raise exception 'subscription plan not found'; end if;
+  select * into cfg from public.platform_config where id=true;
+  select subscription_credits into old_credits from public.ai_credit_accounts where user_id=s.user_id;
   insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
     values(s.user_id,'subscription','subscription_grant',p.included_credits,
       'subscription-renewal:'||p_provider_transaction_id,'Verified recurring subscription payment')
     on conflict(idempotency_key) do nothing returning id into inserted_id;
   if inserted_id is null then return false; end if;
+  if not cfg.subscription_credit_rollover_enabled and coalesce(old_credits,0)>0 then
+    insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+      values(s.user_id,'subscription','expiry',-old_credits,'subscription-expiry:'||p_provider_transaction_id,'Unused included subscription credits expired at renewal')
+      on conflict(idempotency_key) do nothing;
+  end if;
   insert into public.ai_credit_accounts(user_id,subscription_credits) values(s.user_id,p.included_credits)
-    on conflict(user_id) do update set subscription_credits=excluded.subscription_credits,updated_at=now();
+    on conflict(user_id) do update set subscription_credits=
+      case when cfg.subscription_credit_rollover_enabled
+        then public.ai_credit_accounts.subscription_credits+excluded.subscription_credits
+        else excluded.subscription_credits end,updated_at=now();
   update public.subscriptions set status='active',current_period_start=now(),
     current_period_end=now()+case when p.billing_period='yearly' then interval '1 year' else interval '1 month' end,
     updated_at=now() where id=s.id;
@@ -1042,7 +1062,8 @@ create policy "owners delete business artifacts storage" on storage.objects for 
 
 
 alter table public.platform_config
-  add column if not exists ai_artifact_max_reservation_credits integer not null default 50 check (ai_artifact_max_reservation_credits > 0);
+  add column if not exists ai_artifact_max_reservation_credits integer not null default 50 check (ai_artifact_max_reservation_credits > 0),
+  add column if not exists subscription_credit_rollover_enabled boolean not null default false;
 alter table public.business_artifacts drop constraint if exists business_artifacts_processing_status_check;
 alter table public.business_artifacts add constraint business_artifacts_processing_status_check
   check (processing_status in ('pending','processing','ready','failed','needs_attention'));
