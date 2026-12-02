@@ -1021,7 +1021,7 @@ grant execute on function public.kaliza_search_business_knowledge(uuid,extension
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('business-artifacts','business-artifacts',false,20971520,
-  array['text/plain','text/markdown','text/csv','application/json','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','image/png','image/jpeg','image/webp'])
+  array['text/plain','text/markdown','text/csv','application/json','application/pdf','image/png','image/jpeg','image/webp'])
 on conflict(id) do update set public=false,file_size_limit=20971520,
   allowed_mime_types=array['text/plain','text/markdown','text/csv','application/json','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','image/png','image/jpeg','image/webp'];
 drop policy if exists "owners upload business artifacts" on storage.objects;
