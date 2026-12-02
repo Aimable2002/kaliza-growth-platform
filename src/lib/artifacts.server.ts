@@ -132,7 +132,10 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
         last_error:needsAttention?"Provider outcome, credit settlement or reservation limit requires administrator review.":null,
         updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
-      if(updateError)needsAttention=true;
+      if(updateError){
+        needsAttention=true;
+        await admin.from("business_artifacts").update({processing_status:"needs_attention",last_error:"Knowledge was extracted but the artifact record could not be finalized.",updated_at:new Date().toISOString()}).eq("id",artifact.id);
+      }
       await notifyKalizaUser({
         admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",
         title:needsAttention?"Business document needs review":"Business document processed",
@@ -155,7 +158,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       }).eq("id",artifact.id);
       await notifyKalizaUser({
         admin,userId:artifact.uploaded_by,businessId:artifact.business_id,category:"business",
-        title:"Business document could not be processed",body:message,
+        title:requiresReview?"Business document needs administrator review":"Business document could not be processed",
+        body:requiresReview?"AI processing may have incurred provider cost. Any uncertain credit reservation remains held, or confirmed usage remains charged, until the document record is reconciled. "+message:message,
         idempotencyKey:"artifact:"+artifact.id+":failed",
       });
       if(requiresReview)attention++;else failed++;
