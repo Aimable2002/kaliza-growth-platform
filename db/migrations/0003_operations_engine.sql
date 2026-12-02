@@ -966,3 +966,19 @@ create policy "users read own notification preferences" on public.notification_p
 create policy "users insert own notification preferences" on public.notification_preferences for insert to authenticated with check (user_id=auth.uid());
 create policy "users update own notification preferences" on public.notification_preferences for update to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid());
 
+
+
+create table if not exists public.phone_verification_challenges (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  phone_e164 text not null,
+  code_hash text not null,
+  attempts integer not null default 0 check (attempts between 0 and 5),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists phone_verification_user_created_idx on public.phone_verification_challenges(user_id,created_at desc);
+alter table public.phone_verification_challenges enable row level security;
+grant all on public.phone_verification_challenges to service_role;
+
