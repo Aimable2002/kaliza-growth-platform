@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/finance";
 import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
 import { adminReconcilePaymentIntent } from "@/lib/payments.functions";
+import { adminReconcileMetaCampaign } from "@/lib/campaigns.functions";
 import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import { getAdminOperations, listAdminUsers, updateAdminUserRole, savePlatformConfig } from "@/lib/admin.functions";
@@ -137,6 +138,19 @@ function AdminPage() {
       return data??[];
     },
   });
+  const campaignReconcile=useMutation({
+    mutationFn:async(campaignId:string)=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return adminReconcileMetaCampaign({data:{accessToken:session.session.access_token,campaignId}});
+    },
+    onSuccess:async result=>{
+      if(result.ok){setNotice(result.message);setErrorText(null);}
+      else{setNotice(null);setErrorText(result.message);}
+      await qc.invalidateQueries({queryKey:["admin-operations"]});
+    },
+    onError:error=>{setNotice(null);setErrorText(error instanceof Error?error.message:"Meta campaign reconciliation failed.");},
+  });
+
   const paymentReconcile=useMutation({
     mutationFn:async(paymentIntentId:string)=>{
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
@@ -454,6 +468,18 @@ function AdminPage() {
             </div>)}
           </div>
         ):<p className="text-sm text-muted-foreground">No agent tasks have been recorded.</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Meta campaign reconciliation</h2><p className="mt-1 text-sm text-muted-foreground">Campaigns with uncertain provider state remain budget-reserved until Meta confirms they are paused.</p></div>
+        {(operations.data?.campaigns??[]).length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.campaigns??[]).map((campaign:any)=><div key={campaign.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div className="min-w-0"><p className="font-medium">{campaign.businesses?.name??"Business"} · {campaign.name}</p><p className="mt-1 text-xs text-muted-foreground">{campaign.pause_reason??"pending reconciliation"} · {campaign.provider_campaign_id?"Meta ID "+campaign.provider_campaign_id:"Meta campaign ID not yet recorded"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(campaign.created_at).toLocaleString()}</p></div>
+              <Button size="sm" variant="outline" disabled={campaignReconcile.isPending} onClick={()=>campaignReconcile.mutate(campaign.id)}>{campaignReconcile.isPending?"Reconciling…":"Reconcile and pause"}</Button>
+            </div>)}
+          </div>
+        ):<p className="text-sm text-muted-foreground">No Meta campaigns require reconciliation.</p>}
       </section>
 
       <section className="space-y-5 border-t border-border/70 pt-7">
