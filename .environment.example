@@ -23,6 +23,7 @@ FLUTTERWAVE_PUBLIC_KEY=
 SUPERCLERK_API_KEY=
 SUPERCLERK_META_CONNECTION_ID=
 SUPERCLERK_META_AD_ACCOUNT_ID=
+SUPERCLERK_META_PAGE_ID=
 
 # Bird SMS
 BIRD_API_KEY=
@@ -30,7 +31,7 @@ BIRD_WORKSPACE_ID=
 BIRD_SMS_CHANNEL_ID=
 BIRD_SMS_ORIGINATOR=
 
-# Feature safety switches. Keep AI billing enforced until credit ledger is live.
+# Feature safety switches. Keep disabled until provider and database checks pass.
 KALIZA_AGENT_ENABLED=false
 KALIZA_AGENT_BILLING_ENFORCED=true
 KALIZA_PAYMENTS_ENABLED=false

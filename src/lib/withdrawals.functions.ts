@@ -1,0 +1,57 @@
+import { createServerFn } from "@tanstack/react-start";
+import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { getAdminClient } from "./supabase-admin.server";
+import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { requiredEnv } from "./provider-http.server";
+
+const requestSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid(),amountMinor:z.number().int().positive()});
+const adminSchema=z.object({accessToken:z.string().min(20),withdrawalId:z.string().uuid(),action:z.enum(["approve","processing","reject","paid"]),note:z.string().max(1000).optional(),payoutReference:z.string().max(160).optional()});
+
+async function authenticatedUser(token:string){
+  const auth=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error}=await auth.auth.getUser(token);
+  if(error||!data.user) throw new Error("Your session has expired.");
+  return data.user;
+}
+
+export const requestBusinessWithdrawal=createServerFn({method:"POST"}).inputValidator(v=>requestSchema.parse(v)).handler(async ({data})=>{
+  const user=await authenticatedUser(data.accessToken);
+  const admin=getAdminClient();
+  const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+  if(!business) throw new Error("Business access denied.");
+  const {data:activeCampaigns,error:campaignError}=await admin.from("campaigns")
+    .select("id,provider_campaign_id").eq("business_id",data.businessId).eq("status","active").not("provider_campaign_id","is",null);
+  if(campaignError) throw new Error("Active campaign state could not be checked.");
+  const {data:withdrawalId,error}=await admin.rpc("kaliza_request_withdrawal",{p_business_id:data.businessId,p_amount_minor:data.amountMinor});
+  if(error||!withdrawalId) throw new Error(error?.message??"Withdrawal request could not be created.");
+
+  const failures:string[]=[];
+  for(const campaign of activeCampaigns??[]){
+    try{
+      await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
+      await admin.from("campaigns").update({status:"paused",pause_reason:"withdrawal_request",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+    }catch(error){
+      failures.push(campaign.id);
+      await admin.from("campaigns").update({status:"active",pause_reason:"provider_pause_pending",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+      console.error("Campaign pause needs reconciliation",campaign.id,error);
+    }
+  }
+  if(failures.length){
+    await admin.from("withdrawal_requests").update({status:"reconciling",admin_note:"One or more Meta campaigns did not confirm pause. Marketing remains frozen; manual reconciliation is required."}).eq("id",withdrawalId);
+  }
+  return {ok:true as const,withdrawalId,status:failures.length?"reconciling":"requested",campaignsRequiringPause:failures.length};
+});
+
+export const adminWithdrawalAction=createServerFn({method:"POST"}).inputValidator(v=>adminSchema.parse(v)).handler(async ({data})=>{
+  const user=await authenticatedUser(data.accessToken);
+  const admin=getAdminClient();
+  const {data:role}=await admin.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle();
+  if(!role) throw new Error("Administrator access required.");
+  if(data.action==="paid"&&!data.payoutReference?.trim()) throw new Error("Enter the external payout reference before marking a withdrawal paid.");
+  const {error}=await admin.rpc("kaliza_admin_withdrawal_action",{
+    p_withdrawal_id:data.withdrawalId,p_action:data.action,p_admin_note:data.note??null,p_payout_reference:data.payoutReference??null,
+  });
+  if(error) throw new Error(error.message);
+  return {ok:true as const,action:data.action};
+});
