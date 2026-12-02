@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralMetaAccountId, isSuperclerkOutcomeUnknown, runMetaTool, SuperclerkRunError } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
 
@@ -75,7 +75,7 @@ export async function executeMetaTrafficCampaign(
   const accountOuter=accountResult as Record<string,unknown>;
   const account=(accountOuter["resource"]&&typeof accountOuter["resource"]==="object"?accountOuter["resource"]:accountOuter) as Record<string,unknown>;
   const accountCurrency=String(account["currency"]??"");
-  if(accountCurrency&&accountCurrency!==config.currency)throw new Error("The central Meta ad account currency does not match Kaliza's advertising wallet currency.");
+  if(!accountCurrency||accountCurrency!==config.currency)throw new Error("The central Meta ad account currency could not be verified as matching the Kaliza advertising wallet currency.");
   const accountStatus=account["account_status"];
   if(accountStatus!==undefined&&accountStatus!==1&&accountStatus!=="ACTIVE")throw new Error("The central Meta ad account is not active.");
   const metaBudgetMinorUnits=Math.round(data.budgetMinor/Math.pow(10,Number(config.currency_precision))*Number(config.meta_currency_minor_unit_factor));
@@ -98,16 +98,17 @@ export async function executeMetaTrafficCampaign(
     throw new Error("This campaign request is already being processed or needs reconciliation. Refresh the campaign list before retrying.");
   }
 
-  const created:{campaignId:string|undefined;adSetId:string|undefined;creativeId:string|undefined;adId:string|undefined}={campaignId:undefined,adSetId:undefined,creativeId:undefined,adId:undefined};
+  const providerCampaignName=data.name+" [KZ-"+campaignId.slice(0,8)+"]";
+  const created:{campaignId:string|undefined;adSetId:string|undefined;creativeId:string|undefined;adId:string|undefined;providerCampaignName:string}={campaignId:undefined,adSetId:undefined,creativeId:undefined,adId:undefined,providerCampaignName};
   const startedAt=new Date(Date.now()+60_000);
   const endsAt=new Date(startedAt.getTime()+durationDays*24*60*60*1000);
   try{
     const campaignOutput=await runMetaTool("meta_ads_create_campaign",{
-      accountId,name:data.name,objective:"OUTCOME_TRAFFIC",buyingType:"AUCTION",
+      accountId,name:providerCampaignName,objective:"OUTCOME_TRAFFIC",buyingType:"AUCTION",
       specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(metaBudgetMinorUnits),status:"PAUSED",
     },`campaign:${campaignId}:create-campaign`);
     created.campaignId=resourceId(campaignOutput)??undefined;
-    if(!created.campaignId)throw new Error("Meta did not return a campaign ID.");
+    if(!created.campaignId)throw new SuperclerkRunError("outcome_unknown","Meta accepted the campaign creation request but did not return its ID. The reservation remains held for reconciliation.");
     const {error:persistCampaignError}=await admin.from("campaigns").update({
       provider_campaign_id:created.campaignId,provider_data:created,updated_at:new Date().toISOString(),
     }).eq("id",campaignId);
@@ -160,6 +161,13 @@ export async function executeMetaTrafficCampaign(
     await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign is live",body:`Meta confirmed that "${data.name}" is active. Kaliza will monitor its delivery and performance.`,idempotencyKey:`campaign:${campaignId}:active`});
     return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId??null,adId:created.adId??null,status:"active"};
   }catch(error){
+    if(isSuperclerkOutcomeUnknown(error)&&!created.campaignId){
+      const reconciliationData={...created,providerOutcomeUnknown:true,lastProviderError:error instanceof Error?error.message:"Unknown provider outcome"};
+      await admin.from("campaigns").update({status:"pending_approval",pause_reason:"provider_outcome_unknown",provider_data:reconciliationData,updated_at:new Date().toISOString()}).eq("id",campaignId);
+      await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",data.businessId);
+      await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign creation needs reconciliation",body:"Meta did not confirm whether the campaign was created. Its advertising budget remains reserved. Do not retry this request; the campaign must be checked in the central Meta account first.",idempotencyKey:"campaign:"+campaignId+":outcome-unknown"});
+      throw new Error("Meta did not confirm campaign creation. Funds remain reserved while the provider outcome is reconciled; do not retry this campaign request.");
+    }
     let providerPauseConfirmed=!created.campaignId;
     if(created.campaignId){
       try{
