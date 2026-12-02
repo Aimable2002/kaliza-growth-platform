@@ -110,9 +110,6 @@ create policy "admins manage credit packages" on public.ai_credit_packages for a
 alter table public.subscription_plans
   add column if not exists flutterwave_plan_id text,
   add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 8);
-alter table public.subscriptions
-  add column if not exists provider_plan_id text,
-  add column if not exists provider_subscription_id text;
 alter table public.payment_intents
   add column if not exists package_id uuid references public.ai_credit_packages(id) on delete restrict,
   add column if not exists provider_version text not null default 'v4' check (provider_version in ('v3','v4'));
@@ -132,6 +129,7 @@ create table if not exists public.subscriptions (
   updated_at timestamptz not null default now()
 );
 create index if not exists subscriptions_user_status_idx on public.subscriptions(user_id,status);
+alter table public.subscriptions add column if not exists provider_plan_id text;
 alter table public.subscriptions enable row level security;
 grant select on public.subscriptions to authenticated;
 grant all on public.subscriptions to service_role;
