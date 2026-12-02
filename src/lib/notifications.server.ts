@@ -23,16 +23,19 @@ export async function notifyKalizaUser(input:{
     });
     const result=sent as Record<string,unknown>;
     const messageId=typeof result["id"]==="string"?result["id"]:typeof result["messageId"]==="string"?result["messageId"]:null;
+    await admin.from("provider_health").upsert({provider:"bird",status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()});
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
       idempotency_key:`${idempotencyKey}:sms`,status:"sent",provider_message_id:messageId,
       sent_at:new Date().toISOString(),
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }catch(error){
+    const message=error instanceof Error?error.message:"Bird SMS failed";
+    await admin.from("provider_health").upsert({provider:"bird",status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,500),updated_at:new Date().toISOString()});
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
       idempotency_key:`${idempotencyKey}:sms`,status:"failed",
-      metadata:{error:error instanceof Error?error.message:"Bird SMS failed"},
+      metadata:{error:message},
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }
 }
