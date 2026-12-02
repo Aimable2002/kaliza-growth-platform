@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Check, Edit3, Package, Save, Target, Users, X } from "lucide-react";
+import { Check, Edit3, FileText, Package, RefreshCw, Save, Target, Upload, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { EmptyState, PageHeader } from "@/components/app/kit";
+import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { useActiveBusiness, businessesQuery, type Business } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
+import { retryBusinessArtifact } from "@/lib/artifacts.server";
 
 export const Route = createFileRoute("/app/business")({
   head: () => ({
@@ -38,6 +39,7 @@ function BusinessPage() {
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Editable | null>(null);
   const [saved, setSaved] = useState(false);
+  const [selectedFile,setSelectedFile]=useState<File|null>(null);
 
   useEffect(() => {
     if (active) {
@@ -49,6 +51,43 @@ function BusinessPage() {
       });
     }
   }, [active]);
+
+  const artifacts=useQuery({
+    queryKey:["business-artifacts",active?.id],enabled:!!active,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("business_artifacts").select("id,file_name,mime_type,byte_size,processing_status,last_error,extracted_text,created_at")
+        .eq("business_id",active!.id).order("created_at",{ascending:false}).limit(50);
+      if(error)throw new Error("Business documents could not be loaded.");
+      return data??[];
+    },
+    refetchInterval:20000,
+  });
+  const uploadArtifact=useMutation({
+    mutationFn:async()=>{
+      if(!active||!selectedFile)throw new Error("Choose a document first.");
+      if(selectedFile.size>20*1024*1024)throw new Error("Documents must be 20 MB or smaller.");
+      const allowed=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
+      if(!allowed.includes(selectedFile.type))throw new Error("Upload a PDF, text, Markdown, CSV, JSON or common image file.");
+      const {data:userData}=await supabase.auth.getUser();if(!userData.user)throw new Error("Sign in again.");
+      const safeName=selectedFile.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,120);
+      const storagePath=active.id+"/"+userData.user.id+"/"+crypto.randomUUID()+"_"+safeName;
+      const {error:uploadError}=await supabase.storage.from("business-artifacts").upload(storagePath,selectedFile,{contentType:selectedFile.type,upsert:false});
+      if(uploadError)throw new Error("The document could not be uploaded.");
+      const {error:recordError}=await supabase.from("business_artifacts").insert({
+        business_id:active.id,uploaded_by:userData.user.id,storage_path:storagePath,file_name:selectedFile.name,
+        mime_type:selectedFile.type,byte_size:selectedFile.size,processing_status:"pending",
+      });
+      if(recordError){await supabase.storage.from("business-artifacts").remove([storagePath]);throw new Error("The uploaded file could not be registered.");}
+    },
+    onSuccess:async()=>{setSelectedFile(null);await qc.invalidateQueries({queryKey:["business-artifacts",active?.id]});},
+  });
+  const retryArtifact=useMutation({
+    mutationFn:async(artifactId:string)=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return retryBusinessArtifact({data:{accessToken:session.session.access_token,artifactId}});
+    },
+    onSuccess:()=>qc.invalidateQueries({queryKey:["business-artifacts",active?.id]}),
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -140,7 +179,24 @@ function BusinessPage() {
           })}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Documents, structured knowledge extraction and learning from campaign outcomes will become available as their backend services are connected.</p>
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div className="flex items-start gap-3"><FileText className="mt-1 h-5 w-5 text-muted-foreground"/><div><h2 className="text-xl font-semibold">Business documents and knowledge</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Upload business documents, price lists, menus, product catalogues or brand guides. Kaliza extracts useful information, stores the original file privately and indexes the knowledge for this business only.</p></div></div>
+        <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0"><Label htmlFor="business-artifact">Add a business document</Label><Input id="business-artifact" type="file" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,text/csv,application/json,image/png,image/jpeg,image/webp" onChange={e=>setSelectedFile(e.target.files?.[0]??null)} className="mt-2 max-w-xl"/>
+            <p className="mt-1 text-xs text-muted-foreground">{selectedFile?selectedFile.name+" · "+(selectedFile.size/1024/1024).toFixed(2)+" MB":"PDF, TXT, Markdown, CSV, JSON or PNG/JPEG/WebP · max 20 MB"}</p></div>
+          <Button onClick={()=>uploadArtifact.mutate()} disabled={!selectedFile||uploadArtifact.isPending} className="shrink-0"><Upload className="h-4 w-4"/>{uploadArtifact.isPending?"Uploading…":"Upload document"}</Button>
+        </div>
+        {uploadArtifact.error&&<p role="alert" className="text-sm text-destructive">{uploadArtifact.error.message}</p>}
+        {artifacts.isLoading?<p className="text-sm text-muted-foreground">Loading documents…</p>:artifacts.isError?<p className="text-sm text-destructive">Documents could not be loaded.</p>:(artifacts.data?.length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {artifacts.data.map((artifact:any)=><article key={artifact.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3"><FileText className="mt-1 h-4 w-4 shrink-0 text-muted-foreground"/><div className="min-w-0"><p className="break-all text-sm font-medium">{artifact.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{(Number(artifact.byte_size)/1024).toFixed(0)} KB · {new Date(artifact.created_at).toLocaleString()}</p>{artifact.last_error&&<p className="mt-2 text-xs text-destructive">{artifact.last_error}</p>}{artifact.extracted_text&&<details className="mt-2"><summary className="cursor-pointer text-xs font-medium text-foreground">View extracted knowledge</summary><p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{artifact.extracted_text.slice(0,2500)}</p></details>}</div></div>
+              <div className="flex shrink-0 items-center gap-2"><StatusBadge status={artifact.processing_status==="ready"?"active":artifact.processing_status==="pending"||artifact.processing_status==="processing"?"pending":"failed"}>{artifact.processing_status}</StatusBadge>{artifact.processing_status==="failed"&&<Button size="sm" variant="outline" onClick={()=>retryArtifact.mutate(artifact.id)} disabled={retryArtifact.isPending}><RefreshCw className="h-3.5 w-3.5"/> Retry</Button>}</div>
+            </article>)}
+          </div>
+        ):<EmptyState icon={FileText} title="No business documents yet" description="Upload a document to give Kaliza more detailed knowledge of this business."/>)}
+      </section>
+
     </div>
   );
 }
