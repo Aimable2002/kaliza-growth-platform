@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
 import { setActiveBusiness, businessesQuery } from "@/lib/business";
+import { seedBusinessKnowledge } from "@/lib/onboarding-memory.functions";
 
 export const Route = createFileRoute("/app/onboarding")({
   head: () => ({ meta: [{ title: "Meet your business — Kaliza" }, { name: "description", content: "A short conversation to give your growth agent the right business context." }] }),
@@ -50,6 +51,11 @@ function Onboarding() {
         ...profile, initial_budget_minor: budget, owner_id: user.user.id,
       }).select("id").single();
       if (error) throw new Error("We couldn't save your business. Please try again.");
+      const {data:session}=await supabase.auth.getSession();
+      if(session.session){
+        try{await seedBusinessKnowledge({data:{accessToken:session.session.access_token,businessId:data.id,profile}});}
+        catch(memoryError){console.error("Business onboarding knowledge seeding failed",memoryError);}
+      }
       return data.id as string;
     },
     onSuccess: async (id) => {
