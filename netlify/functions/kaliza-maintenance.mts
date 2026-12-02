@@ -60,6 +60,17 @@ export default async function maintenance(_request: Request) {
     console.error("Kaliza scheduled OpenRouter processing failed", error);
   }
 
+
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
+  const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { data: staleTasks } = await admin.from("agent_tasks").select("id").eq("status", "processing").lt("created_at", staleBefore).limit(50);
+  for (const task of staleTasks ?? []) {
+    await admin.from("agent_tasks").update({
+      status: "needs_attention", error_code: "stale_task", updated_at: checkedAt,
+    }).eq("id", task.id).eq("status", "processing");
+  }
+
   await admin.from("integration_health").upsert({
     provider: "supabase", status: "healthy", last_checked_at: checkedAt, last_success_at: checkedAt,
     last_error_code: null, metadata: {},
