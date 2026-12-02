@@ -34,10 +34,9 @@ The repository reads local variables from `.environment` during local developmen
 
 ## Bird
 
-- `BIRD_API_KEY`
-- `BIRD_WORKSPACE_ID`
-- `BIRD_SMS_CHANNEL_ID`
-- `BIRD_SMS_ORIGINATOR`
+- `BIRD_API_KEY` — regional workspace API key (`bk_{region}_...`)
+- `BIRD_BASE_URL` — matching regional host, e.g. `https://eu1.platform.bird.com`
+- `BIRD_SMS_ORIGINATOR` — sender ID/number approved for the destination country
 
 ## Feature gates
 
