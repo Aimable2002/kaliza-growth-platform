@@ -22,7 +22,7 @@ export const getAdminOperations=createServerFn({method:"POST"})
   const {admin}=await requireAdmin(data.accessToken);
   const [health,tasks,usage,audit,withdrawals,artifacts]=await Promise.all([
     admin.from("integration_health").select("*").order("provider"),
-    admin.from("agent_tasks").select("id,business_id,user_id,status,input_text,result_text,actual_credits,provider_cost_usd,provider_usage_details,created_at,completed_at,businesses(name)")
+    admin.from("agent_tasks").select("id,business_id,user_id,status,input_text,result_text,actual_credits,provider_cost_usd,provider_usage_details,error_code,created_at,completed_at,businesses(name)")
       .order("created_at",{ascending:false}).limit(12),
     admin.from("ai_usage_events").select("id,business_id,user_id,provider_model,input_tokens,output_tokens,provider_cost_usd,retail_value_usd,credits_charged,metadata,created_at,task_type")
       .order("created_at",{ascending:false}).limit(20),
