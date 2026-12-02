@@ -210,16 +210,15 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
   return {ok:true as const,status:"paused"};
 });
 
-export const syncMetaCampaignInsights=createServerFn({method:"POST"})
-.inputValidator(authSchema)
-.handler(async ({data})=>{
-  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta connection is disabled.");
-  const user=await resolveUser(data.accessToken);
-  const admin=getAdminClient();
-  const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+export async function syncMetaCampaignInsightsForBusiness(
+  admin:ReturnType<typeof getAdminClient>,
+  user:{id:string},
+  businessId:string,
+){
+  const {data:business}=await admin.from("businesses").select("id").eq("id",businessId).eq("owner_id",user.id).maybeSingle();
   if(!business)throw new Error("Business access denied.");
   const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
-    admin.from("campaigns").select("id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency").eq("business_id",data.businessId).not("provider_campaign_id","is",null),
+    admin.from("campaigns").select("id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency").eq("business_id",businessId).not("provider_campaign_id","is",null),
     admin.from("platform_config").select("currency_precision").eq("id",true).single(),
   ]);
   if(campaignError||configError||!config)throw new Error("Campaign reporting configuration is unavailable.");
@@ -250,7 +249,7 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
     const {error:reconcileError}=await admin.rpc("kaliza_reconcile_meta_spend",{p_campaign_id:campaign.id,p_spend_date:date,p_spend_minor:spendMinor});
     if(reconcileError)throw new Error("Meta spend was fetched but wallet reconciliation failed. The campaign balance is held for review.");
     const {error:performanceError}=await admin.from("campaign_performance").upsert({
-      business_id:data.businessId,campaign_id:campaign.id,date,
+      business_id:businessId,campaign_id:campaign.id,date,
       impressions:Number(row["impressions"]??0),reach:Number(row["reach"]??0),clicks,
       landing_page_views:Number(actions.find(action=>action["action_type"]==="landing_page_view")?.["value"]??0),
       spend_minor:spendMinor,results,result_type:resultAction?String(resultAction["action_type"]):null,
@@ -270,11 +269,19 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
         await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},`campaign:${campaign.id}:scheduled-end`);
         await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
         await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
-        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
+        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
         completed++;
       }catch(error){console.error("Campaign end reconciliation failed",campaign.id,error);}
     }
   }
-  await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).eq("business_id",data.businessId);
+  await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).eq("business_id",businessId);
   return {synced:allRows.length,completed};
+}
+
+export const syncMetaCampaignInsights=createServerFn({method:"POST"})
+.inputValidator(authSchema)
+.handler(async ({data})=>{
+  if(process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta connection is disabled.");
+  const user=await resolveUser(data.accessToken);
+  return syncMetaCampaignInsightsForBusiness(getAdminClient(),user,data.businessId);
 });
