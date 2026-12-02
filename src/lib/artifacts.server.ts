@@ -68,7 +68,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
     let providerUsed=false;
     let providerOutcomeUnknown=false;
     const usageDetails:Record<string,unknown>[]=[];
-    let reservationSettled=false;
+    let reservationSettled=false,providerCost:number|null=null,actualCredits=0,providerModel:string|null=null;
     try{
       const supportedTypes=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/png","image/jpeg","image/webp"];
       if(!supportedTypes.includes(artifact.mime_type))throw new Error("This file type is not supported.");
@@ -93,7 +93,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       let extracted:{text:string;requestId:string|null;model:string;inputTokens:number;outputTokens:number;cost:number;costSource:"provider"|"estimated"};
       try{extracted=await extractArtifact(artifact.file_name,artifact.mime_type,bytes,Number(config.business_artifact_max_text_chars),Number(config.ai_task_max_tokens),artifact.uploaded_by,Number(config.ai_input_cost_per_million_usd),Number(config.ai_output_cost_per_million_usd));providerUsed=true;}
       catch(error){if(error instanceof ArtifactProviderOutcomeUnknown)providerOutcomeUnknown=true;throw error;}
-      let providerCost=extracted.cost??(
+      providerModel=extracted.model;
+      providerCost=extracted.cost??(
         extracted.inputTokens*Number(config.ai_input_cost_per_million_usd)+
         extracted.outputTokens*Number(config.ai_output_cost_per_million_usd)
       )/1_000_000;
@@ -113,7 +114,7 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       }catch(embeddingError){providerOutcomeUnknown=true;console.warn("Artifact semantic indexing deferred; reservation held for reconciliation",embeddingError);}
       const retailValue=providerCost*Number(config.ai_retail_markup);
       const calculated=providerCost<=0?0:Math.max(1,Math.ceil(retailValue/Number(config.ai_credit_value_usd)));
-      const actualCredits=Math.min(calculated,reservationCredits);
+      actualCredits=Math.min(calculated,reservationCredits);
       let needsAttention=calculated>reservationCredits||providerOutcomeUnknown;
       if(!providerOutcomeUnknown){
         const {error:settleError}=await admin.rpc("kaliza_settle_ai_credits_with_metadata",{
@@ -162,7 +163,8 @@ export async function processPendingBusinessArtifacts(admin:ReturnType<typeof ge
       const requiresReview=providerUsed||providerOutcomeUnknown||reservationSettled||releaseFailed;
       await admin.from("business_artifacts").update({
         processing_status:requiresReview?"needs_attention":"failed",
-        last_error:(releaseFailed?"Reserved credits could not be released. ":message).slice(0,500),provider_usage_details:usageDetails,
+        last_error:(releaseFailed?"Reserved credits could not be released. ":message).slice(0,500),
+        provider_model:providerModel,provider_cost_usd:providerCost,credits_charged:reservationSettled?actualCredits:0,provider_usage_details:usageDetails,
         updated_at:new Date().toISOString(),
       }).eq("id",artifact.id);
       await notifyKalizaUser({
