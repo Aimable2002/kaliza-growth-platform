@@ -18,7 +18,7 @@ const starters = [
 
 
 function renderMessageContent(content:string){
-  const nodes:React.ReactNode[]=[];
+  const nodes:ReactNode[]=[];
   const pattern=/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
   let cursor=0,index=0;
   for(const match of content.matchAll(pattern)){
