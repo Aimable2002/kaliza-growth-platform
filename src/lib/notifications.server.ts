@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendBirdSms } from "./bird.server";
+import { ProviderRequestError } from "./provider-http.server";
 import { summariseLedger, formatMoney } from "./finance";
 
 async function notifyKalizaUserInternal(input:{
@@ -19,7 +20,7 @@ async function notifyKalizaUserInternal(input:{
     if(inAppError)console.error("Kaliza in-app notification could not be saved",inAppError.message);
   }
 
-  if(!categoryEnabled||preferences?.sms_enabled===false||process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true") return;
+  if(!categoryEnabled||preferences?.sms_enabled!==true||process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true") return;
   const {data:config}=await admin.from("platform_config").select("notifications_enabled").eq("id",true).single();
   if(!config?.notifications_enabled) return;
   const {data:authUser,error:userError}=await admin.auth.admin.getUserById(userId);
@@ -39,9 +40,10 @@ async function notifyKalizaUserInternal(input:{
   }catch(error){
     const message=error instanceof Error?error.message:"Bird SMS failed";
     try{await admin.from("integration_health").upsert({provider:"bird",status:"degraded",last_checked_at:new Date().toISOString(),last_error_code:"bird_sms_failed",metadata:{message:message.slice(0,500)}});}catch(logError){console.error("Bird health logging failed",logError);}
+    const outcomeUnknown=error instanceof ProviderRequestError&&error.outcomeUnknown;
     await admin.from("notifications").upsert({
       user_id:userId,business_id:businessId??null,channel:"sms",category,title,body,
-      idempotency_key:`${idempotencyKey}:sms`,status:"failed",metadata:{error:message},
+      idempotency_key:`${idempotencyKey}:sms`,status:outcomeUnknown?"queued":"failed",metadata:{error:message,outcome_unknown:outcomeUnknown},
     },{onConflict:"idempotency_key",ignoreDuplicates:true});
   }
 }
