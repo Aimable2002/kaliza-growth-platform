@@ -191,7 +191,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   const [{data:business,error:businessError},{data:config,error:configError}]=await Promise.all([
     admin.from("businesses").select("id,owner_id,name,business_type,description,location,website,products,pricing,target_customers,goals,challenges,brand_preferences")
       .eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
-    admin.from("platform_config").select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision")
+    admin.from("platform_config").select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision")
       .eq("id",true).single(),
   ]);
   if(businessError||!business)return {ok:false as const,code:"forbidden" as const,message:"This business is not available to your account."};
@@ -202,7 +202,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     admin.from("agent_tasks").select("id,status,result_text,conversation_id").eq("business_id",business.id).eq("user_id",user.id).eq("request_id",data.requestId).maybeSingle(),
     admin.from("business_knowledge").select("category,knowledge_key,value,fact_status,confidence")
       .eq("business_id",business.id).in("fact_status",["confirmed","assumption","needs_confirmation"])
-      .order("updated_at",{ascending:false}).limit(30),
+      .order("updated_at",{ascending:false}).limit(Number(config.ai_memory_recent_facts_limit)),
   ]);
   if(existingTask){
     if(["completed","needs_attention"].includes(existingTask.status)&&existingTask.result_text)
@@ -230,7 +230,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   if(!latestUserMessage)return {ok:false as const,code:"invalid" as const,message:"Write a message before sending."};
 
   const {data:prior}=await admin.from("business_messages").select("role,content")
-    .eq("conversation_id",conversationId).eq("business_id",business.id).order("created_at",{ascending:true}).limit(12);
+    .eq("conversation_id",conversationId).eq("business_id",business.id).order("created_at",{ascending:true}).limit(Number(config.agent_max_conversation_messages));
   const profileContext=[
     "Business: "+business.name,business.business_type&&"Type: "+business.business_type,
     business.description&&"Description: "+business.description,business.location&&"Location: "+business.location,
@@ -255,7 +255,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     "BUSINESS PROFILE\n"+profileContext+"\n\nBUSINESS-SCOPED KNOWLEDGE\n"+(memoryContext||"No additional business knowledge has been recorded yet.")+
     "\n\nPLATFORM CURRENCY\n"+config.currency+" with "+config.currency_precision+" minor-unit decimal places.";
   const history=(prior??[]).map(m=>({role:m.role,content:m.content}));
-  const messages:Record<string,unknown>[]=[{role:"system",content:system},...history,{role:"user",content:latestUserMessage.content}].slice(-14);
+  const messages:Record<string,unknown>[]=[{role:"system",content:system},...history,{role:"user",content:latestUserMessage.content}].slice(-(Number(config.agent_max_conversation_messages)+2));
   const estimatedInputTokens=Math.max(1,Math.ceil(messages.reduce((sum,m)=>sum+String(m["content"]??"").length,0)/4));
   const inputRate=Number(config.ai_input_cost_per_million_usd),outputRate=Number(config.ai_output_cost_per_million_usd),embeddingRate=Number(config.ai_embedding_cost_per_million_usd);
   const creditValue=Number(config.ai_credit_value_usd),markup=Number(config.ai_retail_markup);
@@ -264,7 +264,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     inputRate<=0||outputRate<=0||embeddingRate<=0||!config.ai_embedding_model||creditValue<=0||markup<1||maxTokens<128||maxReservation<1){
     return {ok:false as const,code:"pricing_unconfigured" as const,message:"AI usage pricing is not configured. An administrator must configure positive provider rates, markup and credit value."};
   }
-  const estimatedEmbeddingTokens=Math.ceil(latestUserMessage.content.length/4)+6*1250;
+  const estimatedEmbeddingTokens=Math.ceil(latestUserMessage.content.length/4)+(Number(config.ai_memory_backfill_per_task)+Number(config.agent_max_tool_calls_per_task))*1250;
   const estimatedProviderCost=(estimatedInputTokens*2*inputRate+maxTokens*outputRate+estimatedEmbeddingTokens*embeddingRate)/1_000_000;
   const reservationCredits=Math.max(1,Math.ceil(estimatedProviderCost*markup/creditValue));
   if(!Number.isFinite(reservationCredits)||reservationCredits>maxReservation)return {ok:false as const,code:"reservation_limit" as const,message:"This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy."};
@@ -306,7 +306,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
       totalInputTokens+=embedded.inputTokens;
       totalProviderCost+=embedded.providerCost;
       const {data:semanticMemory,error:memoryError}=await admin.rpc("kaliza_search_business_knowledge",{
-        p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:12,
+        p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:Number(config.ai_memory_semantic_matches),
       });
       if(!memoryError&&Array.isArray(semanticMemory)&&semanticMemory.length){
         const semanticContext=semanticMemory.map((item:Record<string,unknown>)=>
@@ -321,7 +321,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
       toolCallsLog.push({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model});
       const {data:pendingFacts}=await admin.from("business_knowledge").select("id,category,knowledge_key,value")
         .eq("business_id",business.id).is("embedding",null).in("fact_status",["confirmed","assumption","needs_confirmation"])
-        .order("updated_at",{ascending:false}).limit(3);
+        .order("updated_at",{ascending:false}).limit(Number(config.ai_memory_backfill_per_task));
       for(const fact of pendingFacts??[]){
         try{
           const factEmbedding=await createOpenRouterEmbedding(
@@ -346,7 +346,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
     totalInputTokens+=usage.input;totalOutputTokens+=usage.output;totalProviderCost+=usage.cost;
     firstProviderRequestId=first.id??null;lastModel=first.model??lastModel;
     const assistant=first.choices?.[0]?.message;
-    const calls=(assistant?.tool_calls??[]).slice(0,3);
+    const calls=(assistant?.tool_calls??[]).slice(0,Number(config.agent_max_tool_calls_per_task));
     if(calls.length){
       messages.push({role:"assistant",content:assistant?.content??null,tool_calls:calls});
       for(const call of calls){
