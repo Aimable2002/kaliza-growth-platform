@@ -58,9 +58,12 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
     if (isWrite) throw new SuperclerkRunError("outcome_unknown", "Superclerk did not confirm the Meta write. Check provider state before retrying.");
     throw error;
   }
-  const bodyText = await response.text();
+  let bodyText: string;
+  try { bodyText = await response.text(); }
+  catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","Superclerk accepted the Meta request but its response could not be read."); throw new Error("Superclerk response could not be read."); }
   let body: RunResult = {};
-  try { body = bodyText ? JSON.parse(bodyText) as RunResult : {}; } catch { throw new Error("Superclerk returned an unreadable response."); }
+  try { body = bodyText ? JSON.parse(bodyText) as RunResult : {}; }
+  catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","Superclerk returned an unreadable result for a Meta write."); throw new Error("Superclerk returned an unreadable response."); }
   if (!response.ok) {
     const message = typeof body["message"] === "string" ? String(body["message"]) : `Superclerk request failed (${response.status})`;
     const kind = body.error?.kind ?? (isWrite && response.status >= 500 ? "outcome_unknown" : "provider_rejected");
@@ -71,16 +74,20 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
   const location = response.headers.get("Location");
   if (response.status === 202 && !location && isWrite) throw new SuperclerkRunError("outcome_unknown", "Superclerk accepted the Meta write but did not return a poll location.");
   if (response.status === 202 && location) {
-    const pollUrl = new URL(location, API);
-    if (pollUrl.origin !== new URL(API).origin) throw new Error("Superclerk returned an invalid run location.");
+    let pollUrl: URL;
+    try { pollUrl = new URL(location, API); } catch { throw new SuperclerkRunError("outcome_unknown","Superclerk returned an invalid run location for a Meta write."); }
+    if (pollUrl.origin !== new URL(API).origin) throw new SuperclerkRunError("outcome_unknown","Superclerk returned an untrusted run location for a Meta write.");
     for (let attempt=0; attempt<12; attempt++) {
       await new Promise(resolve=>setTimeout(resolve,1500));
       let poll: Response;
       try { poll=await fetch(pollUrl,{headers:{Authorization:headers.Authorization,Accept:"application/json"},signal:AbortSignal.timeout(20000)}); }
       catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","The Meta write is still unresolved. Check provider state before retrying."); throw new Error("Could not read Meta run status."); }
-      const pollText=await poll.text();
+      let pollText: string;
+      try { pollText=await poll.text(); }
+      catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","The Meta write status could not be read. Check provider state before retrying."); throw new Error("Superclerk run status was unreadable."); }
       let result:RunResult={};
-      try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
+      try { result=pollText?JSON.parse(pollText) as RunResult:{}; }
+      catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","The Meta write status was unreadable. Check provider state before retrying."); throw new Error("Superclerk run status was unreadable."); }
       if(!poll.ok) {
         if(isWrite && poll.status>=500) throw new SuperclerkRunError("outcome_unknown","The Meta write status could not be confirmed. Check provider state before retrying.");
         throw new Error(String(result["message"]??"Could not read Meta run status."));
