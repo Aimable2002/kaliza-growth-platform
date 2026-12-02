@@ -18,7 +18,9 @@ The repository reads local variables from `.environment` during local developmen
 
 ## Flutterwave
 
-- `FLUTTERWAVE_SECRET_KEY`
+- `FLUTTERWAVE_CLIENT_ID` — OAuth client ID for v4 API access
+- `FLUTTERWAVE_CLIENT_SECRET` — OAuth client secret for v4 API access
+- `FLUTTERWAVE_SECRET_KEY` — v3 recurring payment-plan and subscription operations only
 - `FLUTTERWAVE_BASE_URL`
 - `FLUTTERWAVE_V3_BASE_URL` — recurring plan/subscription operations only
 - `FLUTTERWAVE_WEBHOOK_SECRET`
