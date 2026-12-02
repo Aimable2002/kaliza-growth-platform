@@ -112,7 +112,13 @@ alter table public.subscription_plans
   add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 8);
 alter table public.payment_intents
   add column if not exists package_id uuid references public.ai_credit_packages(id) on delete restrict,
-  add column if not exists provider_version text not null default 'v4' check (provider_version in ('v3','v4'));
+  add column if not exists provider_version text not null default 'v4' check (provider_version in ('v3','v4')),
+  add column if not exists request_id uuid;
+create unique index if not exists payment_intents_request_id_idx on public.payment_intents(request_id) where request_id is not null;
+alter table public.withdrawal_requests add column if not exists request_id uuid;
+create unique index if not exists withdrawal_requests_request_id_idx on public.withdrawal_requests(request_id) where request_id is not null;
+alter table public.campaigns add column if not exists request_id uuid;
+create unique index if not exists campaigns_request_id_idx on public.campaigns(request_id) where request_id is not null;
 
 create table if not exists public.subscriptions (
   id uuid primary key default gen_random_uuid(),
@@ -557,14 +563,16 @@ begin
   if p_amount_minor <= 0 then raise exception 'invalid withdrawal amount'; end if;
   perform 1 from public.businesses where id=p_business_id and owner_id=v_owner_id for update;
   if not found then raise exception 'business access denied'; end if;
+  select id into existing_request from public.withdrawal_requests where request_id=p_request_id and user_id=v_owner_id;
+  if found then return existing_request; end if;
   select currency into cur from public.platform_config where id=true;
   select coalesce(sum(case when entry_type in ('net_allocation','adjustment') then amount_minor
     when entry_type in ('reservation','ad_spend','withdrawal_freeze','withdrawal_paid') then -amount_minor
     when entry_type='reservation_release' then amount_minor else 0 end),0)
     into available from public.ledger_entries where business_id=p_business_id;
   if p_amount_minor > available then raise exception 'withdrawal exceeds available allocation'; end if;
-  insert into public.withdrawal_requests(business_id,user_id,requested_minor,currency,status)
-    values(p_business_id,v_owner_id,p_amount_minor,cur,'reconciling') returning id into request_id;
+  insert into public.withdrawal_requests(business_id,user_id,request_id,requested_minor,currency,status)
+    values(p_business_id,v_owner_id,p_request_id,p_amount_minor,cur,'reconciling') returning id into request_id;
   insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
     values(p_business_id,'withdrawal_freeze',p_amount_minor,cur,'withdrawal-freeze:'||request_id::text,'Funds frozen for withdrawal reconciliation');
   update public.businesses set marketing_status='withdrawal_pending',updated_at=now() where id=p_business_id;
@@ -572,8 +580,8 @@ begin
     where business_id=p_business_id and status='active' and manually_paused=false;
   return request_id;
 end $;
-revoke all on function public.kaliza_request_withdrawal(uuid,uuid,bigint) from public,anon,authenticated;
-grant execute on function public.kaliza_request_withdrawal(uuid,uuid,bigint) to service_role;
+revoke all on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_request_withdrawal(uuid,uuid,uuid,bigint) to service_role;
 
 -- Storage bucket is private; access is granted only to objects whose first path segment is business_id.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
@@ -617,15 +625,20 @@ create policy "owners read spend reconciliation" on public.meta_spend_reconcilia
 
 -- Atomic campaign reservation: serialize all new reservations and withdrawals per business.
 create or replace function public.kaliza_reserve_campaign_budget(
-  p_business_id uuid,p_user_id uuid,p_name text,p_objective text,p_budget_minor bigint
-) returns uuid language plpgsql security definer set search_path=public as $$
-declare cfg public.platform_config%rowtype; v_owner uuid; v_status text; available bigint; campaign_id uuid;
+  p_business_id uuid,p_user_id uuid,p_request_id uuid,p_name text,p_objective text,p_budget_minor bigint
+) returns jsonb language plpgsql security definer set search_path=public as $$
+declare cfg public.platform_config%rowtype; v_owner uuid; v_status text; available bigint; campaign_id uuid; existing_campaign public.campaigns%rowtype;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   if p_budget_minor <= 0 then raise exception 'invalid campaign budget'; end if;
+  select * into existing_campaign from public.campaigns where request_id=p_request_id;
+  if found then
+    if existing_campaign.business_id<>p_business_id or existing_campaign.created_by<>p_user_id then raise exception 'campaign request id conflict'; end if;
+    return jsonb_build_object('campaign_id',existing_campaign.id,'existing',true,'status',existing_campaign.status);
+  end if;
   select owner_id,marketing_status into v_owner,v_status from public.businesses where id=p_business_id for update;
   if not found or v_owner <> p_user_id then raise exception 'business access denied'; end if;
-  if v_status = 'withdrawal_pending' then raise exception 'marketing is frozen for withdrawal'; end if;
+  if v_status in ('withdrawal_pending','provider_pause_pending') then raise exception 'marketing is blocked for reconciliation'; end if;
   select * into cfg from public.platform_config where id=true;
   select coalesce(sum(case
     when entry_type in ('net_allocation','adjustment','reservation_release') then amount_minor
@@ -633,15 +646,15 @@ begin
     else 0 end),0)
     into available from public.ledger_entries where business_id=p_business_id;
   if available-p_budget_minor < cfg.min_active_balance_minor then raise exception 'insufficient advertising balance'; end if;
-  insert into public.campaigns(business_id,created_by,name,objective,status,budget_minor,reserved_minor,currency,pause_reason)
-    values(p_business_id,p_user_id,p_name,p_objective,'pending_approval',p_budget_minor,p_budget_minor,cfg.currency,'provider_creation_pending')
+  insert into public.campaigns(business_id,created_by,request_id,name,objective,status,budget_minor,reserved_minor,currency,pause_reason)
+    values(p_business_id,p_user_id,p_request_id,p_name,p_objective,'pending_approval',p_budget_minor,p_budget_minor,cfg.currency,'provider_creation_pending')
     returning id into campaign_id;
   insert into public.ledger_entries(business_id,campaign_id,entry_type,amount_minor,currency,idempotency_key,note)
     values(p_business_id,campaign_id,'reservation',p_budget_minor,cfg.currency,'campaign-reserve:'||campaign_id::text,'Campaign lifetime budget reserved before Meta execution');
-  return campaign_id;
+  return jsonb_build_object('campaign_id',campaign_id,'existing',false,'status','pending_approval');
 end $$;
-revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,text,text,bigint) from public,anon,authenticated;
-grant execute on function public.kaliza_reserve_campaign_budget(uuid,uuid,text,text,bigint) to service_role;
+revoke all on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) from public,anon,authenticated;
+grant execute on function public.kaliza_reserve_campaign_budget(uuid,uuid,uuid,text,text,bigint) to service_role;
 
 -- Admin-only withdrawal state transition. Payout itself remains manual and must be confirmed externally.
 create or replace function public.kaliza_admin_withdrawal_action(
