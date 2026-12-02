@@ -78,6 +78,7 @@ function AdminPage() {
     },
     staleTime:5*60*1000,
   });
+  const selectedVideoModel=videoModels.data?.find(model=>model.id===videoModel);
   const operations=useQuery({
     queryKey:["admin-operations"],enabled:access.data===true,
     queryFn:async()=>{
@@ -253,7 +254,11 @@ function AdminPage() {
       if(!Number.isInteger(optLookback)||optLookback<1||optLookback>30||!Number.isInteger(optClicks)||optClicks<1||!Number.isFinite(optFrequency)||optFrequency<=1||!Number.isInteger(optCooldown)||optCooldown<1||optCooldown>168||!Number.isInteger(optResults)||optResults<1) throw new Error("Campaign optimizer defaults are invalid.");
       if(!Number.isInteger(imageMax)||imageMax<1||!Number.isInteger(videoMax)||videoMax<1||!Number.isInteger(artifactMax)||artifactMax<1||!Number.isInteger(videoSeconds)||videoSeconds<1||videoSeconds>30) throw new Error("Image/video credit reservations or video duration are invalid.");
       if(!imageModel.trim()||(imageModels.data?.length&&!imageModels.data.some((model:any)=>model.id===imageModel))) throw new Error("Choose a currently available OpenRouter image model.");
-      if(videoModel&&!videoModels.data?.some((model:any)=>model.id===videoModel)) throw new Error("Choose a currently available OpenRouter video model.");
+      if(videoModel&&!selectedVideoModel) throw new Error("Choose a currently available OpenRouter video model.");
+      if(selectedVideoModel?.supported_durations?.length&&!selectedVideoModel.supported_durations.includes(Number(videoDuration))) throw new Error("Choose a duration supported by the selected video model.");
+      if(selectedVideoModel?.supported_resolutions?.length&&!selectedVideoModel.supported_resolutions.includes(videoResolution)) throw new Error("Choose a resolution supported by the selected video model.");
+      if(selectedVideoModel?.supported_aspect_ratios?.length&&!selectedVideoModel.supported_aspect_ratios.includes(videoAspect)) throw new Error("Choose an aspect ratio supported by the selected video model.");
+      if(videoAudio&&selectedVideoModel?.generate_audio!==true) throw new Error("The selected video model does not support generated audio.");
       const factor=10**c.currency_precision;
       const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
       await savePlatformConfig({data:{
@@ -351,14 +356,14 @@ function AdminPage() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-2"><Label htmlFor="image-model">Default image model</Label><select id="image-model" value={imageModel} onChange={e=>setImageModel(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select an image model</option>{(imageModels.data??[]).map((model:any)=><option key={model.id} value={model.id}>{model.name??model.id}</option>)}</select></div>
               <div className="space-y-2"><Label htmlFor="video-model">Default video model</Label><select id="video-model" value={videoModel} onChange={e=>setVideoModel(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">No default video model</option>{(videoModels.data??[]).map((model:any)=><option key={model.id} value={model.id}>{model.name??model.id}</option>)}</select></div>
-              <div className="space-y-2"><Label htmlFor="video-duration">Default video duration (seconds)</Label><Input id="video-duration" type="number" min="1" max="30" value={videoDuration} onChange={e=>setVideoDuration(e.target.value)}/></div>
-              <div className="space-y-2"><Label htmlFor="video-resolution">Default video resolution</Label><select id="video-resolution" value={videoResolution} onChange={e=>setVideoResolution(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
-              <div className="space-y-2"><Label htmlFor="video-aspect">Default video aspect ratio</Label><select id="video-aspect" value={videoAspect} onChange={e=>setVideoAspect(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></div>
+              <div className="space-y-2"><Label htmlFor="video-duration">Default video duration (seconds)</Label>{selectedVideoModel?.supported_durations?.length?<select id="video-duration" value={videoDuration} onChange={e=>setVideoDuration(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{selectedVideoModel.supported_durations.map(duration=><option key={duration} value={duration}>{duration} seconds</option>)}</select>:<Input id="video-duration" type="number" min="1" max="60" value={videoDuration} onChange={e=>setVideoDuration(e.target.value)}/>}</div>
+              <div className="space-y-2"><Label htmlFor="video-resolution">Default video resolution</Label>{selectedVideoModel?.supported_resolutions?.length?<select id="video-resolution" value={videoResolution} onChange={e=>setVideoResolution(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{selectedVideoModel.supported_resolutions.map(value=><option key={value} value={value}>{value}</option>)}</select>:<Input id="video-resolution" value={videoResolution} onChange={e=>setVideoResolution(e.target.value)}/>}</div>
+              <div className="space-y-2"><Label htmlFor="video-aspect">Default video aspect ratio</Label>{selectedVideoModel?.supported_aspect_ratios?.length?<select id="video-aspect" value={videoAspect} onChange={e=>setVideoAspect(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{selectedVideoModel.supported_aspect_ratios.map(value=><option key={value} value={value}>{value}</option>)}</select>:<Input id="video-aspect" value={videoAspect} onChange={e=>setVideoAspect(e.target.value)}/>}</div>
               <div className="space-y-2"><Label htmlFor="image-max">Image reservation maximum (credits)</Label><Input id="image-max" type="number" min="1" value={imageMaxCredits} onChange={e=>setImageMaxCredits(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="video-max">Video reservation maximum (credits)</Label><Input id="video-max" type="number" min="1" value={videoMaxCredits} onChange={e=>setVideoMaxCredits(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="artifact-max">Artifact reservation maximum (credits)</Label><Input id="artifact-max" type="number" min="1" value={artifactMaxCredits} onChange={e=>setArtifactMaxCredits(e.target.value)}/></div>
             </div>
-            <label className="flex items-center justify-between gap-4 border-y border-border/70 py-3 text-sm"><span><span className="block font-medium">Generate video with audio</span><span className="text-xs text-muted-foreground">Enable audio only when the selected model supports it.</span></span><input type="checkbox" checked={videoAudio} onChange={e=>setVideoAudio(e.target.checked)} className="h-4 w-4 accent-primary"/></label>
+            <label className="flex items-center justify-between gap-4 border-y border-border/70 py-3 text-sm"><span><span className="block font-medium">Generate video with audio</span><span className="text-xs text-muted-foreground">Enable audio only when the selected model supports it.</span></span><input type="checkbox" checked={videoAudio} disabled={selectedVideoModel?.generate_audio!==true} onChange={e=>setVideoAudio(e.target.checked)} className="h-4 w-4 accent-primary"/></label>
           </section>
 
           <section className="space-y-4 border-t border-border/70 pt-7">
