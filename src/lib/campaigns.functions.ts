@@ -145,10 +145,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     if(created.campaignId) await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"}).catch(()=>undefined);
     if(created.adSetId) await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"}).catch(()=>undefined);
     if(created.adId) await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"}).catch(()=>undefined);
-    await admin.from("ledger_entries").insert({
-      business_id:data.businessId,entry_type:"reservation_release",amount_minor:data.budgetMinor,currency:config.currency,
-      idempotency_key:`campaign-release:${campaignId}`,note:"Campaign setup failed; budget reservation released",
-    });
+    await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; budget reservation released"});
     await admin.from("campaigns").update({status:"failed",pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
     throw error;
   }
@@ -179,24 +176,66 @@ export const syncMetaCampaignInsights=createServerFn({method:"POST"})
   const admin=getAdminClient();
   const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
   if(!business) throw new Error("Business access denied.");
-  const {data:campaigns,error}=await admin.from("campaigns").select("id,provider_campaign_id").eq("business_id",data.businessId).not("provider_campaign_id","is",null);
-  if(error) throw new Error("Campaign list unavailable.");
-  const output=await runMetaTool("meta_ads_get_insights",{
-    accountId:centralMetaAccountId(),
-    query:{level:"campaign",fields:["campaign_id","campaign_name","impressions","reach","clicks","spend","actions","frequency","date_start"],dateRange:{preset:"last_30d"}},
-    limit:100,
-  });
-  const rows=Array.isArray((output as Record<string,unknown>)["data"])?(output as {data:Record<string,unknown>[]}).data:[];
-  for(const row of rows){
+  const [{data:campaigns,error:campaignError},{data:config,error:configError}]=await Promise.all([
+    admin.from("campaigns").select("id,created_by,provider_campaign_id,status,provider_data,budget_minor,reserved_minor,currency").eq("business_id",data.businessId).not("provider_campaign_id","is",null),
+    admin.from("platform_config").select("currency_precision").eq("id",true).single(),
+  ]);
+  if(campaignError||configError||!config) throw new Error("Campaign reporting configuration is unavailable.");
+  const allRows:Record<string,unknown>[]=[];
+  let after:string|undefined;
+  for(let page=0;page<5;page++){
+    const output=await runMetaTool("meta_ads_get_insights",{
+      accountId:centralMetaAccountId(),
+      query:{level:"campaign",fields:["campaign_id","campaign_name","impressions","reach","clicks","spend","actions","frequency","date_start","date_stop"],dateRange:{preset:"last_30d"},timeIncrement:1},
+      limit:100,...(after?{after}:{}),
+    });
+    const rows=output["rows"];
+    if(Array.isArray(rows)) allRows.push(...rows as Record<string,unknown>[]);
+    after=typeof output["after"]==="string"?output["after"]:undefined;
+    if(!after) break;
+  }
+  const precision=Number(config.currency_precision??2);
+  for(const row of allRows){
     const campaign=(campaigns??[]).find(c=>c.provider_campaign_id===String(row["campaign_id"]));
     if(!campaign) continue;
-    const spend=Number(row["spend"]??0);
-    await admin.from("campaign_performance").upsert({
-      business_id:data.businessId,campaign_id:campaign.id,date:String(row["date_start"]??new Date().toISOString().slice(0,10)),
-      impressions:Number(row["impressions"]??0),reach:Number(row["reach"]??0),clicks:Number(row["clicks"]??0),
-      spend_minor:Math.round(spend*100),frequency:row["frequency"]==null?null:Number(row["frequency"]),raw_metrics:row,
+    const spendMinor=Math.round(Number(row["spend"]??0)*Math.pow(10,precision));
+    const clicks=Number(row["clicks"]??0);
+    const actions=Array.isArray(row["actions"])?row["actions"] as Record<string,unknown>[]:[];
+    const preferred=["lead","onsite_conversion.lead_grouped","messaging_conversation_started","link_click","landing_page_view"];
+    const resultAction=actions.find(action=>preferred.includes(String(action["action_type"])));
+    const results=Number(resultAction?.["value"]??0);
+    const date=String(row["date_start"]??new Date().toISOString().slice(0,10));
+    const {error:reconcileError}=await admin.rpc("kaliza_reconcile_meta_spend",{
+      p_campaign_id:campaign.id,p_spend_date:date,p_spend_minor:spendMinor,
+    });
+    if(reconcileError) throw new Error("Meta spend was fetched but wallet reconciliation failed. The campaign balance is held for review.");
+    const {error:performanceError}=await admin.from("campaign_performance").upsert({
+      business_id:data.businessId,campaign_id:campaign.id,date,
+      impressions:Number(row["impressions"]??0),reach:Number(row["reach"]??0),clicks,
+      landing_page_views:Number(actions.find(a=>a["action_type"]==="landing_page_view")?.["value"]??0),
+      spend_minor:spendMinor,results,result_type:resultAction?String(resultAction["action_type"]):null,
+      frequency:row["frequency"]==null?null:Number(row["frequency"]),
+      cpc_minor:clicks>0?Math.round(spendMinor/clicks):null,
+      cost_per_result_minor:results>0?Math.round(spendMinor/results):null,raw_metrics:row,
     },{onConflict:"campaign_id,date"});
+    if(performanceError) throw new Error("Meta metrics could not be stored after spend reconciliation.");
+  }
+
+  let completed=0;
+  for(const campaign of campaigns??[]){
+    if(campaign.status!=="active") continue;
+    const providerData=campaign.provider_data&&typeof campaign.provider_data==="object"?campaign.provider_data as Record<string,unknown>:{};
+    const endsAt=typeof providerData["endsAt"]==="string"?new Date(providerData["endsAt"]):null;
+    if(endsAt&&Number.isFinite(endsAt.getTime())&&endsAt.getTime()<=Date.now()){
+      try{
+        await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
+        await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Campaign reached its configured end date; unused budget released"});
+        await admin.from("campaigns").update({status:"completed",pause_reason:"scheduled_end",updated_at:new Date().toISOString()}).eq("id",campaign.id);
+        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:data.businessId,category:"campaign",title:"Campaign completed",body:"The campaign reached its configured end date. Any unused reserved budget has been released back to the business wallet.",idempotencyKey:`campaign:${campaign.id}:completed`});
+        completed++;
+      }catch(error){console.error("Campaign end reconciliation failed",campaign.id,error);}
+    }
   }
   await admin.from("campaigns").update({last_synced_at:new Date().toISOString()}).eq("business_id",data.businessId);
-  return {synced:rows.length};
+  return {synced:allRows.length,completed};
 });
