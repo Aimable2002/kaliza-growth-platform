@@ -9,6 +9,7 @@ import type { TrafficCampaignInput } from "./campaigns.functions";
 import { notifyKalizaUser } from "./notifications.server";
 import { summariseLedger, formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
+import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
 
 const messageSchema=z.object({role:z.enum(["user","assistant"]),content:z.string().trim().min(1).max(12000)});
 const agentSchema=z.object({
@@ -91,9 +92,9 @@ function completionUsage(payload:Completion,inputRate:number,outputRate:number){
 
 async function executeAgentTool(input:{
   name:string;args:unknown;admin:ReturnType<typeof getAdminClient>;userId:string;businessId:string;
-  conversationId:string;taskId:string;accessToken:string;currency:string;
+  conversationId:string;taskId:string;accessToken:string;currency:string;embeddingModel:string;embeddingRate:number;
 }):Promise<Record<string,unknown>>{
-  const {name,args,admin,userId,businessId,conversationId,taskId,accessToken,currency}=input;
+  const {name,args,admin,userId,businessId,conversationId,taskId,accessToken,currency,embeddingModel,embeddingRate}=input;
   if(name==="list_campaigns"){
     const parsed=campaignListSchema.parse(args);
     let query=admin.from("campaigns").select("id,name,objective,status,pause_reason,budget_minor,reserved_minor,currency,last_synced_at,created_at,campaign_performance(date,impressions,reach,clicks,spend_minor,results,result_type,frequency,cpc_minor,cost_per_result_minor)")
@@ -148,7 +149,17 @@ async function executeAgentTool(input:{
       version:(latest?.version??0)+1,supersedes_id:latest?.id??null,
     }).select("id,version,fact_status").single();
     if(error||!saved)throw new Error("Business knowledge could not be saved.");
-    return {saved:true,version:saved.version,factStatus:saved.fact_status};
+    let embeddingIndexed=false;
+    let usage:Record<string,unknown>|undefined;
+    try{
+      const embedded=await createOpenRouterEmbedding(parsed.category+" "+parsed.key+" "+JSON.stringify(parsed.value),embeddingModel,embeddingRate);
+      const {error:embeddingError}=await admin.from("business_knowledge").update({
+        embedding:vectorLiteral(embedded.vector),embedding_model:embedded.model,
+      }).eq("id",saved.id).eq("business_id",businessId);
+      embeddingIndexed=!embeddingError;
+      usage={providerCost:embedded.providerCost,inputTokens:embedded.inputTokens,requestId:embedded.requestId,model:embedded.model};
+    }catch(embeddingError){console.warn("Business knowledge embedding deferred",embeddingError);}
+    return {saved:true,version:saved.version,factStatus:saved.fact_status,embeddingIndexed,...(usage?{_usage:usage}:{})};
   }
   if(name==="generate_business_image"){
     const parsed=imageSchema.parse(args);
@@ -179,7 +190,7 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   const [{data:business,error:businessError},{data:config,error:configError}]=await Promise.all([
     admin.from("businesses").select("id,owner_id,name,business_type,description,location,website,products,pricing,target_customers,goals,challenges,brand_preferences")
       .eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
-    admin.from("platform_config").select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision")
+    admin.from("platform_config").select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision")
       .eq("id",true).single(),
   ]);
   if(businessError||!business)return {ok:false as const,code:"forbidden" as const,message:"This business is not available to your account."};
@@ -245,14 +256,15 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   const history=(prior??[]).map(m=>({role:m.role,content:m.content}));
   const messages:Record<string,unknown>[]=[{role:"system",content:system},...history,{role:"user",content:latestUserMessage.content}].slice(-14);
   const estimatedInputTokens=Math.max(1,Math.ceil(messages.reduce((sum,m)=>sum+String(m["content"]??"").length,0)/4));
-  const inputRate=Number(config.ai_input_cost_per_million_usd),outputRate=Number(config.ai_output_cost_per_million_usd);
+  const inputRate=Number(config.ai_input_cost_per_million_usd),outputRate=Number(config.ai_output_cost_per_million_usd),embeddingRate=Number(config.ai_embedding_cost_per_million_usd);
   const creditValue=Number(config.ai_credit_value_usd),markup=Number(config.ai_retail_markup);
   const maxTokens=Number(config.ai_task_max_tokens),maxReservation=Number(config.ai_max_reservation_credits);
-  if(![inputRate,outputRate,creditValue,markup,maxTokens,maxReservation].every(Number.isFinite)||
-    inputRate<=0||outputRate<=0||creditValue<=0||markup<1||maxTokens<128||maxReservation<1){
+  if(![inputRate,outputRate,embeddingRate,creditValue,markup,maxTokens,maxReservation].every(Number.isFinite)||
+    inputRate<=0||outputRate<=0||embeddingRate<=0||!config.ai_embedding_model||creditValue<=0||markup<1||maxTokens<128||maxReservation<1){
     return {ok:false as const,code:"pricing_unconfigured" as const,message:"AI usage pricing is not configured. An administrator must configure positive provider rates, markup and credit value."};
   }
-  const estimatedProviderCost=(estimatedInputTokens*2*inputRate+maxTokens*outputRate)/1_000_000;
+  const estimatedEmbeddingTokens=Math.ceil(latestUserMessage.content.length/4)+3*1250;
+  const estimatedProviderCost=(estimatedInputTokens*2*inputRate+maxTokens*outputRate+estimatedEmbeddingTokens*embeddingRate)/1_000_000;
   const reservationCredits=Math.max(1,Math.ceil(estimatedProviderCost*markup/creditValue));
   if(!Number.isFinite(reservationCredits)||reservationCredits>maxReservation)return {ok:false as const,code:"reservation_limit" as const,message:"This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy."};
 
@@ -288,6 +300,29 @@ export const runBusinessAgent=createServerFn({method:"POST"})
   let reply="";
   const maxTokensPerCall=Math.max(64,Math.floor(maxTokens/2));
   try{
+    try{
+      const embedded=await createOpenRouterEmbedding(latestUserMessage.content,String(config.ai_embedding_model),embeddingRate);
+      totalInputTokens+=embedded.inputTokens;
+      totalProviderCost+=embedded.providerCost;
+      const {data:semanticMemory,error:memoryError}=await admin.rpc("kaliza_search_business_knowledge",{
+        p_business_id:business.id,p_embedding:vectorLiteral(embedded.vector),p_embedding_model:embedded.model,p_limit:12,
+      });
+      if(!memoryError&&Array.isArray(semanticMemory)&&semanticMemory.length){
+        const semanticContext=semanticMemory.map((item:Record<string,unknown>)=>
+          "["+String(item["fact_status"])+"; confidence "+String(item["confidence"])+"] "+
+          String(item["category"])+"/"+String(item["knowledge_key"])+": "+JSON.stringify(item["value"]).slice(0,800)
+        ).join("\\n");
+        messages[0]["content"]=String(messages[0]["content"]).replace(
+          "BUSINESS-SCOPED KNOWLEDGE\\n"+memoryContext,
+          "BUSINESS-SCOPED KNOWLEDGE (semantic matches)\\n"+semanticContext,
+        );
+      }
+      toolCallsLog.push({tool:"business_memory_search",status:"succeeded",matches:Array.isArray(semanticMemory)?semanticMemory.length:0,model:embedded.model});
+      await recordOpenRouterHealth(admin,"healthy");
+    }catch(memoryError){
+      console.warn("Semantic business memory retrieval fell back to recent facts",memoryError);
+      await recordOpenRouterHealth(admin,"degraded",memoryError instanceof Error?memoryError.message:"Embedding retrieval failed");
+    }
     const first=await openRouterCompletion(openRouterKey,messages,maxTokensPerCall,true);
     await recordOpenRouterHealth(admin,"healthy");
     const usage=completionUsage(first,inputRate,outputRate);
@@ -320,10 +355,16 @@ export const runBusinessAgent=createServerFn({method:"POST"})
             .eq("idempotency_key",eventKey);
         }
         try{
-          const output=await executeAgentTool({
+          let output=await executeAgentTool({
             name:call.function.name,args:parsedArgs,admin,userId:user.id,businessId:business.id,
             conversationId,taskId:data.requestId,accessToken:data.accessToken,currency:config.currency,
           });
+          const embeddingUsage=output["_usage"] as {providerCost?:number;inputTokens?:number}|undefined;
+          if(embeddingUsage){
+            totalProviderCost+=Number(embeddingUsage.providerCost??0);
+            totalInputTokens+=Number(embeddingUsage.inputTokens??0);
+            const safeOutput={...output};delete safeOutput["_usage"];output=safeOutput;
+          }
           await admin.from("agent_task_events").update({status:"succeeded",output,completed_at:new Date().toISOString()}).eq("idempotency_key",eventKey);
           toolResults.push({tool:call.function.name,output});
           toolCallsLog.push({tool:call.function.name,status:"succeeded",output});
