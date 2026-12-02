@@ -21,7 +21,9 @@ alter table public.platform_config
   add column if not exists notifications_enabled boolean not null default false,
   add column if not exists subscription_policy jsonb not null default '{"billing_period":"monthly","grace_days":3}'::jsonb,
   add column if not exists ai_refund_policy text not null default 'full_on_provider_failure'
-    check (ai_refund_policy in ('full_on_provider_failure','no_refund','admin_review'));
+    check (ai_refund_policy in ('full_on_provider_failure','no_refund','admin_review'));,
+  add column if not exists business_artifact_max_text_chars integer not null default 250000 check (business_artifact_max_text_chars between 1000 and 250000),
+  add column if not exists business_artifact_embedding_max_chars integer not null default 30000 check (business_artifact_embedding_max_chars between 1000 and 50000);
 
 create table if not exists public.payment_intents (
   id uuid primary key default gen_random_uuid(),
