@@ -40,7 +40,6 @@ export async function createFlutterwaveOrder(input: {
   currency: string;
   reference: string;
   email: string;
-  fullName: string;
   redirectUrl: string;
   paymentMethod: "card";
   customer: {fullName:string;phoneCountryCode:string;phoneNumber:string;city:string;country:string;line1:string;postalCode:string;state:string};
