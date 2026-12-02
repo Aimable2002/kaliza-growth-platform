@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
 import { createAiCreditPackage, createSubscriptionPlan, setBillingItemActive } from "@/lib/admin-billing.functions";
 import { listOpenRouterVideoModels } from "@/lib/creatives.server";
+import { getAdminOperations, listAdminUsers, updateAdminUserRole } from "@/lib/admin.functions";
 
 type Config = {
   currency:string;currency_precision:number;marketing_fee_rate:number;min_deposit_minor:number;min_active_balance_minor:number;
@@ -66,6 +67,30 @@ function AdminPage() {
     },
     staleTime:5*60*1000,
   });
+  const operations=useQuery({
+    queryKey:["admin-operations"],enabled:access.data===true,
+    queryFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return getAdminOperations({data:{accessToken:session.session.access_token}});
+    },
+    refetchInterval:60000,
+  });
+  const users=useQuery({
+    queryKey:["admin-users"],enabled:access.data===true,
+    queryFn:async()=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return listAdminUsers({data:{accessToken:session.session.access_token}});
+    },
+  });
+  const changeRole=useMutation({
+    mutationFn:async(input:{targetUserId:string;role:"user"|"admin"})=>{
+      const {data:session}=await supabase.auth.getSession();if(!session.session)throw new Error("Sign in again.");
+      return updateAdminUserRole({data:{accessToken:session.session.access_token,...input}});
+    },
+    onSuccess:async()=>{setNotice("User role updated.");setErrorText(null);await qc.invalidateQueries({queryKey:["admin-users"]});await qc.invalidateQueries({queryKey:["admin-operations"]});},
+    onError:error=>{setErrorText(error instanceof Error?error.message:"User role update failed.");},
+  });
+
   const metrics=useQuery({
     queryKey:["admin-overview"],enabled:access.data===true,
     queryFn:async()=>{
@@ -297,6 +322,64 @@ function AdminPage() {
           </div>
         </>
       )}
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Provider health</h2><p className="mt-1 text-sm text-muted-foreground">Last recorded health from the scheduled maintenance worker and provider workflows.</p></div>
+        {operations.isLoading?<p className="text-sm text-muted-foreground">Loading provider health…</p>:operations.isError?<p className="text-sm text-destructive">Provider health could not be loaded.</p>:(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.health??[]).map((item:any)=><div key={item.provider} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div><p className="font-medium capitalize">{item.provider}</p><p className="mt-1 text-xs text-muted-foreground">{item.last_checked_at?"Checked "+new Date(item.last_checked_at).toLocaleString():"No check recorded"}{item.last_error?" · "+item.last_error:""}</p></div>
+              <StatusBadge status={item.status==="healthy"?"active":item.status==="disabled"||item.status==="not_configured"?"pending":"failed"}>{item.status}</StatusBadge>
+            </div>)}
+            {!(operations.data?.health??[]).length&&<p className="py-4 text-sm text-muted-foreground">No provider health checks have been recorded yet.</p>}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">User and business access</h2><p className="mt-1 text-sm text-muted-foreground">Only the two platform roles are available: user and admin. Role changes are recorded in the administrator audit log.</p></div>
+        {users.isLoading?<p className="text-sm text-muted-foreground">Loading users…</p>:users.isError?<p className="text-sm text-destructive">User directory could not be loaded.</p>:(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(users.data??[]).map((item:any)=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0"><p className="truncate font-medium">{item.email||item.id}</p><p className="mt-1 text-xs text-muted-foreground">{item.businesses.length} businesses · Joined {new Date(item.createdAt).toLocaleDateString()}</p></div>
+              <div className="flex items-center gap-2"><StatusBadge status={item.role==="admin"?"active":"pending"}>{item.role}</StatusBadge>
+                <Button size="sm" variant="outline" disabled={changeRole.isPending} onClick={()=>changeRole.mutate({targetUserId:item.id,role:item.role==="admin"?"user":"admin"})}>{item.role==="admin"?"Make user":"Make admin"}</Button>
+              </div>
+            </div>)}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Agent task monitoring</h2><p className="mt-1 text-sm text-muted-foreground">Recent business-scoped agent tasks, tool execution outcomes and recorded provider costs.</p></div>
+        {(operations.data?.tasks??[]).length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.tasks??[]).map((task:any)=><div key={task.id} className="space-y-2 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-medium">{task.businesses?.name??"Business"} · {task.input_text.slice(0,100)}</p><StatusBadge status={task.status==="completed"?"active":task.status==="processing"?"pending":"failed"}>{task.status}</StatusBadge></div>
+              <p className="text-xs text-muted-foreground">{new Date(task.created_at).toLocaleString()} · {task.actual_credits} credits · Provider cost {task.provider_cost_usd==null?"pending":("$"+Number(task.provider_cost_usd).toFixed(6))}</p>
+              {task.error_code&&<p className="text-xs text-destructive">{task.error_code}</p>}
+            </div>)}
+          </div>
+        ):<p className="text-sm text-muted-foreground">No agent tasks have been recorded.</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Recent AI usage</h2><p className="mt-1 text-sm text-muted-foreground">Actual provider cost, retail value and customer credits are stored separately.</p></div>
+        {(operations.data?.usage??[]).length?(
+          <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b border-border/70 text-xs text-muted-foreground"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Task</th><th className="py-2 pr-3">Model</th><th className="py-2 pr-3">Tokens</th><th className="py-2 pr-3">Provider cost</th><th className="py-2">Retail value</th></tr></thead><tbody>
+            {(operations.data?.usage??[]).map((item:any)=><tr key={item.id} className="border-b border-border/50"><td className="py-3 pr-3">{new Date(item.created_at).toLocaleDateString()}</td><td className="py-3 pr-3">{item.task_type} · {item.credits_charged} credits</td><td className="py-3 pr-3">{item.provider_model}</td><td className="num py-3 pr-3">{Number(item.input_tokens)+Number(item.output_tokens)}</td><td className="num py-3 pr-3">{"$"+Number(item.provider_cost_usd).toFixed(6)}</td><td className="num py-3">{"$"+Number(item.retail_value_usd).toFixed(6)}</td></tr>)}
+          </tbody></table></div>
+        ):<p className="text-sm text-muted-foreground">No AI usage events have been recorded.</p>}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div><h2 className="text-xl font-semibold">Administrator audit log</h2><p className="mt-1 text-sm text-muted-foreground">Recent role changes and operational actions.</p></div>
+        {(operations.data?.audit??[]).length?(
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.audit??[]).map((item:any)=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{item.action}</p><p className="mt-1 text-xs text-muted-foreground">{item.entity_type} · {item.entity_id??"—"} · {item.actor_user_id}</p></div><span className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString()}</span></div>)}
+          </div>
+        ):<p className="text-sm text-muted-foreground">No administrator actions have been recorded.</p>}
+      </section>
+
       {errorText&&<p role="alert" className="text-sm text-destructive">{errorText}</p>}
       {notice&&<p role="status" className="flex items-center gap-2 text-sm text-success"><Check className="h-4 w-4"/>{notice}</p>}
     </div>
