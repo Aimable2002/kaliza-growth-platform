@@ -5,9 +5,10 @@ import { getAdminClient } from "./supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
+import { notifyKalizaUser } from "./notifications.server";
 
 const requestSchema=z.object({accessToken:z.string().min(20),businessId:z.string().uuid(),amountMinor:z.number().int().positive()});
-const adminSchema=z.object({accessToken:z.string().min(20),withdrawalId:z.string().uuid(),action:z.enum(["approve","processing","reject","paid"]),note:z.string().max(1000).optional(),payoutReference:z.string().max(160).optional()});
+const adminSchema=z.object({accessToken:z.string().min(20),withdrawalId:z.string().uuid(),action:z.enum(["resolve","approve","processing","reject","paid"]),note:z.string().max(1000).optional(),payoutReference:z.string().max(160).optional()});
 
 async function authenticatedUser(token:string){
   const auth=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
@@ -51,9 +52,22 @@ export const adminWithdrawalAction=createServerFn({method:"POST"}).inputValidato
   const {data:role}=await admin.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle();
   if(!role) throw new Error("Administrator access required.");
   if(data.action==="paid"&&!data.payoutReference?.trim()) throw new Error("Enter the external payout reference before marking a withdrawal paid.");
+  if(data.action==="resolve"&&!data.note?.trim()) throw new Error("Record the Meta pause and spend reconciliation before resolving this request.");
   const {error}=await admin.rpc("kaliza_admin_withdrawal_action",{
     p_withdrawal_id:data.withdrawalId,p_action:data.action,p_admin_note:data.note??null,p_payout_reference:data.payoutReference??null,
   });
   if(error) throw new Error(error.message);
+  const {data:withdrawal}=await admin.from("withdrawal_requests").select("user_id,business_id,requested_minor,currency").eq("id",data.withdrawalId).maybeSingle();
+  if(withdrawal){
+    const messages={
+      resolve:["Withdrawal reconciliation completed","Your withdrawal is ready for administrator approval."],
+      approve:["Withdrawal approved","Your withdrawal has been approved. Kaliza will process the manual payout."],
+      processing:["Withdrawal processing","Your approved withdrawal is being processed manually."],
+      reject:["Withdrawal declined","Your withdrawal request was declined and the frozen amount was released. Marketing remains paused."],
+      paid:["Withdrawal paid","Your withdrawal payout has been confirmed by Kaliza. Marketing remains paused and will not restart automatically."],
+    } as const;
+    const [title,body]=messages[data.action];
+    await notifyKalizaUser({admin,userId:withdrawal.user_id,businessId:withdrawal.business_id,category:"withdrawal",title,body,idempotencyKey:`withdrawal:${data.withdrawalId}:${data.action}`});
+  }
   return {ok:true as const,action:data.action};
 });
