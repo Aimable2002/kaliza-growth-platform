@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Receipt, Wallet as WalletIcon, CreditCard, LoaderCircle, ArrowDownToLine } from "lucide-react";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,8 @@ function WalletPage(){
   const [paymentNotice,setPaymentNotice]=useState<string|null>(null);
   const [withdrawError,setWithdrawError]=useState<string|null>(null);
   const [withdrawNotice,setWithdrawNotice]=useState<string|null>(null);
+  const fundRequestRef=useRef<{key:string;id:string}|null>(null);
+  const withdrawRequestRef=useRef<{key:string;id:string}|null>(null);
 
   const wallet=useQuery({...walletQuery(active?.id??""),enabled:!!active});
   const config=useQuery({
@@ -111,8 +113,10 @@ function WalletPage(){
       const numeric=Number(amount);
       if(!Number.isFinite(numeric)||numeric<=0) throw new Error("Enter a valid deposit amount.");
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
+      const requestKey=JSON.stringify({businessId:active.id,amount:numeric,currency:config.data.currency,customer:{fullName,phoneCountryCode,phoneNumber,city,country,line1,postalCode,state}});
+      if(!fundRequestRef.current||fundRequestRef.current.key!==requestKey)fundRequestRef.current={key:requestKey,id:crypto.randomUUID()};
       const result=await createPaymentIntent({data:{
-        accessToken:session.session.access_token,requestId:crypto.randomUUID(),businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
+        accessToken:session.session.access_token,requestId:fundRequestRef.current.id,businessId:active.id,purpose:"ad_deposit",paymentMethod:"card",
         amountMinor:Math.round(numeric*Math.pow(10,config.data.currency_precision)),currency:config.data.currency,
         customer:{fullName,phoneCountryCode,phoneNumber,city,country:country.toUpperCase(),line1,postalCode,state},
       }});
@@ -120,8 +124,8 @@ function WalletPage(){
       if(!result.checkoutUrl) throw new Error("Flutterwave did not return a checkout link.");
       return result;
     },
-    onSuccess:result=>{setPaymentError(null);window.location.assign(result.checkoutUrl);},
-    onError:error=>setPaymentError(error instanceof Error?error.message:"Could not start payment."),
+    onSuccess:result=>{fundRequestRef.current=null;setPaymentError(null);window.location.assign(result.checkoutUrl);},
+    onError:error=>{const message=error instanceof Error?error.message:"Could not start payment.";if(!/may have accepted|outcome.*unknown|reconciliation|same checkout request/i.test(message))fundRequestRef.current=null;setPaymentError(message);},
   });
 
   const withdraw=useMutation({
@@ -131,10 +135,12 @@ function WalletPage(){
       if(!Number.isFinite(numeric)||numeric<=0) throw new Error("Enter a valid withdrawal amount.");
       const amountMinor=Math.round(numeric*Math.pow(10,config.data.currency_precision));
       const {data:session}=await supabase.auth.getSession();if(!session.session) throw new Error("Sign in again.");
-      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,requestId:crypto.randomUUID(),amountMinor}});
+      const requestKey=JSON.stringify({businessId:active.id,amountMinor});
+      if(!withdrawRequestRef.current||withdrawRequestRef.current.key!==requestKey)withdrawRequestRef.current={key:requestKey,id:crypto.randomUUID()};
+      return requestBusinessWithdrawal({data:{accessToken:session.session.access_token,businessId:active.id,requestId:withdrawRequestRef.current.id,amountMinor}});
     },
     onSuccess:async result=>{
-      setWithdrawError(null);setWithdrawAmount("");
+      withdrawRequestRef.current=null;setWithdrawError(null);setWithdrawAmount("");
       setWithdrawNotice(result.campaignsRequiringPause>0
         ?"Request received. Marketing is frozen, but one or more Meta campaigns still need manual pause confirmation. An administrator must reconcile spend before payout."
         :"Request received. Marketing is frozen and campaigns have been asked to pause. An administrator must reconcile delayed Meta spend before payout.");
