@@ -10,6 +10,7 @@ alter table public.platform_config
   add column if not exists ai_input_cost_per_million_usd numeric(18,8),
   add column if not exists ai_output_cost_per_million_usd numeric(18,8),
   add column if not exists ai_max_reservation_credits integer not null default 50 check (ai_max_reservation_credits > 0),
+  add column if not exists currency_precision smallint not null default 2 check (currency_precision between 0 and 4),
   add column if not exists ai_task_max_tokens integer not null default 1200 check (ai_task_max_tokens between 128 and 32000),
   add column if not exists agent_enabled boolean not null default false,
   add column if not exists payments_enabled boolean not null default false,
@@ -386,13 +387,15 @@ grant execute on function public.kaliza_reserve_ai_credits(uuid,uuid,text,intege
 
 create or replace function public.kaliza_release_ai_credits(p_reservation_id uuid,p_reason text default 'Task failed')
 returns boolean language plpgsql security definer set search_path=public as $$
-declare r public.ai_credit_reservations%rowtype;
+declare r public.ai_credit_reservations%rowtype; cfg public.platform_config%rowtype; daily_refund integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   select * into r from public.ai_credit_reservations where id=p_reservation_id for update;
   if not found or r.status <> 'reserved' then return false; end if;
+  select * into cfg from public.platform_config where id=true;
+  daily_refund := case when r.daily_bucket > 0 and r.created_at at time zone cfg.server_timezone::text >= date_trunc('day',now() at time zone cfg.server_timezone)::timestamp then r.daily_bucket else 0 end;
   update public.ai_credit_accounts set
-    daily_credits_remaining=daily_credits_remaining+r.daily_bucket,
+    daily_credits_remaining=daily_credits_remaining+daily_refund,
     subscription_credits=subscription_credits+r.subscription_bucket,
     purchased_credits=purchased_credits+r.purchased_bucket,
     reserved_credits=greatest(0,reserved_credits-r.reserved_credits),
@@ -403,7 +406,7 @@ begin
     values(r.user_id,r.business_id,r.id,'adjustment','release',r.reserved_credits,'release:'||r.id::text,p_reason)
     on conflict(idempotency_key) do nothing;
   return true;
-end $$;
+end $;
 revoke all on function public.kaliza_release_ai_credits(uuid,text) from public,anon,authenticated;
 grant execute on function public.kaliza_release_ai_credits(uuid,text) to service_role;
 
@@ -412,17 +415,23 @@ create or replace function public.kaliza_settle_ai_credits(
   p_input_tokens integer,p_output_tokens integer,p_provider_cost_usd numeric,p_retail_value_usd numeric,
   p_task_type text default 'agent'
 ) returns boolean language plpgsql security definer set search_path=public as $$
-declare r public.ai_credit_reservations%rowtype; a public.ai_credit_accounts%rowtype;
+declare r public.ai_credit_reservations%rowtype; a public.ai_credit_accounts%rowtype; cfg public.platform_config%rowtype;
   daily_release integer; sub_release integer; purchased_release integer;
+  daily_used integer; sub_used integer; purchased_used integer; unspent integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
   select * into r from public.ai_credit_reservations where id=p_reservation_id for update;
   if not found or r.status <> 'reserved' then return false; end if;
   if p_actual_credits < 0 or p_actual_credits > r.reserved_credits then raise exception 'actual usage exceeds reserved credits'; end if;
   select * into a from public.ai_credit_accounts where user_id=r.user_id for update;
-  daily_release := least(r.daily_bucket,r.reserved_credits-p_actual_credits);
-  sub_release := least(r.subscription_bucket,r.reserved_credits-p_actual_credits-daily_release);
-  purchased_release := r.reserved_credits-p_actual_credits-daily_release-sub_release;
+  select * into cfg from public.platform_config where id=true;
+  daily_used := least(r.daily_bucket,p_actual_credits);
+  sub_used := least(r.subscription_bucket,greatest(0,p_actual_credits-daily_used));
+  purchased_used := greatest(0,p_actual_credits-daily_used-sub_used);
+  unspent := r.reserved_credits-p_actual_credits;
+  daily_release := case when (now() at time zone cfg.server_timezone)::date = (r.created_at at time zone cfg.server_timezone)::date then r.daily_bucket-daily_used else 0 end;
+  sub_release := r.subscription_bucket-sub_used;
+  purchased_release := r.purchased_bucket-purchased_used;
   update public.ai_credit_accounts set
     daily_credits_remaining=daily_credits_remaining+daily_release,
     subscription_credits=subscription_credits+sub_release,
@@ -432,7 +441,9 @@ begin
   where user_id=r.user_id;
   update public.ai_credit_reservations set status='settled',settled_at=now() where id=r.id;
   insert into public.ai_credit_ledger(user_id,business_id,reservation_id,bucket,entry_type,amount,idempotency_key,note)
-    values(r.user_id,r.business_id,r.id,'adjustment','consume',-p_actual_credits,'consume:'||r.id::text,'Settled AI usage')
+    values
+      (r.user_id,r.business_id,r.id,'adjustment','consume',-p_actual_credits,'consume:'||r.id::text,'Settled AI usage'),
+      (r.user_id,r.business_id,r.id,'adjustment','release',unspent,'settlement-release:'||r.id::text,'Unused reserved credits released')
     on conflict(idempotency_key) do nothing;
   insert into public.ai_usage_events(user_id,business_id,reservation_id,task_id,task_type,provider_model,provider_request_id,input_tokens,output_tokens,provider_cost_usd,retail_value_usd,credits_charged,status)
     values(r.user_id,r.business_id,r.id,r.task_id,p_task_type,p_provider_model,p_provider_request_id,greatest(0,p_input_tokens),greatest(0,p_output_tokens),greatest(0,p_provider_cost_usd),greatest(0,p_retail_value_usd),p_actual_credits,'succeeded')
@@ -478,13 +489,17 @@ begin
       on conflict(idempotency_key) do nothing;
   elsif p.purpose='subscription' then
     if p.subscription_plan_id is null then raise exception 'subscription plan missing'; end if;
-    insert into public.subscriptions(user_id,plan_id,status,current_period_start,current_period_end)
-      select p.user_id,sp.id,'active',now(),now()+case when sp.billing_period='yearly' then interval '1 year' else interval '1 month' end
-      from public.subscription_plans sp where sp.id=p.subscription_plan_id
-      on conflict do nothing;
-    update public.ai_credit_accounts set subscription_credits=subscription_credits+
-      (select included_credits from public.subscription_plans where id=p.subscription_plan_id),updated_at=now()
-      where user_id=p.user_id;
+    update public.subscriptions set plan_id=p.subscription_plan_id,status='active',current_period_start=now(),
+      current_period_end=now()+(select case when billing_period='yearly' then interval '1 year' else interval '1 month' end from public.subscription_plans where id=p.subscription_plan_id),
+      updated_at=now() where user_id=p.user_id and status='active';
+    if not found then
+      insert into public.subscriptions(user_id,plan_id,status,current_period_start,current_period_end)
+        select p.user_id,sp.id,'active',now(),now()+case when sp.billing_period='yearly' then interval '1 year' else interval '1 month' end
+        from public.subscription_plans sp where sp.id=p.subscription_plan_id;
+    end if;
+    insert into public.ai_credit_accounts(user_id,subscription_credits)
+      values(p.user_id,(select included_credits from public.subscription_plans where id=p.subscription_plan_id))
+      on conflict(user_id) do update set subscription_credits=public.ai_credit_accounts.subscription_credits+excluded.subscription_credits,updated_at=now();
   end if;
   update public.payment_intents set status='succeeded',provider_status='succeeded',provider_charge_id=p_provider_reference,
     fee_rate=case when p.purpose='ad_deposit' then cfg.marketing_fee_rate else null end,
@@ -500,13 +515,13 @@ grant execute on function public.kaliza_complete_payment(uuid,text,jsonb) to ser
 -- Freeze marketing and the requested amount immediately when a withdrawal is submitted.
 create or replace function public.kaliza_request_withdrawal(p_business_id uuid,p_amount_minor bigint)
 returns uuid language plpgsql security definer set search_path=public as $$
-declare owner_id uuid; cur text; available bigint; request_id uuid;
+declare v_owner_id uuid; cur text; available bigint; request_id uuid;
 begin
-  owner_id := auth.uid();
-  if owner_id is null then raise exception 'authentication required'; end if;
+  v_owner_id := auth.uid();
+  if v_owner_id is null then raise exception 'authentication required'; end if;
   if p_amount_minor <= 0 then raise exception 'invalid withdrawal amount'; end if;
-  select owner_id into owner_id from public.businesses where id=p_business_id and owner_id=auth.uid();
-  if owner_id is null then raise exception 'business access denied'; end if;
+  perform 1 from public.businesses where id=p_business_id and owner_id=v_owner_id for update;
+  if not found then raise exception 'business access denied'; end if;
   select currency into cur from public.platform_config where id=true;
   select coalesce(sum(case when entry_type in ('net_allocation','adjustment') then amount_minor
     when entry_type in ('reservation','ad_spend','withdrawal_freeze','withdrawal_paid') then -amount_minor
@@ -521,7 +536,7 @@ begin
   update public.campaigns set status='paused',pause_reason='withdrawal_request',updated_at=now()
     where business_id=p_business_id and status='active' and manually_paused=false;
   return request_id;
-end $$;
+end $;
 revoke all on function public.kaliza_request_withdrawal(uuid,bigint) from public,anon;
 grant execute on function public.kaliza_request_withdrawal(uuid,bigint) to authenticated;
 
