@@ -19,10 +19,11 @@ function calculateCredits(cost:number,markup:number,creditValue:number){
 function parseDataUrl(value:string){
   const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
   if(!match)throw new Error("OpenRouter returned an unsupported image format.");
-  const binary=atob(match[2]);
+  const contentType=match[1]!;
+  const binary=atob(match[2]!);
   const bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
-  const ext=match[1]==="image/jpeg"?"jpg":match[1].split("/")[1];
-  return {bytes,contentType:match[1],extension:ext};
+  const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1]??"png";
+  return {bytes,contentType,extension:ext};
 }
 
 export async function generateBusinessImage(input:{
@@ -128,7 +129,12 @@ async function fetchVideoModels(){
   const response=await fetch("https://openrouter.ai/api/v1/videos/models",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw new Error("OpenRouter video model catalogue is unavailable.");
   const payload=await response.json() as {data?:Array<Record<string,unknown>>};
-  return payload.data??[];
+  return (payload.data??[]).flatMap(model=>{
+    const id=model["id"];
+    if(typeof id!=="string"||!id)return [];
+    const name=model["name"];
+    return [{id,...(typeof name==="string"?{name}:{})}];
+  });
 }
 
 export const listOpenRouterVideoModels=createServerFn({method:"POST"})
