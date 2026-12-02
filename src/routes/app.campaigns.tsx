@@ -71,7 +71,7 @@ function CampaignsPage(){
       const {data:session}=await supabase.auth.getSession();
       if(!session.session) throw new Error("Sign in again.");
       return await createMetaCampaign({data:{
-        accessToken:session.session.access_token,businessId:active.id,name,budgetMinor:Math.round(amount*factor),
+        accessToken:session.session.access_token,businessId:active.id,requestId:crypto.randomUUID(),name,budgetMinor:Math.round(amount*factor),
         destinationUrl,imageUrl,headline,primaryText,callToAction,specialAdCategory,countryCode:countryCode.toUpperCase(),
         ageMin:Number(ageMin),ageMax:Number(ageMax),
       }});
