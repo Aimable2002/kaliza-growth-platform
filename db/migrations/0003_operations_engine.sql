@@ -115,10 +115,7 @@ alter table public.payment_intents
   add column if not exists provider_version text not null default 'v4' check (provider_version in ('v3','v4')),
   add column if not exists request_id uuid;
 create unique index if not exists payment_intents_request_id_idx on public.payment_intents(request_id) where request_id is not null;
-alter table public.withdrawal_requests add column if not exists request_id uuid;
-create unique index if not exists withdrawal_requests_request_id_idx on public.withdrawal_requests(request_id) where request_id is not null;
-alter table public.campaigns add column if not exists request_id uuid;
-create unique index if not exists campaigns_request_id_idx on public.campaigns(request_id) where request_id is not null;
+
 
 create table if not exists public.subscriptions (
   id uuid primary key default gen_random_uuid(),
@@ -327,6 +324,10 @@ create table if not exists public.withdrawal_requests (
   requested_at timestamptz not null default now(),
   processed_at timestamptz
 );
+alter table public.withdrawal_requests add column if not exists request_id uuid;
+create unique index if not exists withdrawal_requests_request_id_idx on public.withdrawal_requests(request_id) where request_id is not null;
+alter table public.campaigns add column if not exists request_id uuid;
+create unique index if not exists campaigns_request_id_idx on public.campaigns(request_id) where request_id is not null;
 alter table public.withdrawal_requests enable row level security;
 grant select, insert on public.withdrawal_requests to authenticated;
 grant all on public.withdrawal_requests to service_role;
