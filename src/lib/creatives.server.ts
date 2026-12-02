@@ -125,16 +125,23 @@ export async function generateBusinessImage(input:{
   }
 }
 
+let videoModelCache:{models:Array<Record<string,unknown>>;expiresAt:number}|null=null;
 async function fetchVideoModels(){
-  const response=await fetch("https://openrouter.ai/api/v1/videos/models",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+  if(videoModelCache&&videoModelCache.expiresAt>Date.now())return videoModelCache.models;
+  const response=await fetch("https://openrouter.ai/api/v1/videos/models",{
+    headers:{Accept:"application/json",Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},
+    signal:AbortSignal.timeout(20000),
+  });
   if(!response.ok)throw new Error("OpenRouter video model catalogue is unavailable.");
   const payload=await response.json() as {data?:Array<Record<string,unknown>>};
-  return (payload.data??[]).flatMap(model=>{
+  const models=(payload.data??[]).flatMap(model=>{
     const id=model["id"];
     if(typeof id!=="string"||!id)return [];
     const name=model["name"];
-    return [{id,...(typeof name==="string"?{name}:{})}];
+    return [{...model,id,...(typeof name==="string"?{name}:{})}];
   });
+  videoModelCache={models,expiresAt:Date.now()+5*60*1000};
+  return models;
 }
 
 export const listOpenRouterVideoModels=createServerFn({method:"POST"})
@@ -188,30 +195,59 @@ export async function queueBusinessVideo(input:{
     await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Video job could not be initialized."});
     throw new Error("Video generation could not be initialized.");
   }
+  let providerOutcomeUnknown=false;
+  let providerJobId:string|null=null;
+  let pollingUrl:string|null=null;
   try{
-    const response=await fetch("https://openrouter.ai/api/v1/videos",{
-      method:"POST",headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json"},
-      body:JSON.stringify({
-        model:config.video_default_model,prompt,duration,resolution,aspect_ratio:aspectRatio,
-        generate_audio:config.video_generate_audio,user:userId,session_id:agentTaskId,
-      }),
-      signal:AbortSignal.timeout(30000),
-    });
+    let response:Response;
+    try{
+      response=await fetch("https://openrouter.ai/api/v1/videos",{
+        method:"POST",headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY"),"Content-Type":"application/json"},
+        body:JSON.stringify({
+          model:config.video_default_model,prompt,duration,resolution,aspect_ratio:aspectRatio,
+          generate_audio:config.video_generate_audio,user:userId,session_id:agentTaskId,
+        }),
+        signal:AbortSignal.timeout(30000),
+      });
+    }catch(error){
+      providerOutcomeUnknown=true;
+      throw new Error("OpenRouter did not confirm whether the video job was accepted. Credits remain reserved for reconciliation.");
+    }
     if(!response.ok){
       const detail=await response.text().catch(()=>"");
+      providerOutcomeUnknown=response.status>=500;
       throw new Error("OpenRouter video submission failed ("+response.status+"): "+detail.slice(0,300));
     }
-    const result=await response.json() as {id?:string;polling_url?:string;status?:string};
-    if(!result.id||!result.polling_url)throw new Error("OpenRouter did not return a video job reference.");
+    providerOutcomeUnknown=true;
+    let result:{id?:string;polling_url?:string;status?:string};
+    try{result=await response.json() as {id?:string;polling_url?:string;status?:string};}
+    catch{throw new Error("OpenRouter accepted the video request but returned an unreadable job reference. Credits remain reserved.");}
+    providerJobId=typeof result.id==="string"?result.id:null;
+    pollingUrl=typeof result.polling_url==="string"?result.polling_url:null;
+    if(!providerJobId||!pollingUrl)throw new Error("OpenRouter may have accepted the video job but did not return a complete job reference.");
+    const parsedPollingUrl=new URL(pollingUrl);
+    if(parsedPollingUrl.origin!=="https://openrouter.ai"||!parsedPollingUrl.pathname.startsWith("/api/v1/videos/"))
+      throw new Error("OpenRouter returned an untrusted video polling URL.");
     const {error:updateError}=await admin.from("video_generation_jobs").update({
-      provider_job_id:result.id,polling_url:result.polling_url,status:result.status==="completed"?"processing":"pending",updated_at:new Date().toISOString(),
+      provider_job_id:providerJobId,polling_url:pollingUrl,status:result.status==="completed"?"processing":"pending",updated_at:new Date().toISOString(),
     }).eq("id",jobId);
     if(updateError)throw new Error("OpenRouter accepted the video job but Kaliza could not save its polling reference. Administrator reconciliation is required.");
-    return {jobId,providerJobId:result.id,status:result.status??"pending",model:config.video_default_model,durationSeconds:duration};
+    providerOutcomeUnknown=false;
+    return {jobId,providerJobId,status:result.status??"pending",model:config.video_default_model,durationSeconds:duration};
   }catch(error){
     const message=error instanceof Error?error.message:"Video submission failed.";
-    await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Video submission failed before a provider job was confirmed."});
-    await admin.from("video_generation_jobs").update({status:"failed",error_message:message,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",jobId);
+    if(providerOutcomeUnknown){
+      const {error:updateError}=await admin.from("video_generation_jobs").update({
+        status:"needs_attention",provider_job_id:providerJobId,polling_url:pollingUrl,error_message:message,updated_at:new Date().toISOString(),
+      }).eq("id",jobId);
+      if(updateError)console.error("Unknown OpenRouter video job could not be persisted",jobId,updateError);
+    }else{
+      const {error:releaseError}=await admin.rpc("kaliza_release_ai_credits",{p_reservation_id:reservationId,p_reason:"Video submission was rejected before a provider job was accepted."});
+      await admin.from("video_generation_jobs").update({
+        status:releaseError?"needs_attention":"failed",error_message:releaseError?"Video request failed and reserved credits need administrator reconciliation.":message,
+        updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
+      }).eq("id",jobId);
+    }
     throw error;
   }
 }
