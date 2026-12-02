@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -446,6 +447,7 @@ export const editBusinessImage=createServerFn({method:"POST"})
     .select("id,business_id,status,storage_path,content_type,file_size_bytes,image_job_id")
     .eq("id",data.sourceCreativeId).eq("business_id",data.businessId).eq("media_type","image").maybeSingle();
   if(sourceError||!source||source.status!=="ready"||!source.storage_path)throw new Error("The source image is unavailable for editing.");
+  if(Number(source.file_size_bytes??0)>10*1024*1024)throw new Error("The source image must be smaller than 10 MB to edit.");
   if(!source.storage_path.startsWith(data.businessId+"/")||!["image/png","image/jpeg","image/webp"].includes(source.content_type))
     throw new Error("The source image is not a supported business creative.");
   const {data:file,error:downloadError}=await admin.storage.from(bucket).download(source.storage_path);
