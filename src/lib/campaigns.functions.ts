@@ -51,7 +51,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   const admin=getAdminClient();
   const [{data:business},{data:config}]=await Promise.all([
     admin.from("businesses").select("id,marketing_status").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle(),
-    admin.from("platform_config").select("currency,min_active_balance_minor,meta_execution_enabled,campaign_default_duration_days").eq("id",true).single(),
+    admin.from("platform_config").select("currency,currency_precision,meta_currency_minor_unit_factor,min_active_balance_minor,meta_execution_enabled,campaign_default_duration_days").eq("id",true).single(),
   ]);
   if(!business) throw new Error("Business access denied.");
   if(!config?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
@@ -62,8 +62,9 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   if(!Number.isInteger(durationDays)||durationDays<1||durationDays>90) throw new Error("Campaign duration policy is invalid.");
 
   const accountResult=await runMetaTool("meta_ads_get_account",{accountId});
-  const account=(accountResult as Record<string,unknown>)["resource"] as Record<string,unknown>|undefined;
-  const accountCurrency=String(account?.["currency"]??"");
+  const accountOuter=accountResult as Record<string,unknown>;
+  const account=(accountOuter["resource"]&&typeof accountOuter["resource"]==="object"?accountOuter["resource"]:accountOuter) as Record<string,unknown>;
+  const accountCurrency=String(account["currency"]??"");
   if(accountCurrency && accountCurrency!==config.currency) throw new Error("The central Meta ad account currency does not match Kaliza's advertising wallet currency.");
   const accountStatus=account?.["account_status"];
   if(accountStatus!==undefined && accountStatus!==1 && accountStatus!=="ACTIVE") throw new Error("The central Meta ad account is not active.");
@@ -75,13 +76,15 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     ?"This budget would take the business below its required active balance. Fund the wallet or reduce the budget."
     :"The campaign budget could not be reserved safely.");
 
+  const metaBudgetMinorUnits=Math.round(data.budgetMinor/Math.pow(10,Number(config.currency_precision))*Number(config.meta_currency_minor_unit_factor));
+  if(!Number.isSafeInteger(metaBudgetMinorUnits)||metaBudgetMinorUnits<=0) throw new Error("Campaign budget cannot be represented in Meta's currency units.");
   const created:{campaignId?:string;adSetId?:string;creativeId?:string;adId?:string}={};
   const startedAt=new Date(Date.now()+60_000);
   const endsAt=new Date(startedAt.getTime()+durationDays*24*60*60*1000);
   try{
     const campaignOutput=await runMetaTool("meta_ads_create_campaign",{
       accountId,name:data.name,objective:"OUTCOME_TRAFFIC",buyingType:"AUCTION",
-      specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(data.budgetMinor),
+      specialAdCategories:["NONE"],lifetimeBudgetMinorUnits:String(metaBudgetMinorUnits),
     });
     created.campaignId=resourceId(campaignOutput)??undefined;
     if(!created.campaignId) throw new Error("Meta did not return a campaign ID.");
