@@ -2,31 +2,36 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { createFlutterwaveOrder, verifyFlutterwaveOrder } from "./flutterwave.server";
+import {
+  createFlutterwaveOrder, createFlutterwaveSubscriptionCheckout, verifyFlutterwaveOrder,
+  verifyFlutterwaveV3Transaction, listFlutterwaveSubscriptions, cancelFlutterwaveSubscription,
+} from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
 
+const customerSchema=z.object({
+  fullName:z.string().trim().min(2).max(100),
+  phoneCountryCode:z.string().regex(/^\d{1,3}$/),
+  phoneNumber:z.string().regex(/^\d{7,10}$/),
+  city:z.string().trim().min(2).max(80),
+  country:z.string().regex(/^[A-Z]{2}$/),
+  line1:z.string().trim().min(3).max(120),
+  postalCode:z.string().trim().min(2).max(20),
+  state:z.string().trim().min(2).max(80),
+});
 const paymentSchema=z.object({
   accessToken:z.string().min(20),
   businessId:z.string().uuid().optional(),
   purpose:z.enum(["ad_deposit","ai_topup","subscription"]),
   paymentMethod:z.literal("card"),
-  amountMinor:z.number().int().positive(),
-  currency:z.string().regex(/^[A-Z]{3}$/),
-  creditAmount:z.number().int().positive().optional(),
+  amountMinor:z.number().int().positive().optional(),
+  currency:z.string().regex(/^[A-Z]{3}$/).optional(),
+  packageId:z.string().uuid().optional(),
   planId:z.string().uuid().optional(),
-  customer:z.object({
-    fullName:z.string().trim().min(2).max(100),
-    phoneCountryCode:z.string().regex(/^\d{1,3}$/),
-    phoneNumber:z.string().regex(/^\d{7,10}$/),
-    city:z.string().trim().min(2).max(80),
-    country:z.string().regex(/^[A-Z]{2}$/),
-    line1:z.string().trim().min(3).max(120),
-    postalCode:z.string().trim().min(2).max(20),
-    state:z.string().trim().min(2).max(80),
-  }),
+  customer:customerSchema,
 });
-const verifySchema=z.object({accessToken:z.string().min(20),paymentIntentId:z.string().uuid()});
+const verifySchema=z.object({accessToken:z.string().min(20),paymentIntentId:z.string().uuid(),transactionId:z.string().optional()});
+const cancelSchema=z.object({accessToken:z.string().min(20)});
 
 async function userFromToken(token:string){
   const client=createClient(requiredEnv("KALIZA_SUPABASE_URL"),requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
@@ -35,50 +40,126 @@ async function userFromToken(token:string){
   return data.user;
 }
 function amountDecimal(amountMinor:number,precision:number){return amountMinor/Math.pow(10,precision);}
+function getValue(value:unknown,key:string){return value&&typeof value==="object"?(value as Record<string,unknown>)[key]:undefined;}
+
+async function notifyPayment(admin:ReturnType<typeof getAdminClient>,intent:Record<string,unknown>){
+  const purpose=String(intent["purpose"]);
+  const copy=purpose==="ad_deposit"
+    ?{title:"Advertising funds added",body:"Flutterwave confirmed your payment. Your net advertising allocation is now available in the business wallet."}
+    :purpose==="ai_topup"
+      ?{title:"AI credits added",body:"Flutterwave confirmed your purchase. Your AI credits are now available."}
+      :{title:"Subscription activated",body:"Flutterwave confirmed your subscription payment. Your plan allowance is now active."};
+  await notifyKalizaUser({
+    admin,userId:String(intent["user_id"]),businessId:typeof intent["business_id"]==="string"?String(intent["business_id"]):null,
+    category:"payment",title:copy.title,body:copy.body,idempotencyKey:`payment:${String(intent["id"])}:succeeded`,
+  });
+}
+
+async function attachProviderSubscription(admin:ReturnType<typeof getAdminClient>,intent:Record<string,unknown>){
+  if(intent["purpose"]!=="subscription"||typeof intent["subscription_plan_id"]!=="string") return;
+  const {data:profile}=await admin.auth.admin.getUserById(String(intent["user_id"]));
+  const email=profile.user?.email;
+  if(!email) return;
+  const {data:plan}=await admin.from("subscription_plans").select("id,flutterwave_plan_id").eq("id",intent["subscription_plan_id"]).maybeSingle();
+  if(!plan?.flutterwave_plan_id) return;
+  try{
+    const subscriptions=await listFlutterwaveSubscriptions(email,String(plan.flutterwave_plan_id));
+    const active=subscriptions.find(s=>String(s["status"]).toLowerCase()==="active"&&String(s["plan"])===String(plan.flutterwave_plan_id));
+    if(!active?.["id"]) return;
+    await admin.from("subscriptions").update({
+      provider_subscription_id:String(active["id"]),provider_plan_id:String(plan.flutterwave_plan_id),
+      customer_email:email,currency:String(intent["currency"]),amount_minor:Number(intent["amount_minor"]),
+    }).eq("user_id",String(intent["user_id"])).eq("plan_id",String(plan.id)).eq("status","active");
+  }catch(error){
+    console.error("Could not link Flutterwave recurring subscription",error);
+    await admin.from("integration_health").upsert({provider:"flutterwave",status:"degraded",last_checked_at:new Date().toISOString(),last_error_code:"subscription_link_failed"});
+  }
+}
+
+async function completeVerifiedIntent(admin:ReturnType<typeof getAdminClient>,intent:Record<string,unknown>,providerReference:string,payload:unknown){
+  const {error}=await admin.rpc("kaliza_complete_payment",{
+    p_payment_intent_id:String(intent["id"]),p_provider_reference:providerReference,p_provider_payload:payload,
+  });
+  if(error) throw new Error("Payment was verified but account allocation needs reconciliation. Contact support.");
+  await attachProviderSubscription(admin,intent);
+  await notifyPayment(admin,intent);
+}
+
+async function verifyV3AgainstIntent(transactionId:string,intent:Record<string,unknown>){
+  const tx=await verifyFlutterwaveV3Transaction(transactionId);
+  const expected=amountDecimal(Number(intent["amount_minor"]),Number(intent["currency_precision"]??2));
+  if(tx["tx_ref"]!==intent["reference"]||tx["currency"]!==intent["currency"]||
+    Math.abs(Number(tx["amount"])-expected)>0.000001||String(tx["status"]).toLowerCase()!=="successful"){
+    throw new Error("Flutterwave verification did not match the expected amount, currency, reference and successful status.");
+  }
+  return tx;
+}
 
 export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
   if(process.env["KALIZA_PAYMENTS_ENABLED"]!=="true") return {ok:false as const,message:"Payments are disabled by the deployment configuration."};
   const user=await userFromToken(data.accessToken);
-  if(data.purpose==="ad_deposit"&&!data.businessId) throw new Error("Select a business before funding advertising.");
-  if(data.purpose==="ai_topup"&&(!data.creditAmount||data.businessId)) throw new Error("Choose a valid AI credit top-up.");
-  if(data.purpose==="subscription"&&!data.planId) throw new Error("Choose a subscription plan.");
   const admin=getAdminClient();
-  if(data.businessId){
-    const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
-    if(!business) throw new Error("This business is not available to your account.");
-  }
   const {data:config,error:configError}=await admin.from("platform_config")
     .select("currency,currency_precision,min_deposit_minor,payments_enabled").eq("id",true).single();
   if(configError||!config) throw new Error("Payment configuration is unavailable.");
   if(!config.payments_enabled) throw new Error("Flutterwave payments are disabled by the administrator.");
-  if(data.purpose==="ad_deposit"&&data.amountMinor<Number(config.min_deposit_minor)) throw new Error("The deposit is below the configured minimum.");
-  if(data.purpose==="ad_deposit"&&data.currency!==config.currency) throw new Error("Advertising deposits must use the platform settlement currency.");
-  if(data.purpose==="subscription"){
-    const {data:plan}=await admin.from("subscription_plans").select("id,price_minor,currency,active").eq("id",data.planId).eq("active",true).maybeSingle();
-    if(!plan||Number(plan.price_minor)!==data.amountMinor||plan.currency!==data.currency) throw new Error("The selected subscription price has changed. Refresh and try again.");
+
+  let amountMinor=0,currency="",currencyPrecision=2,creditAmount:number|null=null;
+  let packageId:string|null=null,planId:string|null=null,providerVersion:"v3"|"v4"="v4";
+  if(data.purpose==="ad_deposit"){
+    if(!data.businessId||!data.amountMinor) throw new Error("Select a business and enter a deposit amount.");
+    const {data:business}=await admin.from("businesses").select("id").eq("id",data.businessId).eq("owner_id",user.id).maybeSingle();
+    if(!business) throw new Error("This business is not available to your account.");
+    if(data.currency&&data.currency!==config.currency) throw new Error("Advertising deposits must use the platform settlement currency.");
+    amountMinor=data.amountMinor;currency=config.currency;currencyPrecision=config.currency_precision;
+    if(amountMinor<Number(config.min_deposit_minor)) throw new Error("The deposit is below the configured minimum.");
+  }else if(data.purpose==="ai_topup"){
+    if(!data.packageId||data.businessId) throw new Error("Choose a valid AI credit package.");
+    const {data:pack}=await admin.from("ai_credit_packages").select("id,price_minor,currency,currency_precision,credits,active").eq("id",data.packageId).eq("active",true).maybeSingle();
+    if(!pack) throw new Error("This AI credit package is no longer available.");
+    amountMinor=Number(pack.price_minor);currency=pack.currency;currencyPrecision=Number(pack.currency_precision);creditAmount=Number(pack.credits);packageId=pack.id;
+  }else{
+    if(!data.planId||data.businessId) throw new Error("Choose a valid subscription plan.");
+    const {data:plan}=await admin.from("subscription_plans").select("id,price_minor,currency,currency_precision,flutterwave_plan_id,active").eq("id",data.planId).eq("active",true).maybeSingle();
+    if(!plan?.flutterwave_plan_id) throw new Error("This subscription plan is not connected to Flutterwave.");
+    amountMinor=Number(plan.price_minor);currency=plan.currency;currencyPrecision=Number(plan.currency_precision);planId=plan.id;providerVersion="v3";
   }
+
   const reference=`KZ-${crypto.randomUUID().replace(/-/g,"")}`;
   const {data:intent,error:insertError}=await admin.from("payment_intents").insert({
     business_id:data.businessId??null,user_id:user.id,purpose:data.purpose,payment_method:"card",
-    amount_minor:data.amountMinor,currency_precision:config.currency_precision,currency:data.currency,
-    credit_amount:data.creditAmount??null,subscription_plan_id:data.planId??null,reference,status:"pending",
+    amount_minor:amountMinor,currency_precision:currencyPrecision,currency,credit_amount:creditAmount,
+    package_id:packageId,subscription_plan_id:planId,provider_version:providerVersion,reference,status:"pending",
   }).select("id").single();
   if(insertError||!intent) throw new Error("The payment could not be initialized.");
   try{
     const origin=process.env["KALIZA_APP_URL"]||"";
     if(!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
-    const result=await createFlutterwaveOrder({
-      amount:amountDecimal(data.amountMinor,config.currency_precision),currency:data.currency,reference,
-      email:user.email??"",redirectUrl:`${origin.replace(/\/$/,"")}/app/wallet?payment=${intent.id}`,
-      paymentMethod:"card",customer:data.customer,
-    });
-    if(!result.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
-    const {error:updateError}=await admin.from("payment_intents").update({
-      provider_order_id:result.orderId,checkout_url:result.checkoutUrl,provider_status:result.status,status:"processing",
-      provider_payload:result.raw,
-    }).eq("id",intent.id);
-    if(updateError) throw new Error("The provider order was created but could not be recorded. Contact support before retrying.");
-    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl:result.checkoutUrl,providerStatus:result.status};
+    const redirectUrl=`${origin.replace(/\/$/,"")}/app/${data.purpose==="ad_deposit"?"wallet":"billing"}?payment=${intent.id}`;
+    const customer={...data.customer,email:user.email??""};
+    let checkoutUrl:string;
+    if(data.purpose==="subscription"){
+      const {data:plan}=await admin.from("subscription_plans").select("flutterwave_plan_id").eq("id",planId).single();
+      if(!plan?.flutterwave_plan_id) throw new Error("Flutterwave recurring plan is missing.");
+      const checkout=await createFlutterwaveSubscriptionCheckout({
+        amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,redirectUrl,
+        planId:String(plan.flutterwave_plan_id),customer,
+      });
+      checkoutUrl=checkout.checkoutUrl;
+      await admin.from("payment_intents").update({checkout_url:checkoutUrl,status:"processing",provider_status:"pending"}).eq("id",intent.id);
+    }else{
+      const order=await createFlutterwaveOrder({
+        amount:amountDecimal(amountMinor,currencyPrecision),currency,reference,email:customer.email,redirectUrl,
+        paymentMethod:"card",customer:data.customer,
+      });
+      if(!order.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
+      checkoutUrl=order.checkoutUrl;
+      const {error:updateError}=await admin.from("payment_intents").update({
+        provider_order_id:order.orderId,checkout_url:checkoutUrl,provider_status:order.status,status:"processing",provider_payload:order.raw,
+      }).eq("id",intent.id);
+      if(updateError) throw new Error("The provider order was created but could not be recorded. Contact support before retrying.");
+    }
+    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
   }catch(error){
     await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",intent.id);
     throw error;
@@ -91,40 +172,114 @@ export const verifyMyPayment=createServerFn({method:"POST"}).inputValidator(v=>v
   const {data:intent,error}=await admin.from("payment_intents").select("*").eq("id",data.paymentIntentId).eq("user_id",user.id).maybeSingle();
   if(error||!intent) throw new Error("Payment intent not found.");
   if(intent.status==="succeeded") return {ok:true as const,status:"succeeded"};
+  if(intent.provider_version==="v3"){
+    const transactionId=data.transactionId||intent.provider_charge_id;
+    if(!transactionId) return {ok:false as const,status:intent.status};
+    const tx=await verifyV3AgainstIntent(transactionId,intent as Record<string,unknown>);
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(tx["id"]??transactionId),tx);
+    return {ok:true as const,status:"succeeded"};
+  }
   if(!intent.provider_order_id) return {ok:false as const,status:intent.status};
   const order=await verifyFlutterwaveOrder(intent.provider_order_id);
-  const expectedAmount=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
-  if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expectedAmount)>0.000001){
+  const expected=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
+  if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expected)>0.000001){
     throw new Error("Flutterwave verification did not match the expected amount, currency and reference.");
   }
   if(order.status!=="completed"&&order.status!=="succeeded") return {ok:false as const,status:order.status??"pending"};
-  const {error:completeError}=await admin.rpc("kaliza_complete_payment",{
-    p_payment_intent_id:intent.id,p_provider_reference:String(order.id??intent.provider_order_id),p_provider_payload:order,
-  });
-  if(completeError) throw new Error("Payment was verified but account allocation needs reconciliation. Contact support.");
-  await notifyKalizaUser({admin,userId:user.id,businessId:intent.business_id,category:"payment",title:"Advertising funds added",body:"Flutterwave confirmed your payment. Your net advertising allocation is now available in the business wallet.",idempotencyKey:`payment:${intent.id}:succeeded`});
+  await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(order.id??intent.provider_order_id),order);
   return {ok:true as const,status:"succeeded"};
+});
+
+export const cancelMySubscription=createServerFn({method:"POST"}).inputValidator(v=>cancelSchema.parse(v)).handler(async ({data})=>{
+  const user=await userFromToken(data.accessToken);
+  const admin=getAdminClient();
+  const {data:subscription,error}=await admin.from("subscriptions").select("id,plan_id,provider_subscription_id,provider_plan_id,customer_email")
+    .eq("user_id",user.id).eq("status","active").maybeSingle();
+  if(error||!subscription) throw new Error("No active subscription was found.");
+  let providerId=subscription.provider_subscription_id;
+  if(!providerId){
+    const email=user.email??subscription.customer_email;
+    if(!email) throw new Error("The subscription email could not be resolved.");
+    const list=await listFlutterwaveSubscriptions(email,subscription.provider_plan_id??undefined);
+    const found=list.find(s=>String(s["status"]).toLowerCase()==="active"&&String(s["plan"])===String(subscription.provider_plan_id));
+    if(found?.["id"]) providerId=String(found["id"]);
+  }
+  if(!providerId) throw new Error("Flutterwave could not identify the active recurring subscription. Contact support before retrying.");
+  await cancelFlutterwaveSubscription(String(providerId));
+  const {error:updateError}=await admin.rpc("kaliza_set_subscription_status",{p_subscription_id:subscription.id,p_status:"cancelled"});
+  if(updateError) throw new Error("Flutterwave cancelled the subscription but Kaliza needs to reconcile the local status.");
+  await notifyKalizaUser({admin,userId:user.id,category:"subscription",title:"Subscription cancelled",body:"Your recurring subscription has been cancelled. Your subscription AI allowance has been stopped.",idempotencyKey:`subscription:${subscription.id}:cancelled`});
+  return {ok:true as const};
 });
 
 export async function handleFlutterwaveWebhook(request:Request){
   const secret=requiredEnv("FLUTTERWAVE_WEBHOOK_SECRET");
   if(!constantTimeEqual(request.headers.get("verif-hash"),secret)) return new Response("Unauthorized",{status:401});
-  const payload=await request.json() as {event?:string;data?:{id?:string|number;reference?:string;tx_ref?:string}};
-  const reference=payload.data?.reference??payload.data?.tx_ref;
-  const orderId=payload.data?.id;
-  if(!reference||!orderId) return new Response("Ignored",{status:200});
+  const payload=await request.json() as {event?:string;data?:Record<string,unknown>};
+  const event=String(payload.event??"");
+  const data=payload.data??{};
+  const reference=String(data["reference"]??data["tx_ref"]??"");
+  const transactionId=String(data["id"]??"");
   const admin=getAdminClient();
-  const {data:intent}=await admin.from("payment_intents").select("id,user_id,business_id,purpose,provider_order_id,reference,amount_minor,currency,currency_precision").eq("reference",reference).maybeSingle();
-  if(!intent) return new Response("Unknown reference",{status:200});
-  const order=await verifyFlutterwaveOrder(String(orderId));
-  const expectedAmount=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
-  if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expectedAmount)>0.000001||!["completed","succeeded"].includes(String(order.status))){
-    return new Response("Payment not verified",{status:200});
+
+  if(event==="subscription.cancelled"||event==="subscription.cancelled"){
+    const providerId=String(data["id"]??data["subscription_id"]??"");
+    if(providerId){
+      const {data:sub}=await admin.from("subscriptions").select("id,user_id").eq("provider_subscription_id",providerId).maybeSingle();
+      if(sub){
+        await admin.rpc("kaliza_set_subscription_status",{p_subscription_id:sub.id,p_status:"cancelled"});
+        await notifyKalizaUser({admin,userId:sub.user_id,category:"subscription",title:"Subscription cancelled",body:"Flutterwave confirmed that your recurring subscription has been cancelled.",idempotencyKey:`subscription:${sub.id}:cancelled`});
+      }
+    }
+    return new Response("OK",{status:200});
   }
-  const {error}=await admin.rpc("kaliza_complete_payment",{
-    p_payment_intent_id:intent.id,p_provider_reference:String(order.id??orderId),p_provider_payload:order,
-  });
-  if(error) return new Response("Reconciliation required",{status:500});
-  await notifyKalizaUser({admin,userId:intent.user_id,businessId:intent.business_id,category:"payment",title:"Advertising funds added",body:"Flutterwave confirmed your payment. Your net advertising allocation is now available in the business wallet.",idempotencyKey:`payment:${intent.id}:succeeded`});
+
+  const {data:intent}=reference?await admin.from("payment_intents").select("*").eq("reference",reference).maybeSingle():{data:null};
+  if(intent){
+    if(intent.provider_version==="v3"){
+      if(!transactionId) return new Response("Missing transaction ID",{status:400});
+      const tx=await verifyFlutterwaveV3Transaction(transactionId);
+      const expected=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
+      if(tx["tx_ref"]!==intent.reference||tx["currency"]!==intent.currency||Math.abs(Number(tx["amount"])-expected)>0.000001||String(tx["status"]).toLowerCase()!=="successful") return new Response("Payment not verified",{status:200});
+      await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(tx["id"]??transactionId),tx);
+      return new Response("OK",{status:200});
+    }
+    if(!transactionId) return new Response("Missing order ID",{status:400});
+    const order=await verifyFlutterwaveOrder(transactionId);
+    const expected=amountDecimal(Number(intent.amount_minor),Number(intent.currency_precision??2));
+    if(order.reference!==intent.reference||order.currency!==intent.currency||Math.abs(Number(order.amount)-expected)>0.000001||!["completed","succeeded"].includes(String(order.status))) return new Response("Payment not verified",{status:200});
+    await completeVerifiedIntent(admin,intent as Record<string,unknown>,String(order.id??transactionId),order);
+    return new Response("OK",{status:200});
+  }
+
+  // Flutterwave renews payment-plan subscriptions without a new Kaliza payment intent.
+  if(event==="charge.completed"&&transactionId){
+    const tx=await verifyFlutterwaveV3Transaction(transactionId);
+    if(String(tx["status"]).toLowerCase()!=="successful") return new Response("Not successful",{status:200});
+    const customer=getValue(tx["customer"],"email");
+    const email=typeof customer==="string"?customer:String(getValue(data["customer"],"email")??"");
+    const amount=Number(tx["amount"]);
+    const currency=String(tx["currency"]??"");
+    if(!email||!Number.isFinite(amount)) return new Response("No subscription match",{status:200});
+    const {data:matches}=await admin.from("subscriptions").select("id,user_id,plan_id,provider_plan_id,currency,amount_minor,customer_email")
+      .eq("customer_email",email).eq("currency",currency).in("status",["active","past_due"]);
+    const match=(matches??[]).find(s=>Math.abs(amount-amountDecimal(Number(s.amount_minor),2))<0.000001);
+    if(!match) return new Response("No subscription match",{status:200});
+    const {data:renewed,error}=await admin.rpc("kaliza_apply_subscription_renewal",{p_subscription_id:match.id,p_provider_transaction_id:transactionId});
+    if(error) return new Response("Subscription reconciliation required",{status:500});
+    if(renewed) await notifyKalizaUser({admin,userId:match.user_id,category:"subscription",title:"Subscription renewed",body:"Flutterwave confirmed your recurring payment and your subscription AI allowance has been renewed.",idempotencyKey:`subscription-renewal:${transactionId}`});
+    return new Response("OK",{status:200});
+  }
+
+  if(event==="charge.failed"){
+    const email=String(getValue(data["customer"],"email")??"");
+    if(email){
+      const {data:matches}=await admin.from("subscriptions").select("id,user_id").eq("customer_email",email).eq("status","active");
+      for(const sub of matches??[]){
+        await admin.rpc("kaliza_set_subscription_status",{p_subscription_id:sub.id,p_status:"past_due"});
+        await notifyKalizaUser({admin,userId:sub.user_id,category:"subscription",title:"Subscription payment failed",body:"Flutterwave could not collect your recurring payment. Your subscription is marked past due.",idempotencyKey:`subscription:${sub.id}:past_due:${transactionId}`});
+      }
+    }
+  }
   return new Response("OK",{status:200});
 }
