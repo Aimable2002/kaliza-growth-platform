@@ -4,6 +4,12 @@ import { describe, expect, it } from "vitest";
 
 const migrationPath = resolve(process.cwd(), "db/migrations/0003_operations_engine.sql");
 const migration = readFileSync(migrationPath, "utf8");
+const allMigrations = ["0001_core.sql", "0002_business_agent_memory.sql", "0003_operations_engine.sql"]
+  .map(file => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8")).join("\n");
+const applicationSources = [
+  "src/lib/agent.functions.ts", "src/lib/campaigns.functions.ts", "src/lib/payments.functions.ts",
+  "src/lib/withdrawals.functions.ts", "src/lib/admin.functions.ts",
+].map(file => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
@@ -33,5 +39,19 @@ describe("operations migration contract", () => {
   it("defines the campaign reservation RPC used by the application", () => {
     expect(migration).toContain("create or replace function public.kaliza_reserve_campaign_budget");
     expect(migration).toContain("grant execute on function public.kaliza_reserve_campaign_budget");
+  });
+
+  it("defines every Postgres RPC called by application server functions", () => {
+    const defined = new Set([...allMigrations.matchAll(/create(?: or replace)? function public\.([a-z_]+)/gi)].map(match => match[1]));
+    const called = new Set(applicationSources.flatMap(source => [...source.matchAll(/\.rpc\(\s*["']([^"']+)/g)].map(match => match[1])));
+    expect([...called].filter(name => !defined.has(name)).sort()).toEqual([]);
+  });
+
+  it("includes the protected background worker used by the agent queue", () => {
+    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(worker).toContain("KALIZA_WORKER_SECRET");
+    expect(worker).toContain("processBusinessAgentRequest");
+    expect(agent).toContain("/.netlify/functions/kaliza-agent-task");
   });
 });
