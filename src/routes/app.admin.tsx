@@ -221,7 +221,7 @@ function AdminPage() {
     setEmbeddingModel(c.ai_embedding_model??"");setEmbeddingRate(c.ai_embedding_cost_per_million_usd==null?"":String(c.ai_embedding_cost_per_million_usd));
     setMemoryRecentLimit(String(c.ai_memory_recent_facts_limit));setMemorySemanticMatches(String(c.ai_memory_semantic_matches));setMemoryBackfill(String(c.ai_memory_backfill_per_task));
     setMaxToolCalls(String(c.agent_max_tool_calls_per_task));setMaxConversationMessages(String(c.agent_max_conversation_messages));
-    setMaxArtifactSize(String(c.business_artifact_max_size_bytes));setMemoryRetentionDays(String(c.business_memory_retention_days));setSubscriptionRollover(c.subscription_credit_rollover_enabled);
+    setMaxArtifactSize(String(c.business_artifact_max_size_bytes));setArtifactTextChars(String(c.business_artifact_max_text_chars));setArtifactEmbeddingChars(String(c.business_artifact_embedding_max_chars));setMemoryRetentionDays(String(c.business_memory_retention_days));setSubscriptionRollover(c.subscription_credit_rollover_enabled);
     setTimezone(c.server_timezone);
     setCampaignDays(String(c.campaign_default_duration_days));setOptimizerLookback(String(c.campaign_optimizer_default_lookback_days));setOptimizerMinClicks(String(c.campaign_optimizer_default_min_clicks));setOptimizerMaxFrequency(String(c.campaign_optimizer_default_max_frequency));setOptimizerCooldown(String(c.campaign_optimizer_default_cooldown_hours));setOptimizerMinResults(String(c.campaign_optimizer_default_min_results));
     setMetaFactor(String(c.meta_currency_minor_unit_factor));setMetaSyncInterval(String(c.meta_sync_interval_minutes));
@@ -334,6 +334,8 @@ function AdminPage() {
               <div className="space-y-2"><Label htmlFor="agent-tools">Maximum tool calls per task</Label><Input id="agent-tools" type="number" min="1" max="12" value={maxToolCalls} onChange={e=>setMaxToolCalls(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="agent-messages">Maximum conversation messages</Label><Input id="agent-messages" type="number" min="5" max="100" value={maxConversationMessages} onChange={e=>setMaxConversationMessages(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="artifact-size">Maximum artifact size (MB)</Label><Input id="artifact-size" type="number" min="1" max="50" value={String(Number(maxArtifactSize)/1048576)} onChange={e=>setMaxArtifactSize(String(Math.round(Number(e.target.value)*1048576)))}/></div>
+              <div className="space-y-2"><Label htmlFor="artifact-text-chars">Document extraction text limit (characters)</Label><Input id="artifact-text-chars" type="number" min="1000" max="250000" value={artifactTextChars} onChange={e=>setArtifactTextChars(e.target.value)}/></div>
+              <div className="space-y-2"><Label htmlFor="artifact-embedding-chars">Document embedding text limit (characters)</Label><Input id="artifact-embedding-chars" type="number" min="1000" max="50000" value={artifactEmbeddingChars} onChange={e=>setArtifactEmbeddingChars(e.target.value)}/></div>
               <div className="space-y-2"><Label htmlFor="memory-retention">Memory stale threshold (days, 0 disables)</Label><Input id="memory-retention" type="number" min="0" max="3650" value={memoryRetentionDays} onChange={e=>setMemoryRetentionDays(e.target.value)}/></div>
             </div>
           </section>
