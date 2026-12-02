@@ -213,7 +213,7 @@ export async function queueBusinessVideo(input:{
 }
 
 export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminClient>){
-  const {data:jobs,error}=await admin.from("video_generation_jobs").select("*").in("status",["pending","processing"]).order("created_at",{ascending:true}).limit(10);
+  const {data:jobs,error}=await admin.from("video_generation_jobs").select("*").in("status",["pending","processing"]).order("created_at",{ascending:true}).limit(2);
   if(error)throw new Error("Video job queue could not be loaded.");
   let completed=0,failed=0,attention=0;
   for(const job of jobs??[]){
