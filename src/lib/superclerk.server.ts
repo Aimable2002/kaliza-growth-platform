@@ -3,6 +3,23 @@ import { requiredEnv, requestId } from "./provider-http.server";
 const API = "https://api.superclerk.com/v1";
 type RunResult = { id?: string; status?: string; output?: unknown; message?: string; error?: { kind?: string; message?: string }; [key: string]: unknown };
 
+export class SuperclerkRunError extends Error {
+  constructor(readonly kind: string, message: string) {
+    super(message);
+    this.name = "SuperclerkRunError";
+  }
+}
+
+export function isSuperclerkOutcomeUnknown(error: unknown) {
+  return error instanceof SuperclerkRunError && error.kind === "outcome_unknown";
+}
+
+const READ_ONLY_TOOLS = new Set([
+  "meta_ads_list_accounts", "meta_ads_list_campaigns", "meta_ads_get_insights",
+  "meta_ads_get_campaign", "meta_ads_list_ad_sets", "meta_ads_list_ads",
+  "meta_ads_check_setup", "meta_ads_get_account",
+]);
+
 async function stableIdempotencyUuid(value?: string) {
   if (!value) return requestId();
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -30,34 +47,53 @@ export async function runMetaTool(tool: string, input: Record<string, unknown>, 
     Accept: "application/json",
     "Idempotency-Key": await stableIdempotencyUuid(idempotencyKey),
   };
-  const response = await fetch(`${API}/tools/runs`, {
-    method: "POST", headers, body: JSON.stringify({ tool, connectionID, input }),
-    signal: AbortSignal.timeout(45000),
-  });
+  const isWrite = !READ_ONLY_TOOLS.has(tool);
+  let response: Response;
+  try {
+    response = await fetch(`${API}/tools/runs`, {
+      method: "POST", headers, body: JSON.stringify({ tool, connectionID, input }),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (error) {
+    if (isWrite) throw new SuperclerkRunError("outcome_unknown", "Superclerk did not confirm the Meta write. Check provider state before retrying.");
+    throw error;
+  }
   const bodyText = await response.text();
   let body: RunResult = {};
   try { body = bodyText ? JSON.parse(bodyText) as RunResult : {}; } catch { throw new Error("Superclerk returned an unreadable response."); }
-  if (!response.ok) throw new Error(typeof body["message"] === "string" ? String(body["message"]) : `Superclerk request failed (${response.status})`);
-  if (body.error) throw new Error(body.error.message || body.error.kind || "Superclerk operation failed");
+  if (!response.ok) {
+    const message = typeof body["message"] === "string" ? String(body["message"]) : `Superclerk request failed (${response.status})`;
+    const kind = body.error?.kind ?? (isWrite && response.status >= 500 ? "outcome_unknown" : "provider_rejected");
+    if (kind === "outcome_unknown" || body.error?.kind) throw new SuperclerkRunError(kind, message);
+    throw new Error(message);
+  }
+  if (body.error) throw new SuperclerkRunError(body.error.kind ?? "provider_error", body.error.message ?? "Superclerk operation failed");
   const location = response.headers.get("Location");
+  if (response.status === 202 && !location && isWrite) throw new SuperclerkRunError("outcome_unknown", "Superclerk accepted the Meta write but did not return a poll location.");
   if (response.status === 202 && location) {
     const pollUrl = new URL(location, API);
     if (pollUrl.origin !== new URL(API).origin) throw new Error("Superclerk returned an invalid run location.");
     for (let attempt=0; attempt<12; attempt++) {
       await new Promise(resolve=>setTimeout(resolve,1500));
-      const poll=await fetch(pollUrl,{headers:{Authorization:headers.Authorization,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+      let poll: Response;
+      try { poll=await fetch(pollUrl,{headers:{Authorization:headers.Authorization,Accept:"application/json"},signal:AbortSignal.timeout(20000)}); }
+      catch { if(isWrite) throw new SuperclerkRunError("outcome_unknown","The Meta write is still unresolved. Check provider state before retrying."); throw new Error("Could not read Meta run status."); }
       const pollText=await poll.text();
       let result:RunResult={};
       try { result=pollText?JSON.parse(pollText) as RunResult:{}; } catch { throw new Error("Superclerk run status was unreadable."); }
-      if(!poll.ok) throw new Error(String(result["message"]??"Could not read Meta run status."));
+      if(!poll.ok) {
+        if(isWrite && poll.status>=500) throw new SuperclerkRunError("outcome_unknown","The Meta write status could not be confirmed. Check provider state before retrying.");
+        throw new Error(String(result["message"]??"Could not read Meta run status."));
+      }
       if(result["error"]){
         const providerError=result["error"] as {message?:string;kind?:string};
-        throw new Error(providerError.message??providerError.kind??"Meta operation failed.");
+        throw new SuperclerkRunError(providerError.kind??"provider_error",providerError.message??"Meta operation failed.");
       }
       if(result.status==="failed") throw new Error("Meta operation failed.");
       if(result.status==="succeeded" || result.status==="completed" || result.output) return result.output && typeof result.output==="object" ? result.output as RunResult : result;
     }
-    throw new Error("The Meta operation is still processing. Check the campaign activity before retrying.");
+    if(isWrite) throw new SuperclerkRunError("outcome_unknown","The Meta write is still processing. Check provider state before retrying.");
+    throw new Error("The Meta operation is still processing. Retry the read later.");
   }
   if (body.status === "failed") throw new Error("Superclerk operation failed.");
   return body.output && typeof body.output === "object" ? body.output as RunResult : body;
