@@ -26,6 +26,7 @@ Apply these migrations in numeric order before enabling the agent:
 12. `db/migrations/0012_artifact_size_limit.sql`
 13. `db/migrations/0013_image_edit_provenance.sql`
 14. `db/migrations/0014_business_rate_limits.sql`
+15. `db/migrations/0015_rate_limit_concurrency_leases.sql`
 
 The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
 
