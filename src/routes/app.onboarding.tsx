@@ -40,7 +40,7 @@ function Onboarding() {
 
   const create = useMutation({
     mutationFn: async () => {
-      if (!values.name?.trim()) throw new Error("Add your business name to continue.");
+      if (!values["name"]?.trim()) throw new Error("Add your business name to continue.");
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) throw new Error("Your session has expired. Sign in again.");
       const { initial_budget, ...profile } = values;
