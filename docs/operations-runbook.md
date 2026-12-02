@@ -46,6 +46,7 @@ Provider variables:
 - `FLUTTERWAVE_V3_BASE_URL`
 - `FLUTTERWAVE_V4_BASE_URL`
 - `KALIZA_APP_URL`
+- `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 
 Feature gates:
 - `KALIZA_AGENT_ENABLED=false`
@@ -72,7 +73,7 @@ Configure the Bird workspace, API key and SMS originator. Users must verify thei
 
 ## Scheduled maintenance
 
-The Netlify scheduled function `kaliza-maintenance` runs every five minutes after a production deploy. It reconciles Meta insights/spend, polls OpenRouter video jobs, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review.
+The Netlify scheduled function `kaliza-maintenance-scheduled` runs every five minutes after a production deploy and invokes the protected `kaliza-maintenance` background function. The background worker reconciles Meta insights/spend, polls OpenRouter video jobs, processes business artifacts, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review. Set `KALIZA_APP_URL` and a long random `KALIZA_WORKER_SECRET` in Netlify. The background endpoint rejects calls without the shared secret.
 
 Scheduled functions are not verified by a branch build alone. After deploying to Netlify, confirm that the scheduled invocation runs and that the integration-health page records the provider results.
 
