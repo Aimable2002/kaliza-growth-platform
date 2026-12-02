@@ -1,0 +1,545 @@
+-- Kaliza operational engine: payment intents, AI credits, subscriptions,
+-- campaigns, withdrawals, business knowledge, artifacts and notifications.
+-- Apply after 0001_core.sql and 0002_business_agent_memory.sql.
+
+alter table public.platform_config
+  add column if not exists daily_free_ai_credits integer not null default 5 check (daily_free_ai_credits >= 0),
+  add column if not exists server_timezone text not null default 'Africa/Kigali',
+  add column if not exists ai_credit_value_usd numeric(18,8) not null default 0.01 check (ai_credit_value_usd > 0),
+  add column if not exists ai_retail_markup numeric(10,4) not null default 3 check (ai_retail_markup >= 1),
+  add column if not exists ai_input_cost_per_million_usd numeric(18,8),
+  add column if not exists ai_output_cost_per_million_usd numeric(18,8),
+  add column if not exists ai_max_reservation_credits integer not null default 50 check (ai_max_reservation_credits > 0),
+  add column if not exists ai_task_max_tokens integer not null default 1200 check (ai_task_max_tokens between 128 and 32000),
+  add column if not exists agent_enabled boolean not null default false,
+  add column if not exists payments_enabled boolean not null default false,
+  add column if not exists meta_execution_enabled boolean not null default false,
+  add column if not exists notifications_enabled boolean not null default false,
+  add column if not exists subscription_policy jsonb not null default '{"billing_period":"monthly","grace_days":3}'::jsonb,
+  add column if not exists ai_refund_policy text not null default 'full_on_provider_failure'
+    check (ai_refund_policy in ('full_on_provider_failure','no_refund','admin_review'));
+
+create table if not exists public.payment_intents (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid references public.businesses(id) on delete restrict,
+  user_id uuid not null references auth.users(id) on delete restrict,
+  purpose text not null check (purpose in ('ad_deposit','ai_topup','subscription')),
+  payment_method text not null check (payment_method in ('card','stablecoin')),
+  amount_minor bigint not null check (amount_minor > 0),
+  currency text not null,
+  credit_amount integer check (credit_amount is null or credit_amount > 0),
+  subscription_plan_id uuid,
+  reference text not null unique,
+  provider text not null default 'flutterwave' check (provider = 'flutterwave'),
+  provider_charge_id text,
+  provider_order_id text,
+  checkout_url text,
+  provider_status text,
+  status text not null default 'pending' check (status in ('pending','processing','succeeded','failed','expired','cancelled')),
+  fee_rate numeric(6,5),
+  fee_minor bigint,
+  net_minor bigint,
+  provider_payload jsonb not null default '{}'::jsonb,
+  expires_at timestamptz,
+  verified_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((purpose = 'ad_deposit' and business_id is not null) or purpose <> 'ad_deposit')
+);
+create index if not exists payment_intents_user_created_idx on public.payment_intents(user_id, created_at desc);
+create index if not exists payment_intents_business_created_idx on public.payment_intents(business_id, created_at desc);
+alter table public.payment_intents enable row level security;
+grant select on public.payment_intents to authenticated;
+grant all on public.payment_intents to service_role;
+create policy "owners read own payment intents" on public.payment_intents for select to authenticated
+  using (user_id = auth.uid());
+
+create table if not exists public.subscription_plans (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  name text not null,
+  description text,
+  price_minor bigint not null check (price_minor >= 0),
+  currency text not null default 'USD',
+  billing_period text not null default 'monthly' check (billing_period in ('monthly','yearly')),
+  included_credits integer not null default 0 check (included_credits >= 0),
+  entitlements jsonb not null default '{}'::jsonb,
+  active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.subscription_plans enable row level security;
+grant select on public.subscription_plans to authenticated, anon;
+grant all on public.subscription_plans to service_role;
+create policy "public reads active plans" on public.subscription_plans for select to authenticated, anon using (active);
+create policy "admins manage plans" on public.subscription_plans for all to authenticated
+  using (public.has_role(auth.uid(),'admin')) with check (public.has_role(auth.uid(),'admin'));
+
+alter table public.payment_intents
+  add constraint payment_intents_plan_fk foreign key (subscription_plan_id)
+  references public.subscription_plans(id) on delete restrict;
+
+create table if not exists public.subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  plan_id uuid not null references public.subscription_plans(id) on delete restrict,
+  provider text not null default 'flutterwave',
+  provider_subscription_id text,
+  provider_customer_id text,
+  status text not null default 'pending' check (status in ('pending','active','past_due','cancelled','expired')),
+  current_period_start timestamptz,
+  current_period_end timestamptz,
+  cancel_at_period_end boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists subscriptions_user_status_idx on public.subscriptions(user_id,status);
+alter table public.subscriptions enable row level security;
+grant select on public.subscriptions to authenticated;
+grant all on public.subscriptions to service_role;
+create policy "users read own subscriptions" on public.subscriptions for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.ai_credit_accounts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  daily_credits_remaining integer not null default 0 check (daily_credits_remaining >= 0),
+  daily_reset_on date,
+  subscription_credits bigint not null default 0 check (subscription_credits >= 0),
+  purchased_credits bigint not null default 0 check (purchased_credits >= 0),
+  reserved_credits bigint not null default 0 check (reserved_credits >= 0),
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_credit_accounts enable row level security;
+grant select on public.ai_credit_accounts to authenticated;
+grant all on public.ai_credit_accounts to service_role;
+create policy "users read own credit account" on public.ai_credit_accounts for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.ai_credit_reservations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  business_id uuid not null references public.businesses(id) on delete restrict,
+  task_id text not null,
+  reserved_credits integer not null check (reserved_credits > 0),
+  daily_bucket integer not null default 0,
+  subscription_bucket integer not null default 0,
+  purchased_bucket integer not null default 0,
+  status text not null default 'reserved' check (status in ('reserved','settled','released')),
+  created_at timestamptz not null default now(),
+  settled_at timestamptz,
+  unique(user_id,task_id)
+);
+create index if not exists ai_credit_reservations_pending_idx on public.ai_credit_reservations(status,created_at);
+alter table public.ai_credit_reservations enable row level security;
+grant select on public.ai_credit_reservations to authenticated;
+grant all on public.ai_credit_reservations to service_role;
+create policy "users read own credit reservations" on public.ai_credit_reservations for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.ai_credit_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  business_id uuid references public.businesses(id) on delete restrict,
+  reservation_id uuid references public.ai_credit_reservations(id),
+  bucket text not null check (bucket in ('daily','subscription','purchased','adjustment')),
+  entry_type text not null check (entry_type in ('daily_grant','subscription_grant','topup','reserve','consume','release','refund','adjustment','expiry')),
+  amount integer not null,
+  idempotency_key text not null unique,
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table public.ai_credit_ledger enable row level security;
+grant select on public.ai_credit_ledger to authenticated;
+grant all on public.ai_credit_ledger to service_role;
+create policy "users read own credit ledger" on public.ai_credit_ledger for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.ai_usage_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  business_id uuid not null references public.businesses(id) on delete restrict,
+  reservation_id uuid references public.ai_credit_reservations(id),
+  task_id text not null,
+  task_type text not null,
+  provider text not null default 'openrouter',
+  provider_model text,
+  provider_request_id text,
+  input_tokens integer not null default 0,
+  output_tokens integer not null default 0,
+  provider_cost_usd numeric(18,10) not null default 0,
+  retail_value_usd numeric(18,10) not null default 0,
+  credits_charged integer not null default 0,
+  status text not null check (status in ('succeeded','failed','refunded')),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  unique(provider_request_id)
+);
+alter table public.ai_usage_events enable row level security;
+grant select on public.ai_usage_events to authenticated;
+grant all on public.ai_usage_events to service_role;
+create policy "users read own usage" on public.ai_usage_events for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.business_knowledge (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  created_by uuid references auth.users(id) on delete set null,
+  category text not null,
+  knowledge_key text not null,
+  value jsonb not null,
+  confidence numeric(4,3) not null default 1 check (confidence between 0 and 1),
+  fact_status text not null default 'confirmed' check (fact_status in ('confirmed','assumption','needs_confirmation','conflicted','stale')),
+  source_type text not null check (source_type in ('onboarding','conversation','document','campaign','owner_correction','system')),
+  source_id text,
+  version integer not null default 1,
+  supersedes_id uuid references public.business_knowledge(id),
+  valid_until timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists business_knowledge_lookup_idx on public.business_knowledge(business_id,category,knowledge_key,updated_at desc);
+alter table public.business_knowledge enable row level security;
+grant select on public.business_knowledge to authenticated;
+grant all on public.business_knowledge to service_role;
+create policy "owners read business knowledge" on public.business_knowledge for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.business_artifacts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  uploaded_by uuid not null references auth.users(id) on delete restrict,
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text not null,
+  byte_size bigint not null check (byte_size >= 0),
+  extracted_text text,
+  processing_status text not null default 'pending' check (processing_status in ('pending','processing','ready','failed')),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+alter table public.business_artifacts enable row level security;
+grant select, insert on public.business_artifacts to authenticated;
+grant all on public.business_artifacts to service_role;
+create policy "owners read business artifacts" on public.business_artifacts for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+create policy "owners register business artifacts" on public.business_artifacts for insert to authenticated
+  with check (uploaded_by=auth.uid() and exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.campaigns (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete restrict,
+  created_by uuid not null references auth.users(id) on delete restrict,
+  provider text not null default 'superclerk' check (provider='superclerk'),
+  provider_campaign_id text,
+  name text not null,
+  objective text not null,
+  status text not null default 'draft' check (status in ('draft','pending_approval','paused','active','completed','failed')),
+  pause_reason text,
+  manually_paused boolean not null default false,
+  budget_minor bigint not null check (budget_minor > 0),
+  reserved_minor bigint not null default 0 check (reserved_minor >= 0),
+  currency text not null default 'USD',
+  provider_data jsonb not null default '{}'::jsonb,
+  last_synced_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(provider_campaign_id)
+);
+create index if not exists campaigns_business_status_idx on public.campaigns(business_id,status);
+alter table public.campaigns enable row level security;
+grant select on public.campaigns to authenticated;
+grant all on public.campaigns to service_role;
+create policy "owners read business campaigns" on public.campaigns for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.campaign_performance (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  campaign_id uuid not null references public.campaigns(id) on delete cascade,
+  date date not null,
+  impressions bigint not null default 0,
+  reach bigint not null default 0,
+  clicks bigint not null default 0,
+  landing_page_views bigint not null default 0,
+  spend_minor bigint not null default 0,
+  results bigint not null default 0,
+  result_type text,
+  frequency numeric(18,6),
+  cpc_minor bigint,
+  cost_per_result_minor bigint,
+  raw_metrics jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  unique(campaign_id,date)
+);
+alter table public.campaign_performance enable row level security;
+grant select on public.campaign_performance to authenticated;
+grant all on public.campaign_performance to service_role;
+create policy "owners read campaign performance" on public.campaign_performance for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.withdrawal_requests (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete restrict,
+  user_id uuid not null references auth.users(id) on delete restrict,
+  requested_minor bigint not null check (requested_minor > 0),
+  approved_minor bigint check (approved_minor is null or approved_minor >= 0),
+  currency text not null,
+  status text not null default 'requested' check (status in ('requested','reconciling','approved','rejected','processing','paid','cancelled')),
+  admin_note text,
+  payout_reference text,
+  requested_at timestamptz not null default now(),
+  processed_at timestamptz
+);
+alter table public.withdrawal_requests enable row level security;
+grant select, insert on public.withdrawal_requests to authenticated;
+grant all on public.withdrawal_requests to service_role;
+create policy "owners read own withdrawals" on public.withdrawal_requests for select to authenticated using (user_id=auth.uid());
+create policy "owners request withdrawals" on public.withdrawal_requests for insert to authenticated
+  with check (user_id=auth.uid() and exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  business_id uuid references public.businesses(id) on delete cascade,
+  channel text not null check (channel in ('in_app','sms')),
+  category text not null,
+  title text not null,
+  body text not null,
+  status text not null default 'queued' check (status in ('queued','sent','delivered','failed','read')),
+  provider_message_id text,
+  idempotency_key text not null unique,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz,
+  read_at timestamptz
+);
+create index if not exists notifications_user_created_idx on public.notifications(user_id,created_at desc);
+alter table public.notifications enable row level security;
+grant select, update on public.notifications to authenticated;
+grant all on public.notifications to service_role;
+create policy "users read own notifications" on public.notifications for select to authenticated using (user_id=auth.uid());
+create policy "users mark own notifications read" on public.notifications for update to authenticated
+  using (user_id=auth.uid()) with check (user_id=auth.uid());
+
+create table if not exists public.integration_health (
+  provider text primary key check (provider in ('supabase','openrouter','flutterwave','superclerk','bird')),
+  status text not null default 'not_configured' check (status in ('healthy','degraded','not_configured','disabled')),
+  last_checked_at timestamptz,
+  last_success_at timestamptz,
+  last_error_code text,
+  metadata jsonb not null default '{}'::jsonb
+);
+alter table public.integration_health enable row level security;
+grant select on public.integration_health to authenticated;
+grant all on public.integration_health to service_role;
+create policy "admins read integration health" on public.integration_health for select to authenticated using (public.has_role(auth.uid(),'admin'));
+
+-- Atomic credit reservation. Daily credits are reset using the configured server timezone.
+create or replace function public.kaliza_reserve_ai_credits(
+  p_user_id uuid, p_business_id uuid, p_task_id text, p_amount integer
+) returns uuid language plpgsql security definer set search_path=public as $$
+declare
+  cfg public.platform_config%rowtype;
+  acct public.ai_credit_accounts%rowtype;
+  daily_take integer;
+  sub_take integer;
+  purchased_take integer;
+  reservation_id uuid;
+  reset_day date;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then
+    raise exception 'service role required';
+  end if;
+  if p_amount <= 0 then raise exception 'invalid reservation amount'; end if;
+  if not exists(select 1 from public.businesses where id=p_business_id and owner_id=p_user_id) then
+    raise exception 'business access denied';
+  end if;
+  select * into cfg from public.platform_config where id=true;
+  reset_day := (now() at time zone cfg.server_timezone)::date;
+  insert into public.ai_credit_accounts(user_id) values(p_user_id) on conflict(user_id) do nothing;
+  select * into acct from public.ai_credit_accounts where user_id=p_user_id for update;
+  if acct.daily_reset_on is distinct from reset_day then
+    update public.ai_credit_accounts set daily_credits_remaining=cfg.daily_free_ai_credits,daily_reset_on=reset_day
+      where user_id=p_user_id returning * into acct;
+    insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+      values(p_user_id,'daily','daily_grant',cfg.daily_free_ai_credits,'daily:'||p_user_id::text||':'||reset_day::text,'Daily free AI allowance')
+      on conflict(idempotency_key) do nothing;
+  end if;
+  if acct.daily_credits_remaining + acct.subscription_credits + acct.purchased_credits < p_amount then
+    raise exception 'insufficient credits';
+  end if;
+  daily_take := least(acct.daily_credits_remaining,p_amount);
+  sub_take := least(acct.subscription_credits,p_amount-daily_take);
+  purchased_take := p_amount-daily_take-sub_take;
+  update public.ai_credit_accounts set
+    daily_credits_remaining=daily_credits_remaining-daily_take,
+    subscription_credits=subscription_credits-sub_take,
+    purchased_credits=purchased_credits-purchased_take,
+    reserved_credits=reserved_credits+p_amount,
+    updated_at=now()
+  where user_id=p_user_id;
+  insert into public.ai_credit_reservations(user_id,business_id,task_id,reserved_credits,daily_bucket,subscription_bucket,purchased_bucket)
+    values(p_user_id,p_business_id,p_task_id,p_amount,daily_take,sub_take,purchased_take)
+    returning id into reservation_id;
+  insert into public.ai_credit_ledger(user_id,business_id,reservation_id,bucket,entry_type,amount,idempotency_key,note)
+    values(p_user_id,p_business_id,reservation_id,'adjustment','reserve',-p_amount,'reserve:'||reservation_id::text,'AI task credit reservation');
+  return reservation_id;
+end $$;
+revoke all on function public.kaliza_reserve_ai_credits(uuid,uuid,text,integer) from public,anon,authenticated;
+grant execute on function public.kaliza_reserve_ai_credits(uuid,uuid,text,integer) to service_role;
+
+create or replace function public.kaliza_release_ai_credits(p_reservation_id uuid,p_reason text default 'Task failed')
+returns boolean language plpgsql security definer set search_path=public as $$
+declare r public.ai_credit_reservations%rowtype;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  select * into r from public.ai_credit_reservations where id=p_reservation_id for update;
+  if not found or r.status <> 'reserved' then return false; end if;
+  update public.ai_credit_accounts set
+    daily_credits_remaining=daily_credits_remaining+r.daily_bucket,
+    subscription_credits=subscription_credits+r.subscription_bucket,
+    purchased_credits=purchased_credits+r.purchased_bucket,
+    reserved_credits=greatest(0,reserved_credits-r.reserved_credits),
+    updated_at=now()
+  where user_id=r.user_id;
+  update public.ai_credit_reservations set status='released',settled_at=now() where id=r.id;
+  insert into public.ai_credit_ledger(user_id,business_id,reservation_id,bucket,entry_type,amount,idempotency_key,note)
+    values(r.user_id,r.business_id,r.id,'adjustment','release',r.reserved_credits,'release:'||r.id::text,p_reason)
+    on conflict(idempotency_key) do nothing;
+  return true;
+end $$;
+revoke all on function public.kaliza_release_ai_credits(uuid,text) from public,anon,authenticated;
+grant execute on function public.kaliza_release_ai_credits(uuid,text) to service_role;
+
+create or replace function public.kaliza_settle_ai_credits(
+  p_reservation_id uuid,p_actual_credits integer,p_provider_model text,p_provider_request_id text,
+  p_input_tokens integer,p_output_tokens integer,p_provider_cost_usd numeric,p_retail_value_usd numeric,
+  p_task_type text default 'agent'
+) returns boolean language plpgsql security definer set search_path=public as $$
+declare r public.ai_credit_reservations%rowtype; a public.ai_credit_accounts%rowtype;
+  daily_release integer; sub_release integer; purchased_release integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  select * into r from public.ai_credit_reservations where id=p_reservation_id for update;
+  if not found or r.status <> 'reserved' then return false; end if;
+  if p_actual_credits < 0 or p_actual_credits > r.reserved_credits then raise exception 'actual usage exceeds reserved credits'; end if;
+  select * into a from public.ai_credit_accounts where user_id=r.user_id for update;
+  daily_release := least(r.daily_bucket,r.reserved_credits-p_actual_credits);
+  sub_release := least(r.subscription_bucket,r.reserved_credits-p_actual_credits-daily_release);
+  purchased_release := r.reserved_credits-p_actual_credits-daily_release-sub_release;
+  update public.ai_credit_accounts set
+    daily_credits_remaining=daily_credits_remaining+daily_release,
+    subscription_credits=subscription_credits+sub_release,
+    purchased_credits=purchased_credits+purchased_release,
+    reserved_credits=greatest(0,reserved_credits-r.reserved_credits),
+    updated_at=now()
+  where user_id=r.user_id;
+  update public.ai_credit_reservations set status='settled',settled_at=now() where id=r.id;
+  insert into public.ai_credit_ledger(user_id,business_id,reservation_id,bucket,entry_type,amount,idempotency_key,note)
+    values(r.user_id,r.business_id,r.id,'adjustment','consume',-p_actual_credits,'consume:'||r.id::text,'Settled AI usage')
+    on conflict(idempotency_key) do nothing;
+  insert into public.ai_usage_events(user_id,business_id,reservation_id,task_id,task_type,provider_model,provider_request_id,input_tokens,output_tokens,provider_cost_usd,retail_value_usd,credits_charged,status)
+    values(r.user_id,r.business_id,r.id,r.task_id,p_task_type,p_provider_model,p_provider_request_id,greatest(0,p_input_tokens),greatest(0,p_output_tokens),greatest(0,p_provider_cost_usd),greatest(0,p_retail_value_usd),p_actual_credits,'succeeded')
+    on conflict(provider_request_id) do nothing;
+  return true;
+end $$;
+revoke all on function public.kaliza_settle_ai_credits(uuid,integer,text,text,integer,integer,numeric,numeric,text) from public,anon,authenticated;
+grant execute on function public.kaliza_settle_ai_credits(uuid,integer,text,text,integer,integer,numeric,numeric,text) to service_role;
+
+-- Complete a payment only after server-side provider verification. The transaction is atomic and idempotent.
+create or replace function public.kaliza_complete_payment(
+  p_payment_intent_id uuid,p_provider_reference text,p_provider_payload jsonb default '{}'::jsonb
+) returns jsonb language plpgsql security definer set search_path=public as $$
+declare p public.payment_intents%rowtype; cfg public.platform_config%rowtype;
+  fee bigint; net bigint; deposit_id uuid; credits integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'service role required'; end if;
+  select * into p from public.payment_intents where id=p_payment_intent_id for update;
+  if not found then raise exception 'payment intent not found'; end if;
+  if p.status='succeeded' then return jsonb_build_object('ok',true,'already_processed',true); end if;
+  if p.status not in ('pending','processing') then raise exception 'payment intent is not payable'; end if;
+  select * into cfg from public.platform_config where id=true;
+  if p.purpose='ad_deposit' then
+    fee := round(p.amount_minor*cfg.marketing_fee_rate);
+    net := p.amount_minor-fee;
+    insert into public.deposits(business_id,user_id,tx_ref,provider_ref,currency,gross_minor,fee_rate,fee_minor,net_minor,status,verified_at)
+      values(p.business_id,p.user_id,p.reference,p_provider_reference,p.currency,p.amount_minor,cfg.marketing_fee_rate,fee,net,'succeeded',now())
+      on conflict(tx_ref) do nothing returning id into deposit_id;
+    if deposit_id is not null then
+      insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,fee_rate,deposit_id,idempotency_key,note)
+      values
+        (p.business_id,'deposit_gross',p.amount_minor,p.currency,cfg.marketing_fee_rate,deposit_id,'deposit:'||p.id::text,'Verified gross advertising deposit'),
+        (p.business_id,'marketing_fee',fee,p.currency,cfg.marketing_fee_rate,deposit_id,'fee:'||p.id::text,'Marketing fee deducted from gross deposit'),
+        (p.business_id,'net_allocation',net,p.currency,cfg.marketing_fee_rate,deposit_id,'allocation:'||p.id::text,'Net advertising allocation');
+    end if;
+  elsif p.purpose='ai_topup' then
+    credits := coalesce(p.credit_amount,0);
+    if credits <= 0 then raise exception 'top-up credit amount missing'; end if;
+    insert into public.ai_credit_accounts(user_id,purchased_credits) values(p.user_id,credits)
+      on conflict(user_id) do update set purchased_credits=public.ai_credit_accounts.purchased_credits+excluded.purchased_credits,updated_at=now();
+    insert into public.ai_credit_ledger(user_id,bucket,entry_type,amount,idempotency_key,note)
+      values(p.user_id,'purchased','topup',credits,'topup:'||p.id::text,'Verified AI credit top-up')
+      on conflict(idempotency_key) do nothing;
+  elsif p.purpose='subscription' then
+    if p.subscription_plan_id is null then raise exception 'subscription plan missing'; end if;
+    insert into public.subscriptions(user_id,plan_id,status,current_period_start,current_period_end)
+      select p.user_id,sp.id,'active',now(),now()+case when sp.billing_period='yearly' then interval '1 year' else interval '1 month' end
+      from public.subscription_plans sp where sp.id=p.subscription_plan_id
+      on conflict do nothing;
+    update public.ai_credit_accounts set subscription_credits=subscription_credits+
+      (select included_credits from public.subscription_plans where id=p.subscription_plan_id),updated_at=now()
+      where user_id=p.user_id;
+  end if;
+  update public.payment_intents set status='succeeded',provider_status='succeeded',provider_charge_id=p_provider_reference,
+    fee_rate=case when p.purpose='ad_deposit' then cfg.marketing_fee_rate else null end,
+    fee_minor=case when p.purpose='ad_deposit' then fee else null end,
+    net_minor=case when p.purpose='ad_deposit' then net else null end,
+    provider_payload=p_provider_payload,verified_at=now(),updated_at=now()
+    where id=p.id;
+  return jsonb_build_object('ok',true,'already_processed',false,'fee_minor',fee,'net_minor',net,'deposit_id',deposit_id);
+end $$;
+revoke all on function public.kaliza_complete_payment(uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.kaliza_complete_payment(uuid,text,jsonb) to service_role;
+
+-- Freeze marketing and the requested amount immediately when a withdrawal is submitted.
+create or replace function public.kaliza_request_withdrawal(p_business_id uuid,p_amount_minor bigint)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare owner_id uuid; cur text; available bigint; request_id uuid;
+begin
+  owner_id := auth.uid();
+  if owner_id is null then raise exception 'authentication required'; end if;
+  if p_amount_minor <= 0 then raise exception 'invalid withdrawal amount'; end if;
+  select owner_id into owner_id from public.businesses where id=p_business_id and owner_id=auth.uid();
+  if owner_id is null then raise exception 'business access denied'; end if;
+  select currency into cur from public.platform_config where id=true;
+  select coalesce(sum(case when entry_type in ('net_allocation','adjustment') then amount_minor
+    when entry_type in ('reservation','ad_spend','withdrawal_freeze','withdrawal_paid') then -amount_minor
+    when entry_type='reservation_release' then amount_minor else 0 end),0)
+    into available from public.ledger_entries where business_id=p_business_id;
+  if p_amount_minor > available then raise exception 'withdrawal exceeds available allocation'; end if;
+  insert into public.withdrawal_requests(business_id,user_id,requested_minor,currency)
+    values(p_business_id,auth.uid(),p_amount_minor,cur) returning id into request_id;
+  insert into public.ledger_entries(business_id,entry_type,amount_minor,currency,idempotency_key,note)
+    values(p_business_id,'withdrawal_freeze',p_amount_minor,cur,'withdrawal-freeze:'||request_id::text,'Funds frozen for withdrawal reconciliation');
+  update public.businesses set marketing_status='withdrawal_pending',updated_at=now() where id=p_business_id;
+  update public.campaigns set status='paused',pause_reason='withdrawal_request',updated_at=now()
+    where business_id=p_business_id and status='active' and manually_paused=false;
+  return request_id;
+end $$;
+revoke all on function public.kaliza_request_withdrawal(uuid,bigint) from public,anon;
+grant execute on function public.kaliza_request_withdrawal(uuid,bigint) to authenticated;
+
+-- Storage bucket is private; access is granted only to objects whose first path segment is business_id.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('kaliza-business-artifacts','kaliza-business-artifacts',false,26214400,
+  array['application/pdf','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','image/png','image/jpeg','image/webp'])
+on conflict(id) do nothing;
+create policy "business owners read their artifacts storage" on storage.objects for select to authenticated
+  using (bucket_id='kaliza-business-artifacts' and exists(
+    select 1 from public.businesses b where b.id::text=(storage.foldername(name))[1] and b.owner_id=auth.uid()
+  ));
+create policy "business owners upload their artifacts storage" on storage.objects for insert to authenticated
+  with check (bucket_id='kaliza-business-artifacts' and exists(
+    select 1 from public.businesses b where b.id::text=(storage.foldername(name))[1] and b.owner_id=auth.uid()
+  ));
+create policy "business owners delete their artifacts storage" on storage.objects for delete to authenticated
+  using (bucket_id='kaliza-business-artifacts' and exists(
+    select 1 from public.businesses b where b.id::text=(storage.foldername(name))[1] and b.owner_id=auth.uid()
+  ));
+

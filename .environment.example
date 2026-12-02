@@ -1,0 +1,38 @@
+# Copy this file to .environment and fill in your own credentials.
+# Never commit .environment. Vite loads it for local development/builds.
+# Netlify production deployments must set the same variables in Site configuration -> Environment variables.
+
+# Supabase project supplied by the Kaliza owner
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
+KALIZA_SUPABASE_URL=
+KALIZA_SUPABASE_PUBLISHABLE_KEY=
+KALIZA_SUPABASE_SERVICE_ROLE_KEY=
+
+# AI inference
+OPENROUTER_API_KEY=
+KALIZA_APP_URL=
+
+# Flutterwave v4 (server-side only)
+FLUTTERWAVE_SECRET_KEY=
+FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
+FLUTTERWAVE_WEBHOOK_SECRET=
+FLUTTERWAVE_PUBLIC_KEY=
+
+# Superclerk (one Kaliza organization / central Meta connection)
+SUPERCLERK_API_KEY=
+SUPERCLERK_META_CONNECTION_ID=
+SUPERCLERK_META_AD_ACCOUNT_ID=
+
+# Bird SMS
+BIRD_API_KEY=
+BIRD_WORKSPACE_ID=
+BIRD_SMS_CHANNEL_ID=
+BIRD_SMS_ORIGINATOR=
+
+# Feature safety switches. Keep AI billing enforced until credit ledger is live.
+KALIZA_AGENT_ENABLED=false
+KALIZA_AGENT_BILLING_ENFORCED=true
+KALIZA_PAYMENTS_ENABLED=false
+KALIZA_META_EXECUTION_ENABLED=false
+KALIZA_NOTIFICATIONS_ENABLED=false
