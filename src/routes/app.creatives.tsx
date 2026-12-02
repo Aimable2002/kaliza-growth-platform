@@ -1,9 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Film, Image as ImageIcon, LoaderCircle } from "lucide-react";
 import { PageHeader, EmptyState, StatusBadge } from "@/components/app/kit";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
+import { editBusinessImage } from "@/lib/creatives.server";
 
 export const Route=createFileRoute("/app/creatives")({
   head:()=>({meta:[{title:"Creative library — Kaliza"},{name:"description",content:"Images and videos generated for this business."}]}),
@@ -12,6 +16,18 @@ export const Route=createFileRoute("/app/creatives")({
 
 function CreativeLibraryPage(){
   const {active}=useActiveBusiness();
+  const queryClient=useQueryClient();
+  const [editingAssetId,setEditingAssetId]=useState<string|null>(null);
+  const [editPrompt,setEditPrompt]=useState("");
+  const [editRequestId,setEditRequestId]=useState<string|null>(null);
+  const editMutation=useMutation({
+    mutationFn:async(input:{sourceCreativeId:string;prompt:string;requestId:string})=>{
+      const {data:{session}}=await supabase.auth.getSession();
+      if(!session||!active)throw new Error("Your session has expired or no business is selected.");
+      return editBusinessImage({data:{accessToken:session.access_token,businessId:active.id,sourceCreativeId:input.sourceCreativeId,prompt:input.prompt,requestId:input.requestId}});
+    },
+    onSuccess:()=>{void queryClient.invalidateQueries({queryKey:["business-creatives",active?.id]});setEditingAssetId(null);setEditPrompt("");setEditRequestId(null);},
+  });
   const library=useQuery({
     queryKey:["business-creatives",active?.id],
     enabled:!!active,
@@ -55,6 +71,22 @@ function CreativeLibraryPage(){
                 <div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2">{asset.media_type==="image"?<ImageIcon className="h-4 w-4 shrink-0"/>:<Film className="h-4 w-4 shrink-0"/>}<p className="truncate text-sm font-medium">{asset.media_type==="image"?"Generated image":"Generated video"}</p></div><StatusBadge status={asset.status==="ready"?"active":asset.status==="needs_attention"?"failed":"pending"}>{asset.status}</StatusBadge></div>
                 <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{asset.prompt}</p>
                 <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{new Date(asset.created_at).toLocaleDateString()}</span><a href={asset.public_url} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">Open original</a></div>
+                {asset.media_type==="image"&&(
+                  <div className="space-y-2">
+                    {editingAssetId===asset.id?(
+                      <div className="space-y-2">
+                        <Textarea value={editPrompt} onChange={e=>{setEditPrompt(e.target.value);setEditRequestId(crypto.randomUUID());}} placeholder="Describe the changes to make while preserving the parts you want to keep…" rows={3}/>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" disabled={editMutation.isPending||editPrompt.trim().length<3||!editRequestId} onClick={()=>editMutation.mutate({sourceCreativeId:asset.id,prompt:editPrompt,requestId:editRequestId!})}>{editMutation.isPending?"Editing…":"Apply edit"}</Button>
+                          <Button size="sm" variant="outline" disabled={editMutation.isPending} onClick={()=>{setEditingAssetId(null);setEditPrompt("");setEditRequestId(null);}}>Cancel</Button>
+                        </div>
+                        {editMutation.isError&&<p role="alert" className="text-xs text-destructive">{editMutation.error.message}</p>}
+                      </div>
+                    ):(
+                      <Button size="sm" variant="outline" onClick={()=>{setEditingAssetId(asset.id);setEditPrompt("");setEditRequestId(crypto.randomUUID());}}>Edit with AI</Button>
+                    )}
+                  </div>
+                )}
               </article>)}
             </div>
           ):<EmptyState icon={ImageIcon} title="No generated assets yet" description="Ask Kaliza to create a marketing image or short video. Assets are saved to this business's library."/>}
