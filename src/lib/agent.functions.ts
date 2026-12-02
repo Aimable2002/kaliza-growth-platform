@@ -888,6 +888,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (messageError || !userMessage) {
+      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent");
       await admin
         .from("agent_tasks")
         .update({
@@ -916,6 +917,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         status: "queued" as const,
       };
     } catch (error) {
+      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent");
       await admin
         .from("agent_tasks")
         .update({
