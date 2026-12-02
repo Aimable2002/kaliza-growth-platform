@@ -1,57 +1,96 @@
-# Kaliza operations runbook
+# Kaliza operations and production setup
 
-## Database rollout
+This runbook separates repository implementation from external account configuration. A feature is not production-ready until its database migration, server credentials, provider connection and live workflow have all been verified.
 
-Apply migrations in order:
+## Local secrets
 
-1. `db/migrations/0001_core.sql`
-2. `db/migrations/0002_business_agent_memory.sql`
-3. `db/migrations/0003_operations_engine.sql`
+1. Copy `.environment.example` to `.environment`.
+2. Put local development secrets only in `.environment`.
+3. Keep `.environment` out of Git. Never put service-role keys, provider secrets or webhook secrets in source files or chat.
+4. The Vite configuration loads `.environment` for local development. Netlify does not read this local file.
 
-Do not enable payments, paid inference or Meta execution until the migration has completed successfully and the RLS / RPC checks below pass.
+## Supabase
 
-## Provider configuration
+Apply migrations in numeric order:
 
-Flutterwave v4 handles one-time advertising deposits and AI top-ups. Flutterwave's recurring payment-plan/subscription endpoints are currently documented under v3, so Kaliza uses the same Flutterwave account's v3 API only for creating and cancelling recurring plans and for their renewal webhooks. The subscription's initial and recurring card payments are verified server-side before credit allocation.
+- `db/migrations/0001_core.sql`
+- `db/migrations/0002_business_agent_memory.sql`
+- `db/migrations/0003_operations_engine.sql`
 
-Set local credentials in the ignored `.environment` file copied from `.environment.example`. Set production credentials in Netlify environment variables. The project never stores real secrets in Git.
+Verify that all migrations completed without errors. The migrations create the financial ledger, payment and subscription records, AI credit accounts and reservations, agent task/event tables, business memory and artifact records, notification preferences, phone verification, campaign reconciliation, creative library, storage buckets and RLS policies.
 
-- Flutterwave: use v4 sandbox first. Configure the `verif-hash` webhook secret and set the webhook URL to the application's Flutterwave webhook handler. A webhook is only a notification; Kaliza re-queries Flutterwave and checks reference, amount, currency and terminal success before allocating funds.
-- Superclerk: connect the central Kaliza Meta account in the one Superclerk organization. Set the exact connection ID and ad-account ID. Campaign creation is created PAUSED. Never activate a campaign before its ad sets, creatives, budget reservation and account setup have been checked.
-- Bird: configure the workspace, channel and sender approved for the destination countries. A provider 202/accepted response is not a delivery receipt.
-- OpenRouter: use Auto Router and require provider usage/cost reporting. Keep the agent disabled until the credit reservation and settlement RPCs have been deployed.
+In Supabase Auth → URL Configuration, allow the exact production domain and the Netlify deploy-preview domains used for testing. Confirm the email confirmation policy matches the intended signup experience.
 
-## Feature flags
+The browser publishable key is not a secret. The service-role key is a secret and must only be available to server functions.
 
-Keep these disabled until each integration has passed sandbox tests:
+## Netlify environment variables
 
-- `KALIZA_PAYMENTS_ENABLED`
-- `KALIZA_AGENT_ENABLED`
-- `KALIZA_META_EXECUTION_ENABLED`
-- `KALIZA_NOTIFICATIONS_ENABLED`
+Set server variables in Site configuration → Environment variables. Do not add secrets to source control.
 
-The corresponding database platform_config flags are also enforced. Environment flags alone do not authorize admin policy changes.
+Required before any authenticated server workflow:
+- `KALIZA_SUPABASE_URL`
+- `KALIZA_SUPABASE_PUBLISHABLE_KEY`
+- `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
 
-## Financial invariants
+Provider variables:
+- `OPENROUTER_API_KEY`
+- `SUPERCLERK_API_KEY`
+- `SUPERCLERK_META_CONNECTION_ID`
+- `SUPERCLERK_META_AD_ACCOUNT_ID`
+- `SUPERCLERK_META_PAGE_ID`
+- `BIRD_API_KEY`
+- `BIRD_WORKSPACE_ID`
+- `BIRD_SMS_ORIGINATOR`
+- `FLUTTERWAVE_SECRET_KEY`
+- `FLUTTERWAVE_WEBHOOK_SECRET`
+- `FLUTTERWAVE_V3_BASE_URL`
+- `FLUTTERWAVE_V4_BASE_URL`
+- `KALIZA_APP_URL`
 
-- Advertising fee is deducted from the gross deposit; only net allocation enters the ad wallet.
-- Every verified provider payment is posted through `kaliza_complete_payment`, which is idempotent.
-- Campaign reservations are separate from actual provider spend.
-- A withdrawal freezes marketing and funds immediately; no campaign restarts automatically.
-- Never treat a pending payment, a redirect, or a client callback as a completed payment.
-- Use compensating ledger entries; never update or delete existing ledger rows.
+Feature gates:
+- `KALIZA_AGENT_ENABLED=false`
+- `KALIZA_AGENT_BILLING_ENFORCED=false`
+- `KALIZA_META_EXECUTION_ENABLED=false`
+- `KALIZA_PAYMENTS_ENABLED=false`
+- `KALIZA_NOTIFICATIONS_ENABLED=false`
 
-## Required integration tests before live mode
+Enable a feature only after its provider credentials, database migrations, webhook/signature checks, idempotency and live end-to-end tests have been verified. Both the environment gate and the matching `platform_config` switch must be enabled.
 
-- Duplicate Flutterwave webhook does not create a second deposit or credit grant.
-- Mismatched amount/currency/reference does not credit funds.
-- Payment failure does not credit funds.
-- Concurrent AI reservations cannot overspend the account.
-- Failed AI provider calls release reservations.
-- AI settlement returns unused reserved credits to their original bucket.
-- Cross-business conversation, memory, campaign, artifact and wallet reads are denied.
-- Low balance prevents campaign reservation.
-- Withdrawal request pauses eligible campaigns and prevents new marketing actions.
-- Manually paused or compliance-disabled campaigns are never automatically resumed.
-- Superclerk failure releases campaign reservation and records failure.
-- Bird accepted messages are not shown as delivered until a delivery event confirms it.
+## Provider setup
+
+### OpenRouter
+Configure the API key. The agent uses OpenRouter Auto Router for text inference. Image generation uses OpenRouter's image-generation tool. Video generation requires a concrete model because the OpenRouter video endpoint requires a model ID; an administrator selects one global default from the live OpenRouter video-model catalogue. Customers do not select models per task.
+
+### Superclerk / Meta
+Configure the central Superclerk connection, central ad account and Page. Keep Meta execution disabled until the central connection, permissions, account currency, campaign creation, pause, reporting and spend reconciliation are tested against a non-production budget.
+
+### Flutterwave
+Configure the server secret and webhook verification secret. Register the production webhook endpoint shown by the application. Test checkout, verified webhook, duplicate webhook delivery, top-up settlement, subscription renewal and cancellation before enabling payments.
+
+### Bird
+Configure the Bird workspace, API key and SMS originator. Users must verify their phone number with a Bird-delivered OTP before SMS alerts can be sent. In-app notification preferences are stored separately.
+
+## Scheduled maintenance
+
+The Netlify scheduled function `kaliza-maintenance` runs every five minutes after a production deploy. It reconciles Meta insights/spend, polls OpenRouter video jobs, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review.
+
+Scheduled functions are not verified by a branch build alone. After deploying to Netlify, confirm that the scheduled invocation runs and that the integration-health page records the provider results.
+
+## Release checks
+
+Before production enablement:
+
+1. Run `bun run lint`.
+2. Run `bun run test`.
+3. Run `bun run build`.
+4. Apply and verify all Supabase migrations.
+5. Test signup, email confirmation, login, recovery and business switching.
+6. Test business-scoped conversations and RLS using two unrelated businesses.
+7. Test AI credit reservation, insufficient balance, settlement, failure release and replay/idempotency.
+8. Test Flutterwave checkout and verified webhook replay.
+9. Test Meta campaign launch, pause, delayed spend reconciliation and withdrawal freeze.
+10. Test Bird phone verification and preference-aware notifications.
+11. Test image generation, asynchronous video completion and creative-library access.
+12. Confirm no feature gate is enabled while its required external configuration or migration is missing.
+
+A green local build does not prove provider credentials, Supabase migrations, Netlify schedules or live external workflows are working.
