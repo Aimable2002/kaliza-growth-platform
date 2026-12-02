@@ -1,4 +1,4 @@
-import { providerJson, requiredEnv, requestId } from "./provider-http.server";
+import { providerJson, requiredEnv, requestId, ProviderRequestError } from "./provider-http.server";
 
 type FlutterwaveEnvelope<T> = { status?: string; message?: string; data?: T };
 type FlutterwaveOrder = {
@@ -91,12 +91,12 @@ export async function createFlutterwaveOrder(input: {
       meta: { kaliza_reference: input.reference, payment_method: input.paymentMethod },
     },
   });
-  if (result.status === "failed" || !result.data?.id) {
-    throw new Error(result.message || "Flutterwave did not create a payment order");
-  }
+  if(result.status==="failed"||result.status==="error")throw new Error(result.message||"Flutterwave rejected the payment order.");
+  if(!result.data?.id)throw new ProviderRequestError("Flutterwave accepted the order request but did not return an order ID.",201,true);
   const data = result.data;
   const redirect=data.next_action?.redirect_url;
   const checkoutUrl=(typeof redirect==="string"?redirect:redirect?.url)??data.redirect_url??null;
+  if(!checkoutUrl)throw new ProviderRequestError("Flutterwave created the order but did not return a checkout URL.",201,true);
   return { orderId: data.id, checkoutUrl, status: data.status ?? "pending", raw: result };
 }
 
@@ -133,7 +133,8 @@ export async function createFlutterwavePaymentPlan(input:{
   const result=await flutterwaveV3Request<{id:number;status:string;currency:string;amount:number}>("/payment-plans",{
     method:"POST",body:{name:input.name,amount:input.amount,currency:input.currency,interval:input.interval,...(input.duration?{duration:input.duration}:{})},
   });
-  if(result.status==="failed"||!result.data?.id) throw new Error(result.message||"Flutterwave could not create the recurring payment plan.");
+  if(result.status==="failed"||result.status==="error")throw new Error(result.message||"Flutterwave rejected the recurring payment plan.");
+  if(!result.data?.id)throw new ProviderRequestError("Flutterwave may have created the recurring payment plan but did not return its ID.",200,true);
   if(result.data.currency&&result.data.currency!==input.currency) throw new Error("Flutterwave payment-plan currency does not match Kaliza platform currency.");
   return result.data;
 }
@@ -152,7 +153,8 @@ export async function createFlutterwaveSubscriptionCheckout(input:{
       customizations:{title:"Kaliza",description:"Kaliza platform subscription"},
     },
   });
-  if(result.status==="failed"||!result.data?.link) throw new Error(result.message||"Flutterwave could not start subscription checkout.");
+  if(result.status==="failed"||result.status==="error")throw new Error(result.message||"Flutterwave rejected subscription checkout.");
+  if(!result.data?.link)throw new ProviderRequestError("Flutterwave may have created the subscription checkout but did not return its link.",200,true);
   return {checkoutUrl:result.data.link,raw:result};
 }
 
