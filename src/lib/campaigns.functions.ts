@@ -446,16 +446,17 @@ export async function applyCampaignOptimizationPolicies(admin:ReturnType<typeof 
       else if(policy.auto_pause_high_frequency&&frequency>Number(policy.max_frequency)&&clicks>=Number(policy.min_clicks))reason="frequency_limit_exceeded";
       if(!reason)continue;
       const eventMetrics={lookbackDays:policy.lookback_days,clicks,results,spendMinor:spend,todaySpendMinor:todaySpend,frequency,costPerResultMinor:costPerResult};
+      const actionKey="campaign:"+campaign.id+":optimizer:"+reason+":"+String(campaign.updated_at??today);
       try{
         await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"},
-          "campaign:"+campaign.id+":optimizer:"+reason+":"+today);
+          actionKey);
         const {error:updateError}=await admin.from("campaigns").update({status:"paused",pause_reason:"auto_optimization:"+reason,updated_at:new Date().toISOString()}).eq("id",campaign.id);
         if(updateError)throw new Error("Meta paused the campaign but Kaliza could not update local state. Reserved funds remain held for reconciliation.");
         const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Unused campaign allocation released after automatic optimization pause: "+reason});
         if(releaseError)throw new Error("Campaign paused but unused budget release needs administrator reconciliation.");
         await admin.from("campaign_optimization_events").insert({business_id:campaign.business_id,campaign_id:campaign.id,action:"pause",reason,metrics:eventMetrics,status:"succeeded"});
         await admin.from("campaign_optimization_policies").update({last_action_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("business_id",policy.business_id);
-        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:campaign.business_id,category:"campaign",title:"Kaliza paused a campaign",body:"The campaign was paused by your optimization rules: "+reason.replaceAll("_"," ")+". Review the latest performance before restarting it.",idempotencyKey:"campaign:"+campaign.id+":optimizer:"+reason+":"+today});
+        await notifyKalizaUser({admin,userId:campaign.created_by,businessId:campaign.business_id,category:"campaign",title:"Kaliza paused a campaign",body:"The campaign was paused by your optimization rules: "+reason.replaceAll("_"," ")+". Review the latest performance before restarting it.",idempotencyKey:actionKey});
         paused++;
       }catch(error){
         await admin.from("campaign_optimization_events").insert({business_id:campaign.business_id,campaign_id:campaign.id,action:"pause",reason,metrics:eventMetrics,status:"failed"});
