@@ -42,14 +42,12 @@ export async function createFlutterwaveOrder(input: {
   email: string;
   fullName: string;
   redirectUrl: string;
-  paymentMethod: "card" | "stablecoin";
+  paymentMethod: "card";
+  customer: {fullName:string;phoneCountryCode:string;phoneNumber:string;city:string;country:string;line1:string;postalCode:string;state:string};
 }) {
-  const [first = "Kaliza", ...rest] = input.fullName.trim().split(/\s+/);
+  const [first = "Kaliza", ...rest] = input.customer.fullName.trim().split(/\s+/);
   const last = rest.join(" ") || first;
-  const stablecoin = input.paymentMethod === "stablecoin";
-  const paymentMethod = stablecoin
-    ? { stablecoin: { type: "stablecoin" } }
-    : { card: { type: "card" } };
+  const paymentMethod = { card: {} };
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-orders", {
     method: "POST",
     idempotencyKey: input.reference,
@@ -60,8 +58,8 @@ export async function createFlutterwaveOrder(input: {
       customer: {
         email: input.email,
         name: { first, last },
-        phone: { country_code: "250", number: "000000000" },
-        address: { city: "Kigali", country: "RW", line1: "Not provided", postal_code: "00000", state: "Kigali" },
+        phone: { country_code: input.customer.phoneCountryCode, number: input.customer.phoneNumber },
+        address: { city: input.customer.city, country: input.customer.country, line1: input.customer.line1, postal_code: input.customer.postalCode, state: input.customer.state },
       },
       payment_method: paymentMethod,
       redirect_url: input.redirectUrl,
