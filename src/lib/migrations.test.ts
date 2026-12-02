@@ -18,6 +18,7 @@ const allMigrations = [
   "0011_rls_performance_hardening.sql",
   "0012_artifact_size_limit.sql",
   "0013_image_edit_provenance.sql",
+  "0014_business_rate_limits.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
