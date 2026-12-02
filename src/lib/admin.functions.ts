@@ -103,7 +103,7 @@ export const savePlatformConfig=createServerFn({method:"POST"})
 .handler(async ({data})=>{
   const {admin,user}=await requireAdmin(data.accessToken);
   try{new Intl.DateTimeFormat("en-US",{timeZone:data.server_timezone});}catch{throw new Error("The server reset timezone is invalid.");}
-  if(data.agent_enabled&&(process.env["KALIZA_AGENT_ENABLED"]!=="true"||process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true"))throw new Error("AI agent cannot be enabled until server-side credit enforcement is enabled.");
+  if(data.agent_enabled&&(process.env["KALIZA_AGENT_ENABLED"]!=="true"||process.env["KALIZA_AGENT_BILLING_ENFORCED"]!=="true"))throw new Error("AI agent cannot be enabled until both deployment gates and server-side credit enforcement are enabled.");
   if(data.payments_enabled&&process.env["KALIZA_PAYMENTS_ENABLED"]!=="true")throw new Error("Payments cannot be enabled until the payment provider environment switch is enabled.");
   if(data.meta_execution_enabled&&process.env["KALIZA_META_EXECUTION_ENABLED"]!=="true")throw new Error("Meta execution cannot be enabled until the Superclerk environment switch is enabled.");
   if(data.notifications_enabled&&process.env["KALIZA_NOTIFICATIONS_ENABLED"]!=="true")throw new Error("Notifications cannot be enabled until the Bird environment switch is enabled.");
