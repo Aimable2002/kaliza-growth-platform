@@ -1002,3 +1002,38 @@ grant all on public.provider_health to service_role;
 create policy "admins read provider health" on public.provider_health for select to authenticated
   using (public.has_role(auth.uid(),'admin'));
 
+
+
+create table if not exists public.admin_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  actor_user_id uuid not null references auth.users(id) on delete restrict,
+  action text not null,
+  entity_type text not null,
+  entity_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_audit_log_created_idx on public.admin_audit_log(created_at desc);
+alter table public.admin_audit_log enable row level security;
+grant select on public.admin_audit_log to authenticated;
+grant all on public.admin_audit_log to service_role;
+create policy "admins read audit log" on public.admin_audit_log for select to authenticated
+  using (public.has_role(auth.uid(),'admin'));
+
+
+
+drop policy if exists "admins read agent tasks" on public.agent_tasks;
+create policy "admins read agent tasks" on public.agent_tasks for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read agent task events" on public.agent_task_events;
+create policy "admins read agent task events" on public.agent_task_events for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read AI usage events" on public.ai_usage_events;
+create policy "admins read AI usage events" on public.ai_usage_events for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read AI credit accounts" on public.ai_credit_accounts;
+create policy "admins read AI credit accounts" on public.ai_credit_accounts for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read business creatives" on public.business_creatives;
+create policy "admins read business creatives" on public.business_creatives for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read video generation jobs" on public.video_generation_jobs;
+create policy "admins read video generation jobs" on public.video_generation_jobs for select to authenticated using (public.has_role(auth.uid(),'admin'));
+drop policy if exists "admins read image generation jobs" on public.image_generation_jobs;
+create policy "admins read image generation jobs" on public.image_generation_jobs for select to authenticated using (public.has_role(auth.uid(),'admin'));
+
