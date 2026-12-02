@@ -950,3 +950,38 @@ drop policy if exists "public read business creatives" on storage.objects;
 create policy "public read business creatives" on storage.objects for select to anon,authenticated
   using (bucket_id='business-creatives');
 
+
+
+create table if not exists public.image_generation_jobs (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  agent_task_id uuid references public.agent_tasks(id) on delete set null,
+  reservation_id uuid references public.ai_credit_reservations(id) on delete set null,
+  idempotency_key text not null unique,
+  provider_request_id text,
+  status text not null default 'submitting' check (status in ('submitting','completed','failed','needs_attention')),
+  prompt text not null,
+  aspect_ratio text not null,
+  quality text not null,
+  provider_model text not null default 'openrouter/auto',
+  provider_cost_usd numeric(18,10),
+  actual_credits integer not null default 0,
+  storage_path text,
+  public_url text,
+  error_message text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists image_generation_jobs_business_idx on public.image_generation_jobs(business_id,created_at desc);
+alter table public.image_generation_jobs enable row level security;
+grant select on public.image_generation_jobs to authenticated;
+grant all on public.image_generation_jobs to service_role;
+create policy "owners read business image jobs" on public.image_generation_jobs for select to authenticated
+  using (exists(select 1 from public.businesses b where b.id=business_id and b.owner_id=auth.uid()));
+alter table public.business_creatives add column if not exists image_job_id uuid references public.image_generation_jobs(id) on delete set null;
+alter table public.business_creatives add constraint business_creatives_video_job_fk
+  foreign key(video_job_id) references public.video_generation_jobs(id) on delete set null;
+create unique index if not exists business_creatives_image_job_idx on public.business_creatives(image_job_id) where image_job_id is not null;
+
