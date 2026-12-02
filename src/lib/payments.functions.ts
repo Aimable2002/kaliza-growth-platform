@@ -104,10 +104,9 @@ async function verifyV3AgainstIntent(transactionId:string,intent:Record<string,u
 
 
 async function recordFlutterwaveHealth(admin:ReturnType<typeof getAdminClient>,status:"healthy"|"degraded",error?:string){
-  await admin.from("provider_health").upsert({
+  await admin.from("integration_health").upsert({
     provider:"flutterwave",status,last_checked_at:new Date().toISOString(),
-    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error:null}:{last_error:(error??"Flutterwave request failed").slice(0,500)}),
-    updated_at:new Date().toISOString(),
+    ...(status==="healthy"?{last_success_at:new Date().toISOString(),last_error_code:null,metadata:{}}:{last_error_code:"flutterwave_request_failed",metadata:{message:(error??"Flutterwave request failed").slice(0,500)}}),
   });
 }
 \nexport const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(v=>paymentSchema.parse(v)).handler(async ({data})=>{
