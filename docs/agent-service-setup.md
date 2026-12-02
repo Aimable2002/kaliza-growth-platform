@@ -1,32 +1,54 @@
-# Kaliza agent service deployment notes
+# Kaliza agent service deployment
 
-## Current behavior
+## Runtime flow
 
-The agent UI is business-scoped. The server verifies the signed-in user, verifies ownership of the selected business, builds context only from that business profile, and stores conversations/messages against that business. Inference is routed through OpenRouter Auto Router (openrouter/auto); the OpenRouter credential is read only on the server.
+The authenticated application creates a business-scoped conversation and queues an agent task. The protected Netlify background function `/.netlify/functions/kaliza-agent-task` verifies `KALIZA_WORKER_SECRET` and invokes the server-side agent processor. The processor revalidates the Supabase access token and selected business ownership, reserves credits, loads only that business's profile and knowledge, uses OpenRouter Auto Router, records tool executions and settles or releases the reservation.
 
-The agent is intentionally disabled by default. Do not enable paid inference until the platform's server-side credit reservation, usage settlement, failed-task reversal, and configurable retail pricing are implemented and tested.
+The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
 
 ## Database
 
-Apply db/migrations/0002_business_agent_memory.sql through the project's Supabase database workflow. It creates business-scoped conversation and message tables. Authenticated clients have read-only access governed by RLS; writes are performed by the server service role.
+Apply these migrations in numeric order before enabling the agent:
 
-## Server environment
+1. `db/migrations/0001_core.sql`
+2. `db/migrations/0002_business_agent_memory.sql`
+3. `db/migrations/0003_operations_engine.sql`
 
-Required when the complete billing path is ready:
+The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
 
-- KALIZA_SUPABASE_URL
-- KALIZA_SUPABASE_PUBLISHABLE_KEY
-- KALIZA_SUPABASE_SERVICE_ROLE_KEY
-- OPENROUTER_API_KEY
-- KALIZA_APP_URL (optional, used as the OpenRouter application origin)
+## Local environment
 
-Enable flags:
+Copy `.environment.example` to `.environment` and populate the project-specific values. The real `.environment` file is ignored by Git. Never commit it or paste secret values into source control or chat.
 
-- KALIZA_AGENT_ENABLED=true
-- KALIZA_AGENT_BILLING_ENFORCED=true
+## Required server variables
 
-**Do not set the billing flag merely to make the chat work.** The current repository does not yet implement the complete credit reservation/settlement system, daily free-credit grant, subscription allowance, retail markup calculation, or failed-task reversal. Keep the agent disabled until those safeguards are in place.
+- `KALIZA_SUPABASE_URL`
+- `KALIZA_SUPABASE_PUBLISHABLE_KEY`
+- `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
+- `OPENROUTER_API_KEY`
+- `KALIZA_APP_URL`
+- `KALIZA_WORKER_SECRET`
 
-## Important remaining integrations
+Provider credentials are additionally required for the specific workflow being enabled: Superclerk for Meta, Flutterwave for payments, and Bird for SMS.
 
-The agent service does not launch campaigns. Meta execution remains a separate Superclerk integration and must verify provider responses before showing an action as successful. Flutterwave payment verification, Bird notifications, Superclerk Meta operations, durable usage accounting, and the admin configuration centre require their own server-side implementation and credentials. No provider connection is inferred from the presence of an environment variable alone.
+## Feature gates
+
+Keep all gates disabled until the matching migrations, provider credentials, admin configuration and live end-to-end tests have been verified:
+
+- `KALIZA_AGENT_ENABLED=false`
+- `KALIZA_AGENT_BILLING_ENFORCED=false`
+- `KALIZA_PAYMENTS_ENABLED=false`
+- `KALIZA_META_EXECUTION_ENABLED=false`
+- `KALIZA_NOTIFICATIONS_ENABLED=false`
+
+Both the environment gate and the matching `platform_config` switch must be enabled. The agent must not be enabled unless credit reservation and settlement are active.
+
+## Safety
+
+- All business data and retrieval are scoped by `business_id`.
+- The service-role key and provider keys are server-only.
+- Worker requests require the shared secret and user access tokens are independently revalidated.
+- Payment allocation occurs only after server-side provider verification.
+- Meta campaign execution requires explicit owner intent and a confirmed wallet reservation.
+- Provider credentials alone do not prove that a provider connection is healthy.
+- A green build does not verify the Supabase schema, Netlify background functions or live provider credentials.
