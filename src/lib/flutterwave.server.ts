@@ -138,9 +138,8 @@ export async function listFlutterwaveSubscriptions(email:string,planId?:string){
   const query=new URLSearchParams({email});
   if(planId) query.set("plan",planId);
   query.set("status","active");
-  const result=await flutterwaveV3Request<{data?:Array<Record<string,unknown>>}>(`/subscriptions?${query.toString()}`);
-  const nested=result.data as {data?:Array<Record<string,unknown>>}|undefined;
-  return nested?.data??[];
+  const result=await flutterwaveV3Request<Array<Record<string,unknown>>>(`/subscriptions?${query.toString()}`);
+  return result.data??[];
 }
 
 export async function cancelFlutterwaveSubscription(subscriptionId:string){
