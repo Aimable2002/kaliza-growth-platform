@@ -27,8 +27,8 @@ export const getAdminOperations=createServerFn({method:"POST"})
       .order("created_at",{ascending:false}).limit(20),
     admin.from("admin_audit_log").select("id,actor_user_id,action,entity_type,entity_id,details,created_at")
       .order("created_at",{ascending:false}).limit(20),
-    admin.from("withdrawal_requests").select("id,business_id,user_id,requested_minor,currency,status,created_at,admin_note")
-      .in("status",["reconciling","requested","approved","processing"]).order("created_at",{ascending:true}).limit(50),
+    admin.from("withdrawal_requests").select("id,business_id,user_id,requested_minor,currency,status,requested_at,admin_note")
+      .in("status",["reconciling","requested","approved","processing"]).order("requested_at",{ascending:true}).limit(50),
   ]);
   for(const result of [health,tasks,usage,audit,withdrawals])if(result.error)throw new Error("Administrator operations data could not be loaded.");
   return {health:health.data??[],tasks:tasks.data??[],usage:usage.data??[],audit:audit.data??[],withdrawals:withdrawals.data??[]};
