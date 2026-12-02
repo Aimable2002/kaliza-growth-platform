@@ -59,7 +59,7 @@ export const createMetaCampaign=createServerFn({method:"POST"})
   ]);
   if(!business) throw new Error("Business access denied.");
   if(!config?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
-  if(business.marketing_status==="withdrawal_pending") throw new Error("Marketing is frozen while a withdrawal is reconciled.");
+  if(["withdrawal_pending","provider_pause_pending"].includes(business.marketing_status)) throw new Error("Marketing is blocked until the pending pause or withdrawal reconciliation is complete.");
   if(data.specialAdCategory!=="NONE") throw new Error("This special-ad category requires its dedicated Meta compliance workflow. The standard traffic builder cannot safely launch it.");
   const accountId=centralMetaAccountId();
   const pageId=requiredEnv("SUPERCLERK_META_PAGE_ID");
@@ -141,12 +141,27 @@ export const createMetaCampaign=createServerFn({method:"POST"})
     await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign is live",body:`Meta confirmed that "${data.name}" is active. Kaliza will monitor its delivery and performance.`,idempotencyKey:`campaign:${campaignId}:active`});
     return {ok:true as const,campaignId,providerCampaignId:created.campaignId,adSetId:created.adSetId,adId:created.adId,status:"active"};
   }catch(error){
-    // A partial Meta build is never left intentionally delivering.
-    if(created.campaignId) await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"}).catch(()=>undefined);
+    // Release the budget only after Meta confirms the campaign is paused.
+    let providerPauseConfirmed=!created.campaignId;
+    if(created.campaignId){
+      try{
+        await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:created.campaignId,status:"PAUSED"});
+        providerPauseConfirmed=true;
+      }catch(pauseError){
+        providerPauseConfirmed=false;
+        console.error("Partial campaign could not be paused in Meta",created.campaignId,pauseError);
+      }
+    }
     if(created.adSetId) await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId:created.adSetId,status:"PAUSED"}).catch(()=>undefined);
     if(created.adId) await runMetaTool("meta_ads_set_ad_status",{accountId,adId:created.adId,status:"PAUSED"}).catch(()=>undefined);
-    await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; budget reservation released"});
-    await admin.from("campaigns").update({status:"failed",pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    if(providerPauseConfirmed){
+      await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaignId,p_reason:"Campaign setup failed; Meta pause confirmed and reservation released"});
+      await admin.from("campaigns").update({status:"failed",provider_campaign_id:created.campaignId??null,pause_reason:"provider_creation_failed",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+    }else{
+      await admin.from("campaigns").update({status:"active",provider_campaign_id:created.campaignId,pause_reason:"provider_pause_pending",provider_data:created,updated_at:new Date().toISOString()}).eq("id",campaignId);
+      await admin.from("businesses").update({marketing_status:"provider_pause_pending"}).eq("id",data.businessId);
+      await notifyKalizaUser({admin,userId:user.id,businessId:data.businessId,category:"campaign",title:"Campaign needs attention",body:"Meta did not confirm that a partially created campaign was paused. Its budget remains reserved and new campaign launches are blocked until the pause is confirmed.",idempotencyKey:`campaign:${campaignId}:pause-pending`});
+    }
     throw error;
   }
 });
@@ -165,6 +180,7 @@ export const pauseMetaCampaign=createServerFn({method:"POST"})
   await runMetaTool("meta_ads_set_campaign_status",{accountId:centralMetaAccountId(),campaignId:campaign.provider_campaign_id,status:"PAUSED"});
   const {error}=await admin.from("campaigns").update({status:"paused",pause_reason:"owner_requested",manually_paused:true,updated_at:new Date().toISOString()}).eq("id",campaign.id);
   if(error) throw new Error("Meta paused the campaign, but Kaliza could not update its local status. Refresh and reconcile.");
+  await admin.from("businesses").update({marketing_status:"paused"}).eq("id",data.businessId).eq("marketing_status","provider_pause_pending");
   return {ok:true as const,status:"paused"};
 });
 
