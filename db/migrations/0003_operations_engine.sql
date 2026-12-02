@@ -948,3 +948,21 @@ create policy "admins read video generation jobs" on public.video_generation_job
 drop policy if exists "admins read image generation jobs" on public.image_generation_jobs;
 create policy "admins read image generation jobs" on public.image_generation_jobs for select to authenticated using (public.has_role(auth.uid(),'admin'));
 
+
+
+create table if not exists public.notification_preferences (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  low_balance boolean not null default true,
+  campaign_updates boolean not null default true,
+  payment_updates boolean not null default true,
+  in_app_enabled boolean not null default true,
+  sms_enabled boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+alter table public.notification_preferences enable row level security;
+grant select,insert,update on public.notification_preferences to authenticated;
+grant all on public.notification_preferences to service_role;
+create policy "users read own notification preferences" on public.notification_preferences for select to authenticated using (user_id=auth.uid());
+create policy "users insert own notification preferences" on public.notification_preferences for insert to authenticated with check (user_id=auth.uid());
+create policy "users update own notification preferences" on public.notification_preferences for update to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid());
+
