@@ -353,8 +353,11 @@ export async function processPendingVideoJobs(admin:ReturnType<typeof getAdminCl
         await admin.from("video_generation_jobs").update({status:"processing",claim_token:null,claimed_at:null,lease_expires_at:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("claim_token",job.claim_token);
         continue;
       }
-      const contentUrl=String(status.unsigned_urls?.[0]??"");
-      if(!contentUrl||new URL(contentUrl).origin!=="https://openrouter.ai")throw new Error("OpenRouter did not return a trusted video content URL.");
+      const providerJobId=String(job.provider_job_id??"");
+      if(!providerJobId)throw new Error("The OpenRouter video job reference is missing.");
+      // Download through OpenRouter's authenticated content proxy; unsigned_urls can be
+      // upstream storage URLs and must not be trusted as arbitrary server-side fetch targets.
+      const contentUrl=`https://openrouter.ai/api/v1/videos/${encodeURIComponent(providerJobId)}/content?index=0`;
       let videoResponse:Response;
       try{videoResponse=await fetch(contentUrl,{headers:{Authorization:"Bearer "+requiredEnv("OPENROUTER_API_KEY")},signal:AbortSignal.timeout(120000)});}
       catch{
