@@ -1,4 +1,4 @@
-import { providerJson, requiredEnv, requestId } from "./provider-http.server";
+import { requiredEnv, requestId } from "./provider-http.server";
 
 const API = "https://api.superclerk.com/v1";
 type RunResult = { id?: string; status?: string; output?: unknown; error?: { kind?: string; message?: string }; [key: string]: unknown };
