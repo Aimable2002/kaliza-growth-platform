@@ -90,6 +90,7 @@ async function completeVerifiedIntent(admin:ReturnType<typeof getAdminClient>,in
   if(error) throw new Error("Payment was verified but account allocation needs reconciliation. Contact support.");
   await attachProviderSubscription(admin,intent);
   await notifyPayment(admin,intent);
+  await recordFlutterwaveHealth(admin,"healthy");
 }
 
 async function verifyV3AgainstIntent(transactionId:string,intent:Record<string,unknown>){
@@ -189,6 +190,7 @@ export const createPaymentIntent=createServerFn({method:"POST"}).inputValidator(
     }
     await recordFlutterwaveHealth(admin,"healthy");\n    return {ok:true as const,paymentIntentId:intent.id,checkoutUrl,providerVersion};
   }catch(error){
+    await recordFlutterwaveHealth(admin,"degraded",error instanceof Error?error.message:"Checkout failed");
     await admin.from("payment_intents").update({status:"failed",provider_status:"failed"}).eq("id",intent.id);
     throw error;
   }
