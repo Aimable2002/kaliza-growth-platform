@@ -597,19 +597,24 @@ export const adminReconcileMetaCampaign=createServerFn({method:"POST"}).inputVal
     if(adSetId)await runMetaTool("meta_ads_set_ad_set_status",{accountId,adSetId,status:"PAUSED"},`campaign:${campaign.id}:admin-reconcile-ad-set`).catch(()=>undefined);
     await runMetaTool("meta_ads_set_campaign_status",{accountId,campaignId:providerCampaignId,status:"PAUSED"},`campaign:${campaign.id}:admin-reconcile-campaign`);
     const verification=await runMetaTool("meta_ads_get_campaign",{accountId,campaignId:providerCampaignId});
-    const providerStatus=String(resourceField(verification,"effective_status")??resourceField(verification,"status")??"").toUpperCase();
-    if(!["PAUSED","ARCHIVED","DISABLED"].includes(providerStatus))throw new Error("Meta did not confirm that the campaign is paused.");
+    const campaignStatus=String(resourceField(verification,"status")??"").toUpperCase();
+    const effectiveStatus=String(resourceField(verification,"effective_status")??"").toUpperCase();
+    const pausedStatuses=["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"];
+    const providerStatus=effectiveStatus||campaignStatus;
+    if(!pausedStatuses.includes(campaignStatus)&&!pausedStatuses.includes(effectiveStatus))throw new Error("Meta did not confirm that the campaign is paused.");
     const {error:releaseError}=await admin.rpc("kaliza_release_campaign_reservation",{p_campaign_id:campaign.id,p_reason:"Administrator confirmed the Meta campaign is paused."});
     if(releaseError)throw new Error("Meta confirmed the campaign is paused, but the reservation could not be released.");
     const reconciledData={...providerData,providerCampaignName,providerCampaignId,adSetId,adId,reconciledBy:user.id,reconciledAt:new Date().toISOString(),providerStatus};
     const {error:updateError}=await admin.from("campaigns").update({provider_campaign_id:providerCampaignId,status:"failed",pause_reason:"admin_reconciled_paused",provider_data:reconciledData,updated_at:new Date().toISOString()}).eq("id",campaign.id);
     if(updateError)throw new Error("The reservation was released, but the campaign record needs administrator follow-up.");
-    if(campaign.businesses?.marketing_status==="provider_pause_pending"){
+    const businessRecord=Array.isArray(campaign.businesses)?campaign.businesses[0]:campaign.businesses;
+    if(businessRecord?.marketing_status==="provider_pause_pending"){
       const {count}=await admin.from("campaigns").select("id",{count:"exact",head:true}).eq("business_id",campaign.business_id).eq("status","pending_approval").neq("id",campaign.id);
       if((count??0)===0)await admin.from("businesses").update({marketing_status:"active"}).eq("id",campaign.business_id);
     }
     await admin.from("admin_audit_log").insert({actor_user_id:user.id,action:"meta_campaign_reconciled_paused",entity_type:"campaign",entity_id:campaign.id,details:{providerCampaignId,providerStatus}});
-    await notifyKalizaUser({admin,userId:campaign.businesses?.owner_id??campaign.user_id,businessId:campaign.business_id,category:"campaign",title:"Campaign issue resolved",body:"Kaliza confirmed that the unresolved Meta campaign is paused and released its unused advertising reservation.",idempotencyKey:"campaign:"+campaign.id+":admin-reconciled"});
+    const ownerId=businessRecord?.owner_id??campaign.created_by;
+    if(ownerId)await notifyKalizaUser({admin,userId:ownerId,businessId:campaign.business_id,category:"campaign",title:"Campaign issue resolved",body:"Kaliza confirmed that the unresolved Meta campaign is paused and released its unused advertising reservation.",idempotencyKey:"campaign:"+campaign.id+":admin-reconciled"});
     return {ok:true as const,message:"Meta confirmed the campaign is paused and its unused reservation has been released."};
   }catch(error){
     const message=error instanceof Error?error.message:"Meta campaign reconciliation failed.";
