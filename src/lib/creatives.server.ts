@@ -134,7 +134,7 @@ export async function generateBusinessImage(input:{
     const publicUrl=publicData.publicUrl;
     const providerCost=typeof payload.usage?.cost==="number"?payload.usage.cost:null;
     const markup=Number(config.ai_retail_markup),creditValue=Number(config.ai_credit_value_usd);
-    let actualCredits=0,needsAttention=false;
+    let actualCredits=0,needsAttention=false,reservationSettled=false;
     if(providerCost===null){
       needsAttention=true;
     }else{
@@ -158,13 +158,13 @@ export async function generateBusinessImage(input:{
     if(creativeError)needsAttention=true;
     const {error:jobUpdateError}=await admin.from("image_generation_jobs").update({
       status:needsAttention?"needs_attention":"completed",provider_request_id:providerRequestId,
-      provider_model:payload.model??config.image_default_model,provider_cost_usd:providerCost,actual_credits:actualCredits,
+      provider_model:payload.model??config.image_default_model,provider_cost_usd:providerCost,actual_credits:reservationSettled?actualCredits:0,
       storage_path:storagePath,public_url:publicUrl,error_message:needsAttention?"Provider cost, credit settlement or creative indexing requires administrator review.":null,
       updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),
     }).eq("id",jobId);
     if(jobUpdateError)throw new Error("The image was generated, but its job record could not be finalized.");
     await notifyKalizaUser({admin,userId,businessId,category:"creative",title:"Ad image generated",body:"Kaliza generated a new image and added it to this business's creative library.",idempotencyKey:"image:"+jobId+":ready"});
-    return {creativeUrl:publicUrl,jobId,status:needsAttention?"needs_attention":"completed",creditsCharged:actualCredits,needsAttention};
+    return {creativeUrl:publicUrl,jobId,status:needsAttention?"needs_attention":"completed",creditsCharged:reservationSettled?actualCredits:0,needsAttention};
   }catch(error){
     const message=error instanceof Error?error.message:"Image generation failed.";
     let reservationReleaseFailed=false;
