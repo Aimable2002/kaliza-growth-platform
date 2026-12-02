@@ -603,7 +603,7 @@ export const processBusinessAgentRequest=createServerFn({method:"POST"})
   if(settled.error){
     await admin.from("agent_tasks").update({status:"needs_attention",error_code:"settlement",result_text:reply,tool_calls:toolCallsLog,
       provider_model:lastModel,provider_request_id:firstProviderRequestId,provider_cost_usd:totalProviderCost,
-      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString()}).eq("id",data.requestId);
+      input_tokens:totalInputTokens,output_tokens:totalOutputTokens,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()}).eq("id",data.requestId);
     return {ok:true as const,conversationId,reply,creditsUsed:0,needsAttention:true};
   }
   const overrun=settled.overrun;
