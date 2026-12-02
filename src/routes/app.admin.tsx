@@ -37,6 +37,22 @@ function getUsageComponents(value: unknown): ProviderUsageComponent[] {
       Boolean(item) && typeof item === "object" && !Array.isArray(item),
   );
 }
+function getRelatedBusinessName(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    const first: unknown = value[0];
+    if (first && typeof first === "object" && "name" in first) {
+      const name = (first as { name?: unknown }).name;
+      return typeof name === "string" ? name : undefined;
+    }
+    return undefined;
+  }
+  if (value && typeof value === "object" && "name" in value) {
+    const name = (value as { name?: unknown }).name;
+    return typeof name === "string" ? name : undefined;
+  }
+  return undefined;
+}
+
 function getUsageComponentsFromMetadata(value: unknown): ProviderUsageComponent[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   return getUsageComponents((value as Record<string, unknown>)["usage_components"]);
@@ -1609,9 +1625,7 @@ function AdminPage() {
               >
                 <div className="min-w-0">
                   <p className="font-medium">
-                    {(Array.isArray(campaign.businesses)
-                      ? campaign.businesses[0]?.name
-                      : campaign.businesses?.name) ?? "Business"}{" "}
+                    {getRelatedBusinessName(campaign.businesses) ?? "Business"}{" "}
                     · {campaign.name}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -1657,9 +1671,7 @@ function AdminPage() {
               >
                 <div className="min-w-0">
                   <p className="font-medium">
-                    {(Array.isArray(payment.businesses)
-                      ? payment.businesses[0]?.name
-                      : payment.businesses?.name) ?? payment.purpose.replaceAll("_", " ")}{" "}
+                    {getRelatedBusinessName(payment.businesses) ?? payment.purpose.replaceAll("_", " ")}{" "}
                     · {formatMoney(Number(payment.amount_minor), payment.currency)}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
