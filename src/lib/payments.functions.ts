@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
@@ -672,10 +673,27 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
 
 export async function handleFlutterwaveWebhook(request: Request) {
   const secret = requiredEnv("FLUTTERWAVE_WEBHOOK_SECRET");
-  if (!constantTimeEqual(request.headers.get("verif-hash"), secret))
+  const rawBody = await request.text();
+  if (rawBody.length > 1_000_000)
+    return new Response("Payload too large", { status: 413 });
+
+  // Flutterwave v3 sends the configured secret hash verbatim. v4 signs the
+  // exact raw request body with HMAC-SHA256 and base64-encodes the digest.
+  const legacyHash = request.headers.get("verif-hash");
+  const signature = request.headers.get("flutterwave-signature");
+  const expectedSignature = createHmac("sha256", secret).update(rawBody).digest("base64");
+  const validLegacy = legacyHash ? constantTimeEqual(legacyHash, secret) : false;
+  const validSignature = signature ? constantTimeEqual(signature, expectedSignature) : false;
+  if (!validLegacy && !validSignature)
     return new Response("Unauthorized", { status: 401 });
-  const payload = (await request.json()) as { event?: string; data?: Record<string, unknown> };
-  const event = String(payload.event ?? "");
+
+  let payload: { event?: string; type?: string; data?: Record<string, unknown> };
+  try {
+    payload = JSON.parse(rawBody) as typeof payload;
+  } catch {
+    return new Response("Invalid JSON", { status: 400 });
+  }
+  const event = String(payload.event ?? payload.type ?? "");
   const data = payload.data ?? {};
   const reference = String(data["reference"] ?? data["tx_ref"] ?? "");
   const transactionId = String(data["id"] ?? "");
