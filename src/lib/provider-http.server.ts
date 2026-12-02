@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 export type ProviderJson = Record<string, unknown>;
 
 export async function providerJson<T extends ProviderJson = ProviderJson>(
@@ -19,7 +17,7 @@ export async function providerJson<T extends ProviderJson = ProviderJson>(
   return payload as T;
 }
 
-export function requestId() { return randomUUID(); }
+export function requestId() { return crypto.randomUUID(); }
 
 export function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
