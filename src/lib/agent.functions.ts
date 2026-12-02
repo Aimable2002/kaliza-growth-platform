@@ -20,10 +20,6 @@ export type AgentRequest=z.infer<typeof agentSchema>;
 type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
 type JsonObject={[key:string]:JsonValue};
 function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
-type AgentRequest=z.infer<typeof agentSchema>;
-type JsonValue=string|number|boolean|null|JsonValue[]|{[key:string]:JsonValue};
-type JsonObject={[key:string]:JsonValue};
-function toJsonObject(value:unknown):JsonObject{return JSON.parse(JSON.stringify(value)) as JsonObject;}
 const launchToolSchema=z.object({
   name:z.string().trim().min(3).max(120),budgetMinor:z.number().int().positive(),
   destinationUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a secure HTTPS destination URL."),imageUrl:z.string().url().refine(v=>v.startsWith("https://"),"Use a publicly accessible HTTPS image URL."),headline:z.string().trim().min(3).max(40),
