@@ -36,3 +36,5 @@ use the editor.
 - Metrics show "—" until real data exists; never hardcode financial figures. Why: brief forbids fake data.
 - Brand tokens (midnight, deep-navy, mint, cloud, slate-brand) and the Logo components in src/components/brand are the only source of brand color/marks. Why: consistency.
 - App screens live under /app (src/routes/app.*.tsx) sharing src/components/app/kit.tsx. Why: one design system.
+- Sign-up runs server-side via admin createUser with email_confirm=true (src/lib/auth.functions.ts). Why: owner wants instant log-in on their own Supabase.
+- /app layout is the auth gate (ssr:false + beforeLoad getUser). Why: session is in browser storage.

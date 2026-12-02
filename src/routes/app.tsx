@@ -1,10 +1,19 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 import { Bell, Bot, Building2, ChevronsUpDown, Home, Megaphone, Settings, Wallet } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export const Route = createFileRoute("/app")({
+  // Session lives in browser storage, so this gate runs client-side only.
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw redirect({ to: "/login" });
+    return { user: { email: data.user.email ?? "" } };
+  },
   component: AppLayout,
 });
 
@@ -34,6 +43,26 @@ function BusinessSwitcher() {
         <DropdownMenuItem disabled>Businesses appear after onboarding</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function SignOutButton() {
+  const navigate = useNavigate();
+  const { queryClient } = useRouteContext({ from: "/app" });
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Log out"
+      onClick={async () => {
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        await supabase.auth.signOut();
+        navigate({ to: "/login", replace: true });
+      }}
+    >
+      <LogOut />
+    </Button>
   );
 }
 
@@ -76,6 +105,7 @@ function AppLayout() {
             <Button asChild variant="ghost" size="icon" aria-label="Wallet"><Link to="/app/wallet"><Wallet /></Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Notifications"><Link to="/app/notifications"><Bell /></Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Settings"><Link to="/app/settings"><Settings /></Link></Button>
+            <SignOutButton />
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-5 md:p-8">
