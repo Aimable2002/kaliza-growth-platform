@@ -46,7 +46,7 @@ async function extractArtifact(fileName:string,mimeType:string,bytes:Uint8Array)
   const extracted=textFromResponse(payload);
   if(!extracted)throw new Error("OpenRouter returned no usable text from this file.");
   return {text:extracted,requestId:payload.id??null,model:payload.model??"openrouter/auto",
-    inputTokens:Number(payload.usage?.input_tokens??Math.ceil(bytes.length/3)),outputTokens:Number(payload.usage?.output_tokens??Math.min(3000,Math.ceil(extracted.length/4)),
+    inputTokens:Number(payload.usage?.input_tokens??Math.ceil(bytes.length/3)),outputTokens:Number(payload.usage?.output_tokens??Math.min(3000,Math.ceil(extracted.length/4))),
     cost:typeof payload.usage?.cost==="number"?payload.usage.cost:null};
 }
 
