@@ -17,16 +17,16 @@ const agentSchema = z.object({
 export const runBusinessAgent = createServerFn({ method: "POST" })
   .inputValidator((value) => agentSchema.parse(value))
   .handler(async ({ data }) => {
-    if (process.env.KALIZA_AGENT_ENABLED !== "true") {
+    if (process.env["KALIZA_AGENT_ENABLED"] !== "true") {
       return { ok: false as const, code: "disabled" as const, message: "The Kaliza agent is currently paused by the platform." };
     }
-    if (process.env.KALIZA_AGENT_BILLING_ENFORCED !== "true") {
+    if (process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true") {
       return { ok: false as const, code: "billing_unavailable" as const, message: "AI credit enforcement is not enabled. Your business information remains saved." };
     }
 
-    const url = process.env.KALIZA_SUPABASE_URL;
-    const publishableKey = process.env.KALIZA_SUPABASE_PUBLISHABLE_KEY;
-    const openRouterKey = process.env.OPENROUTER_API_KEY;
+    const url = process.env["KALIZA_SUPABASE_URL"];
+    const publishableKey = process.env["KALIZA_SUPABASE_PUBLISHABLE_KEY"];
+    const openRouterKey = process.env["OPENROUTER_API_KEY"];
     if (!url || !publishableKey || !openRouterKey) {
       return { ok: false as const, code: "configuration" as const, message: "The agent service is missing server configuration." };
     }
@@ -144,7 +144,7 @@ ${memoryContext || "No additional verified business knowledge has been recorded 
         method: "POST",
         headers: {
           Authorization: `Bearer ${openRouterKey}`, "Content-Type": "application/json",
-          ...(process.env.KALIZA_APP_URL ? { "HTTP-Referer": process.env.KALIZA_APP_URL } : {}),
+          ...(process.env["KALIZA_APP_URL"] ? { "HTTP-Referer": process.env["KALIZA_APP_URL"] } : {}),
           "X-Title": "Kaliza",
         },
         body: JSON.stringify({
