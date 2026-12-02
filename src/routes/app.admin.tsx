@@ -49,8 +49,8 @@ function AdminPage() {
       return { businesses: businesses.count ?? 0, pendingDeposits: deposits.count ?? 0 };
     },
   });
-  const [feePercent, setFeePercent] = useState("2");
-  const [minimumDeposit, setMinimumDeposit] = useState("10");
+  const [feePercent, setFeePercent] = useState("");
+  const [minimumDeposit, setMinimumDeposit] = useState("");
   const [minimumBalance, setMinimumBalance] = useState("10");
   const [notice, setNotice] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
