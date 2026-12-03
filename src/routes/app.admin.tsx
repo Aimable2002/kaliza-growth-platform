@@ -19,6 +19,7 @@ import {
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import {
   getAdminOperations,
+  getAdminPlatformConfig,
   listAdminUsers,
   updateAdminUserRole,
   savePlatformConfig,
@@ -161,15 +162,11 @@ function AdminPage() {
     queryKey: ["admin-platform-config"],
     enabled: access.data === true,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("platform_config")
-        .select(
-          "currency,currency_precision,marketing_fee_rate,min_deposit_minor,min_active_balance_minor,daily_free_ai_credits,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,subscription_credit_rollover_enabled,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars,business_memory_retention_days,ai_max_reservation_credits,ai_task_max_tokens,server_timezone,agent_enabled,payments_enabled,meta_execution_enabled,notifications_enabled,campaign_default_duration_days,campaign_optimizer_default_lookback_days,campaign_optimizer_default_min_clicks,campaign_optimizer_default_max_frequency,campaign_optimizer_default_cooldown_hours,campaign_optimizer_default_min_results,meta_sync_interval_minutes,meta_currency_minor_unit_factor,image_default_model,image_generation_max_reservation_credits,video_generation_max_reservation_credits,ai_artifact_max_reservation_credits,video_default_model,video_default_duration_seconds,video_default_resolution,video_default_aspect_ratio,video_generate_audio",
-        )
-        .eq("id", true)
-        .single();
-      if (error) throw error;
-      return data as Config;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return (await getAdminPlatformConfig({
+        data: { accessToken: session.session.access_token },
+      })) as Config;
     },
   });
   const imageModels = useQuery({
