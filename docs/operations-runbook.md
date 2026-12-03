@@ -28,10 +28,13 @@ Apply migrations in numeric order:
 - `db/migrations/0013_image_edit_provenance.sql`
 - `db/migrations/0014_business_rate_limits.sql`
 - `db/migrations/0015_rate_limit_concurrency_leases.sql`
+- `db/migrations/0016_agent_task_queued_status.sql`
+- `db/migrations/0017_platform_config_column_security.sql`
+- `db/migrations/0018_low_balance_campaign_enforcement.sql`
 
-Verify that all migrations completed without errors. The migrations create the financial ledger, payment and subscription records, AI credit accounts and reservations, agent task/event tables, business memory and artifact records, notification preferences, phone verification, campaign reconciliation, creative library, storage buckets and RLS policies.
+Verify that all migrations completed without errors. The migrations create the financial ledger, payment and subscription records, AI credit accounts and reservations, agent task/event tables, business memory and artifact records, notification preferences, phone verification, campaign reconciliation, creative library, storage buckets and RLS policies. Migration 0016 permits the queued agent-task state. Migration 0017 limits customer reads of platform configuration to explicitly safe operational columns; private provider cost rates and commercial controls are available only through the admin server function. Migration 0018 blocks new campaign reservations while a business is frozen for low balance.
 
-In Supabase Auth → URL Configuration, allow the exact production domain and the Netlify deploy-preview domains used for testing. Confirm the email confirmation policy matches the intended signup experience.
+In Supabase Auth → URL Configuration, allow the exact production domain and the Netlify deploy-preview domains used for testing. Confirm the email confirmation policy matches the intended signup experience. Enable leaked-password protection under Auth password security settings; the Supabase security advisor currently reports this as the remaining warning.
 
 The browser publishable key is not a secret. The service-role key is a secret and must only be available to server functions.
 
@@ -94,7 +97,7 @@ Configure the Bird workspace, API key and SMS originator. Users must verify thei
 
 ## Scheduled maintenance
 
-The Netlify scheduled function `kaliza-maintenance-scheduled` runs every five minutes after a production deploy and invokes the protected `kaliza-maintenance` background function. The background worker reconciles Meta insights/spend, polls OpenRouter video jobs, processes business artifacts, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review. Set `KALIZA_APP_URL` and a long random `KALIZA_WORKER_SECRET` in Netlify. The background endpoint rejects calls without the shared secret.
+The Netlify scheduled function `kaliza-maintenance-scheduled` runs every five minutes after a production deploy and invokes the protected `kaliza-maintenance` background function. The background worker reconciles Meta insights/spend, enforces the minimum unreserved advertising balance by pausing eligible campaigns, safely resumes only campaigns paused by the low-balance policy after funds recover, polls OpenRouter video jobs, processes business artifacts, expires old phone-verification challenges and flags agent tasks stuck in processing for administrator review. Owner-paused, optimization-paused, withdrawal-paused and expired campaigns are not automatically resumed. Set `KALIZA_APP_URL` and a long random `KALIZA_WORKER_SECRET` in Netlify. The background endpoint rejects calls without the shared secret.
 
 Scheduled functions are not verified by a branch build alone. After deploying to Netlify, confirm that the scheduled invocation runs and that the integration-health page records the provider results.
 
