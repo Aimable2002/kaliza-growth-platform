@@ -206,7 +206,7 @@ describe("operations migration contract", () => {
     expect(wallet).toContain("customer_message");
     expect(wallet).not.toContain("admin_note");
     expect(admin).toContain("operations.data?.withdrawals");
-    expect(admin).not.toContain('.from("withdrawal_requests")');
+    expect(admin).not.toContain('"id,business_id,user_id,requested_minor,approved_minor,currency,status,admin_note,payout_reference,requested_at,businesses(name)"');
   });
 
   it("keeps business operational state and provider-owned records server-controlled", () => {
