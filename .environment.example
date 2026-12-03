@@ -17,11 +17,11 @@ KALIZA_WORKER_SECRET=
 # Flutterwave v4 OAuth (server-side only)
 FLUTTERWAVE_CLIENT_ID=
 FLUTTERWAVE_CLIENT_SECRET=
-# Flutterwave v3 recurring payment plans/subscriptions only
-FLUTTERWAVE_SECRET_KEY=
+# Flutterwave v4 only (hosted card checkout + approved card-on-file recurring charges)
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
-FLUTTERWAVE_V3_BASE_URL=https://ravesandboxapi.flutterwave.com/v3
 FLUTTERWAVE_WEBHOOK_SECRET=
+# Enable only after Flutterwave approves Card on File for this merchant account.
+FLUTTERWAVE_COF_ENABLED=false
 
 # Superclerk (the API key identifies the workspace; Meta connection/assets are discovered through the API)
 SUPERCLERK_API_KEY=
