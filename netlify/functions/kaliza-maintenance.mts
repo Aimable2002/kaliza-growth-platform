@@ -8,6 +8,7 @@ import {
 } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
+import { createFlutterwaveRecurringCharge } from "../../src/lib/flutterwave.server";
 
 export const config = { background: true };
 
@@ -18,6 +19,96 @@ export default async function maintenance(request: Request) {
   const admin = getAdminClient();
   const checkedAt = new Date().toISOString();
   const results: Record<string, unknown> = {};
+
+  // V4 card-on-file subscriptions renew from the server-side payment-method vault.
+  try {
+    const { data: dueSubscriptions, error: dueError } = await admin
+      .from("subscriptions")
+      .select("id,user_id,current_period_end,amount_minor,currency,currency_precision,status")
+      .eq("status", "active")
+      .lte("current_period_end", checkedAt)
+      .order("current_period_end", { ascending: true })
+      .limit(25);
+    if (dueError) throw dueError;
+    let renewed = 0;
+    let needsPayment = 0;
+    let uncertain = 0;
+    for (const subscription of dueSubscriptions ?? []) {
+      const { data: method, error: methodError } = await admin
+        .from("subscription_payment_methods")
+        .select("provider_customer_id,provider_payment_method_id")
+        .eq("subscription_id", subscription.id)
+        .maybeSingle();
+      if (methodError) throw methodError;
+      if (!method) {
+        await admin.rpc("kaliza_set_subscription_status", {
+          p_subscription_id: subscription.id,
+          p_status: "past_due",
+        });
+        await notifyKalizaUser({
+          admin,
+          userId: subscription.user_id,
+          category: "subscription",
+          title: "Subscription renewal required",
+          body: "Your subscription period has ended. Add or confirm a payment method and renew to continue receiving included AI credits.",
+          idempotencyKey: `subscription:${subscription.id}:renewal-required:${String(subscription.current_period_end)}`,
+        });
+        needsPayment += 1;
+        continue;
+      }
+      const period = new Date(String(subscription.current_period_end));
+      const periodKey = Number.isFinite(period.getTime()) ? period.toISOString().slice(0, 10).replace(/-/g, "") : "unknown";
+      const reference = `KZ-R-${String(subscription.id).replace(/-/g, "").slice(0, 12)}-${periodKey}`;
+      const idempotencyKey = `subscription-renewal:${subscription.id}:${String(subscription.current_period_end)}`;
+      try {
+        const precision = Math.max(0, Math.min(4, Number(subscription.currency_precision ?? 2)));
+        const amount = Number(subscription.amount_minor) / Math.pow(10, precision);
+        const charge = await createFlutterwaveRecurringCharge({
+          amount,
+          currency: String(subscription.currency),
+          reference,
+          customerId: method.provider_customer_id,
+          paymentMethodId: method.provider_payment_method_id,
+          idempotencyKey,
+        });
+        const chargeStatus = String(charge.status ?? "").toLowerCase();
+        if (chargeStatus === "succeeded" || chargeStatus === "completed") {
+          const { error: renewalError } = await admin.rpc("kaliza_apply_subscription_renewal", {
+            p_subscription_id: subscription.id,
+            p_provider_transaction_id: String(charge.id),
+          });
+          if (renewalError) throw renewalError;
+          renewed += 1;
+        } else if (chargeStatus === "failed") {
+          await admin.rpc("kaliza_set_subscription_status", {
+            p_subscription_id: subscription.id,
+            p_status: "past_due",
+          });
+          await notifyKalizaUser({
+            admin,
+            userId: subscription.user_id,
+            category: "subscription",
+            title: "Subscription payment failed",
+            body: "Your subscription renewal could not be collected. Update your payment method or renew manually to restore included AI credits.",
+            idempotencyKey: `subscription:${subscription.id}:renewal-failed:${reference}`,
+          });
+          needsPayment += 1;
+        } else {
+          uncertain += 1;
+        }
+      } catch (error) {
+        // A timeout may hide a successful provider charge. Keep the subscription active and
+        // retry only with the same reference/idempotency key on the next scheduled run.
+        uncertain += 1;
+        console.error("Flutterwave v4 subscription renewal needs reconciliation", subscription.id, error);
+      }
+    }
+    results["subscriptionRenewals"] = { due: dueSubscriptions?.length ?? 0, renewed, needsPayment, uncertain };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Subscription renewal processing failed.";
+    results["subscriptionRenewals"] = { status: "degraded", error: message };
+    console.error("Kaliza subscription renewal processing failed", error);
+  }
 
   try {
     if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") {
