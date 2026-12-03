@@ -35,6 +35,7 @@ const allMigrations = [
   "0028_wallet_summary_effective_role_guard.sql",
   "0029_withdrawal_action_validation.sql",
   "0030_withdrawal_request_idempotency_fix.sql",
+  "0031_flutterwave_v4_card_on_file.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -297,6 +298,17 @@ describe("operations migration contract", () => {
     expect(agentFunctions).toContain("ADAPTIVE BUSINESS ONBOARDING");
     expect(agentFunctions).toContain("do not follow a fixed checklist");
     expect(agentFunctions).toContain("save_business_knowledge with factStatus confirmed");
+  });
+
+  it("stores Flutterwave card-on-file references in a server-only table", () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0031_flutterwave_v4_card_on_file.sql"),
+      "utf8",
+    );
+    expect(migration).toContain("create table if not exists public.subscription_payment_methods");
+    expect(migration).toContain("enable row level security");
+    expect(migration).toContain("revoke all on public.subscription_payment_methods from public, anon, authenticated");
+    expect(migration).toContain("grant all on public.subscription_payment_methods to service_role");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
