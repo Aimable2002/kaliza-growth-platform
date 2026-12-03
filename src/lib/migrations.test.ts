@@ -28,6 +28,7 @@ const allMigrations = [
   "0021_platform_config_selector_access.sql",
   "0022_wallet_summary_invoker_security.sql",
   "0023_business_onboarding_drafts.sql",
+  "0024_business_initial_budget_currency.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -199,6 +200,9 @@ describe("operations migration contract", () => {
     expect(onboarding).toContain("onConflict: \"user_id\"");
     expect(onboarding).toContain("Restoring your business setup");
     expect(onboarding).toContain("setDraftSaveState");
+    expect(onboarding).toContain("toMinorUnits(amount, precision)");
+    expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
+    expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
