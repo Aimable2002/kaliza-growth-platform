@@ -34,6 +34,7 @@ function BillingPage() {
   const [line1, setLine1] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
+  const [recurringConsent, setRecurringConsent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const checkoutRequestRef = useRef<{ key: string; id: string } | null>(null);
@@ -155,6 +156,7 @@ function BillingPage() {
       purpose: "subscription" | "ai_topup";
       planId?: string;
       packageId?: string;
+      recurringConsent?: boolean;
     }) => {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) throw new Error("Sign in again.");
@@ -172,6 +174,7 @@ function BillingPage() {
         purpose: input.purpose,
         planId: input.planId ?? null,
         packageId: input.packageId ?? null,
+        recurringConsent: input.recurringConsent === true,
         customer,
       });
       if (!checkoutRequestRef.current || checkoutRequestRef.current.key !== requestKey)
@@ -185,6 +188,7 @@ function BillingPage() {
           paymentMethod: "card",
           ...(input.planId ? { planId: input.planId } : {}),
           ...(input.packageId ? { packageId: input.packageId } : {}),
+          ...(input.purpose === "subscription" ? { recurringConsent: input.recurringConsent === true } : {}),
           customer,
         },
       });
@@ -287,8 +291,7 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Your subscription</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Flutterwave manages recurring card collection. Kaliza renews your subscription
-                allowance only after verified recurring payments.
+                Kaliza manages subscription renewal. When Card on File is enabled for our merchant account and you consent, we can charge your saved card each billing period. Otherwise, you renew manually. Credits are added only after payment verification.
               </p>
             </div>
             {subscription ? (
@@ -337,11 +340,23 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Subscription plans</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                One-time initial card checkout; Flutterwave handles subsequent recurring billing.
+                Pay by card through Flutterwave. Automatic card renewal is available only when approved Card on File is enabled and you give consent.
               </p>
             </div>
             {billing.data?.plans.length ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <>
+                <label className="flex items-start gap-3 rounded-lg border border-border/70 p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={recurringConsent}
+                    onChange={(event) => setRecurringConsent(event.target.checked)}
+                    className="mt-1 h-4 w-4 accent-primary"
+                  />
+                  <span>
+                    I authorize Kaliza to save a card reference and charge it automatically for future subscription renewals when this feature is enabled. I can cancel my subscription at any time. If automatic card renewal is unavailable, I will renew manually.
+                  </span>
+                </label>
+                <div className="grid gap-4 md:grid-cols-2">
                 {billing.data.plans.map((plan) => (
                   <article key={plan.id} className="space-y-3 border-b border-border/70 pb-5">
                     <div className="flex items-start justify-between gap-3">
@@ -357,7 +372,7 @@ function BillingPage() {
                       {plan.included_credits} AI credits · {plan.billing_period} recurring
                     </p>
                     <Button
-                      onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id })}
+                      onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id, recurringConsent })}
                       disabled={
                         checkout.isPending || !customerReady || subscription?.status === "active"
                       }
@@ -366,7 +381,8 @@ function BillingPage() {
                     </Button>
                   </article>
                 ))}
-              </div>
+                </div>
+              </>
             ) : (
               <p className="text-sm text-muted-foreground">
                 No subscription plans are currently available.
