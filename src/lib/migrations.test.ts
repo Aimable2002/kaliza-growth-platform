@@ -31,6 +31,7 @@ const allMigrations = [
   "0024_business_initial_budget_currency.sql",
   "0025_business_profile_column_security.sql",
   "0026_customer_write_privilege_hardening.sql",
+  "0027_customer_read_column_security.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -186,6 +187,26 @@ describe("operations migration contract", () => {
     expect(business).not.toContain('.from("ledger_entries")');
     expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
     expect(campaigns).toContain('rpc("kaliza_get_wallet_summary"');
+  });
+
+  it("limits customer reads to product-facing fields and hides provider cost data", () => {
+    const readMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0027_customer_read_column_security.sql"),
+      "utf8",
+    );
+    const agent = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
+    const billing = readFileSync(resolve(process.cwd(), "src/routes/app.billing.tsx"), "utf8");
+    const wallet = readFileSync(resolve(process.cwd(), "src/routes/app.wallet.tsx"), "utf8");
+    const admin = readFileSync(resolve(process.cwd(), "src/routes/app.admin.tsx"), "utf8");
+    expect(readMigration).toContain("revoke select on public.ai_usage_events from anon, authenticated");
+    expect(readMigration).not.toContain("provider_cost_usd");
+    expect(readMigration).toContain("customer_message");
+    expect(agent).toContain('.select("id,status,result_text,error_code")');
+    expect(billing).not.toContain("provider_subscription_id");
+    expect(wallet).toContain("customer_message");
+    expect(wallet).not.toContain("admin_note");
+    expect(admin).toContain("operations.data?.withdrawals");
+    expect(admin).not.toContain('.from("withdrawal_requests")');
   });
 
   it("keeps business operational state and provider-owned records server-controlled", () => {
