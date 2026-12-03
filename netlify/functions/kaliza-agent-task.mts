@@ -22,26 +22,74 @@ export default async function processAgentTask(request: Request) {
     return new Response("Invalid task payload", { status: 400 });
   }
 
+  const admin = getAdminClient();
+  const completedAt = new Date().toISOString();
+
   try {
     const result = await processBusinessAgentRequest({ data: payload });
-    const admin = getAdminClient();
     if (!result.ok) {
       console.error("Kaliza agent task did not complete", {
         requestId: payload.requestId,
         businessId: payload.businessId,
         code: result.code,
       });
-      await admin.from("agent_tasks").update({status:"failed",error_code:result.code,completed_at:new Date().toISOString(),updated_at:new Date().toISOString()})
-        .eq("id",payload.requestId).eq("status","queued");
+      // The agent service may already have finalized the task. Only transition a
+      // still-processing task so a terminal state is never overwritten.
+      const { error } = await admin
+        .from("agent_tasks")
+        .update({
+          status: "failed",
+          error_code: result.code,
+          completed_at: completedAt,
+          updated_at: completedAt,
+        })
+        .eq("id", payload.requestId)
+        .eq("status", "processing");
+      if (error) {
+        console.error("Could not persist failed agent task state", {
+          requestId: payload.requestId,
+          error: error.message,
+        });
+      }
     }
-    await admin.from("business_rate_limit_events").update({completed_at:new Date().toISOString()})
-      .eq("request_id",payload.requestId).eq("bucket_key","agent").is("completed_at",null);
-    return new Response(null, { status: 202 });
   } catch (error) {
     console.error("Kaliza agent background worker failed", {
       requestId: payload.requestId,
       error: error instanceof Error ? error.message : "Unknown worker failure",
     });
-    return new Response(null, { status: 202 });
+    // An unexpected exception can happen after a provider or Meta action has
+    // succeeded. Keep credits/actions for reconciliation instead of falsely
+    // marking the task failed or refunding it.
+    const { error: taskUpdateError } = await admin
+      .from("agent_tasks")
+      .update({
+        status: "needs_attention",
+        error_code: "worker_unhandled",
+        completed_at: completedAt,
+        updated_at: completedAt,
+      })
+      .eq("id", payload.requestId)
+      .eq("status", "processing");
+    if (taskUpdateError) {
+      console.error("Could not persist agent reconciliation state", {
+        requestId: payload.requestId,
+        error: taskUpdateError.message,
+      });
+    }
+  } finally {
+    const { error: rateLimitUpdateError } = await admin
+      .from("business_rate_limit_events")
+      .update({ completed_at: new Date().toISOString() })
+      .eq("request_id", payload.requestId)
+      .eq("bucket_key", "agent")
+      .is("completed_at", null);
+    if (rateLimitUpdateError) {
+      console.error("Could not close agent rate-limit event", {
+        requestId: payload.requestId,
+        error: rateLimitUpdateError.message,
+      });
+    }
   }
+
+  return new Response(null, { status: 202 });
 }
