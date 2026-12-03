@@ -88,6 +88,7 @@ export const startPhoneVerification = createServerFn({ method: "POST" })
     if (insertError) throw new Error("Phone verification could not be initialized.");
     try {
       const verification = await createBirdVerification(data.phone, "phone-verification:" + challengeId);
+      if (verification.status !== "pending") throw new Error("Bird did not queue an SMS verification.");
       const providerExpiry = typeof verification.expires_at === "string" ? new Date(verification.expires_at) : null;
       const expiresAt = providerExpiry && Number.isFinite(providerExpiry.getTime())
         ? providerExpiry
