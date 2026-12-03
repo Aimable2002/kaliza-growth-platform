@@ -36,6 +36,7 @@ const allMigrations = [
   "0029_withdrawal_action_validation.sql",
   "0030_withdrawal_request_idempotency_fix.sql",
   "0031_flutterwave_v4_card_on_file.sql",
+  "0032_flutterwave_v4_only.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -298,6 +299,16 @@ describe("operations migration contract", () => {
     expect(agentFunctions).toContain("ADAPTIVE BUSINESS ONBOARDING");
     expect(agentFunctions).toContain("do not follow a fixed checklist");
     expect(agentFunctions).toContain("save_business_knowledge with factStatus confirmed");
+  });
+
+  it("enforces Flutterwave v4 for all payment intents", () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0032_flutterwave_v4_only.sql"),
+      "utf8",
+    );
+    expect(migration).toContain("provider_version = 'v4'");
+    expect(migration).toContain("provider_version set default 'v4'");
+    expect(migration).toContain("Cannot enforce Flutterwave v4-only payments while legacy payment intents remain");
   });
 
   it("stores Flutterwave card-on-file references in a server-only table", () => {
