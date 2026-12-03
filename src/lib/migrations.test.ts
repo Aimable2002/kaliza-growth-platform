@@ -22,6 +22,7 @@ const allMigrations = [
   "0015_rate_limit_concurrency_leases.sql",
   "0016_agent_task_queued_status.sql",
   "0017_platform_config_column_security.sql",
+  "0018_low_balance_campaign_enforcement.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -117,6 +118,25 @@ describe("operations migration contract", () => {
     expect(admin).toContain("const { admin } = await requireAdmin(data.accessToken)");
     expect(adminRoute).toContain("getAdminPlatformConfig");
     expect(adminRoute).not.toContain('.from("platform_config")');
+  });
+
+
+  it("blocks launches and enforces low-balance campaign pause and resume policy", () => {
+    const lowBalanceMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0018_low_balance_campaign_enforcement.sql"),
+      "utf8",
+    );
+    expect(lowBalanceMigration).toContain("'withdrawal_pending','provider_pause_pending','low_balance'");
+    const campaigns = readFileSync(resolve(process.cwd(), "src/lib/campaigns.functions.ts"), "utf8");
+    const maintenance = readFileSync(
+      resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
+      "utf8",
+    );
+    expect(campaigns).toContain("export async function enforceLowAdvertisingBalances");
+    expect(campaigns).toContain('pause_reason: "low_balance"');
+    expect(campaigns).toContain('.eq("pause_reason", "low_balance")');
+    expect(campaigns).toContain('.eq("manually_paused", false)');
+    expect(maintenance).toContain("enforceLowAdvertisingBalances");
   });
 
   it("includes the protected background worker used by the agent queue", () => {
