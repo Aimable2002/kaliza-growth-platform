@@ -79,6 +79,7 @@ function AgentPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const onboardingKickoffRef = useRef<string | null>(null);
 
   const conversations = useQuery({
     queryKey: ["agent-conversations", active?.id],
@@ -203,6 +204,16 @@ function AgentPage() {
     onError: (error) =>
       setNotice(error instanceof Error ? error.message : "The message could not be sent."),
   });
+
+  useEffect(() => {
+    if (!active || new URLSearchParams(window.location.search).get("onboarding") !== "1") return;
+    if (onboardingKickoffRef.current === active.id) return;
+    onboardingKickoffRef.current = active.id;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    send.mutate(
+      "I'm setting up this business with you. Please guide me through onboarding as my growth manager. Look at the business information you already have, then ask me the single most useful next question. Adapt every next question to my answers, avoid repeating anything I have already told you, and save stable facts I confirm to this business's knowledge. Keep it conversational; I can skip anything and we can continue later.",
+    );
+  }, [active?.id, send.mutate]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
