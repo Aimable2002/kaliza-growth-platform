@@ -87,9 +87,14 @@ export const startPhoneVerification = createServerFn({ method: "POST" })
     });
     if (insertError) throw new Error("Phone verification could not be initialized.");
     try {
-      await createBirdVerification(data.phone, "phone-verification:" + challengeId);
+      const verification = await createBirdVerification(data.phone, "phone-verification:" + challengeId);
+      const providerExpiry = typeof verification.expires_at === "string" ? new Date(verification.expires_at) : null;
+      const expiresAt = providerExpiry && Number.isFinite(providerExpiry.getTime())
+        ? providerExpiry
+        : new Date(Date.now() + 10 * 60_000);
+      await admin.from("phone_verification_challenges").update({ expires_at: expiresAt.toISOString() }).eq("id", challengeId);
       await recordBirdHealth(admin, "healthy");
-      return { ok: true as const, challengeId, expiresInSeconds: 600 };
+      return { ok: true as const, challengeId, expiresInSeconds: Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000)) };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Bird could not send the verification code.";
       await admin.from("phone_verification_challenges").update({ consumed_at: new Date().toISOString() }).eq("id", challengeId);
@@ -124,7 +129,7 @@ export const verifyPhoneNumber = createServerFn({ method: "POST" })
       throw new Error("This verification code has expired. Request a new one.");
     if (Number(challenge.attempts) >= 5)
       throw new Error("Too many incorrect codes. Request a new verification code.");
-    const verification = await checkBirdVerification(challenge.phone_e164, data.code);
+    const verification = await checkBirdVerification(challenge.phone_e164, data.code, challenge.id);
     if (!verification.success) {
       await admin
         .from("phone_verification_challenges")
