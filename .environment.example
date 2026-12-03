@@ -23,16 +23,12 @@ FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
 FLUTTERWAVE_V3_BASE_URL=https://ravesandboxapi.flutterwave.com/v3
 FLUTTERWAVE_WEBHOOK_SECRET=
 
-# Superclerk (one Kaliza organization / central Meta connection)
+# Superclerk (the API key identifies the workspace; Meta connection/assets are discovered through the API)
 SUPERCLERK_API_KEY=
-SUPERCLERK_META_CONNECTION_ID=
-SUPERCLERK_META_AD_ACCOUNT_ID=
-SUPERCLERK_META_PAGE_ID=
 
-# Bird SMS
+# Bird (region is derived from the bk_{region}_ API key)
 BIRD_API_KEY=
-BIRD_WORKSPACE_ID=
-BIRD_BASE_URL=https://eu1.platform.bird.com
+# Optional: approved sender for custom transactional SMS. Bird Verify OTP does not need this.
 BIRD_SMS_ORIGINATOR=
 
 # Feature safety switches. Keep disabled until provider and database checks pass.
