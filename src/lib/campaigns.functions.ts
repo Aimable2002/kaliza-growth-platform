@@ -1859,6 +1859,25 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
     }
 
     for (const campaign of eligibleCampaigns ?? []) {
+      const providerData =
+        campaign.provider_data && typeof campaign.provider_data === "object"
+          ? (campaign.provider_data as Record<string, unknown>)
+          : {};
+      const endsAt =
+        typeof providerData["endsAt"] === "string" ? new Date(providerData["endsAt"]) : null;
+      if (endsAt && Number.isFinite(endsAt.getTime()) && endsAt.getTime() <= Date.now()) {
+        await admin
+          .from("campaigns")
+          .update({
+            status: "completed",
+            pause_reason: "scheduled_end",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", campaign.id)
+          .eq("status", "paused");
+        continue;
+      }
+
       const { data: performance, error: performanceError } = await admin
         .from("campaign_performance")
         .select("spend_minor")
