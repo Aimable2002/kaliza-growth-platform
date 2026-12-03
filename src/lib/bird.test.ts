@@ -15,7 +15,7 @@ describe("Bird API-key integration", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://eu1.platform.bird.com/v1/verify/verifications", expect.objectContaining({
       method: "POST",
       headers: expect.objectContaining({ Authorization: "Bearer bk_eu1_test-key", "Idempotency-Key": "phone-verification:123" }),
-      body: JSON.stringify({ to: { phone_number: "+250788123456" }, metadata: { source: "kaliza-phone-verification" } }),
+      body: JSON.stringify({ to: { phone_number: "+250788123456" }, options: { channels: ["sms"] }, metadata: { source: "kaliza-phone-verification" } }),
     }));
   });
 
