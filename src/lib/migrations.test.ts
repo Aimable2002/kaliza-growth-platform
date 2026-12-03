@@ -158,6 +158,18 @@ describe("operations migration contract", () => {
   });
 
 
+  it("keeps a reproducible two-business tenant isolation integration check", () => {
+    const tenantTest = readFileSync(
+      resolve(process.cwd(), "db/tests/tenant_isolation.sql"),
+      "utf8",
+    );
+    expect(tenantTest).toContain("set local role authenticated");
+    expect(tenantTest).toContain("conversation isolation failed");
+    expect(tenantTest).toContain("knowledge isolation failed");
+    expect(tenantTest).toContain("cross-business wallet access was not denied");
+    expect(tenantTest).toContain("rollback;");
+  });
+
   it("uses a permission-checked database aggregate for wallet balances", () => {
     const walletMigration = readFileSync(
       resolve(process.cwd(), "db/migrations/0019_wallet_summary_rpc.sql"),
