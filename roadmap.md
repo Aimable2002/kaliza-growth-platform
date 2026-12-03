@@ -38,7 +38,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - Supabase project is active and its database/schema operations are healthy.
 - Platform feature switches are currently off for the agent, payments, Meta execution and notifications.
 - Integration health records currently show Supabase healthy; Superclerk, Flutterwave and Bird disabled; OpenRouter not yet verified.
-- No live provider action or production deployment was performed during this code and database hardening work.
+- No manual deployment or live provider action was executed from this session; any automatic deployment is controlled by the existing hosting pipeline.
 
 ## Deferred
 
