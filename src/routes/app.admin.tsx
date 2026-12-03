@@ -337,7 +337,7 @@ function AdminPage() {
         supabase
           .from("subscription_plans")
           .select(
-            "id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,active,flutterwave_plan_id",
+            "id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,active",
           )
           .order("sort_order"),
         supabase
@@ -375,7 +375,7 @@ function AdminPage() {
       setPlanCode("");
       setPlanName("");
       setPlanPrice("");
-      setNotice("Recurring subscription plan created in Flutterwave and Kaliza.");
+      setNotice("Subscription plan created in Kaliza.");
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
