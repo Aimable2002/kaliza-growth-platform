@@ -170,9 +170,9 @@ export async function executeMetaTrafficCampaign(
   if (!business) throw new Error("Business access denied.");
   if (!config?.meta_execution_enabled)
     throw new Error("Meta execution is disabled by an administrator.");
-  if (["withdrawal_pending", "provider_pause_pending"].includes(business.marketing_status))
+  if (["withdrawal_pending", "provider_pause_pending", "low_balance"].includes(business.marketing_status))
     throw new Error(
-      "Marketing is blocked until the pending pause or withdrawal reconciliation is complete.",
+      "Marketing is blocked until the pending pause, withdrawal or low-balance condition is resolved.",
     );
   if (data.specialAdCategory !== "NONE")
     throw new Error(
@@ -1715,7 +1715,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
               ":low-balance:" +
               String(campaign.updated_at ?? "initial"),
           );
-          const { error: updateError } = await admin
+          const { data: updatedCampaign, error: updateError } = await admin
             .from("campaigns")
             .update({
               status: "paused",
@@ -1723,8 +1723,10 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
               updated_at: new Date().toISOString(),
             })
             .eq("id", campaign.id)
-            .eq("status", "active");
-          if (updateError)
+            .eq("status", "active")
+            .select("id")
+            .maybeSingle();
+          if (updateError || !updatedCampaign)
             throw new Error("Meta paused the campaign but Kaliza could not persist its state.");
           const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
             p_campaign_id: campaign.id,
@@ -1854,7 +1856,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
           },
           "campaign:" + campaign.id + ":low-balance-resume:" + requestId,
         );
-        const { error: updateError } = await admin
+        const { data: resumedCampaign, error: updateError } = await admin
           .from("campaigns")
           .update({
             status: "active",
@@ -1864,8 +1866,10 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
           })
           .eq("id", campaign.id)
           .eq("status", "paused")
-          .eq("pause_reason", "low_balance");
-        if (updateError)
+          .eq("pause_reason", "low_balance")
+          .select("id")
+          .maybeSingle();
+        if (updateError || !resumedCampaign)
           throw new Error("Meta resumed the campaign but Kaliza could not persist its state.");
         resumed++;
         await notifyKalizaUser({
