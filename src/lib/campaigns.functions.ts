@@ -1835,6 +1835,9 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
           .eq("status", "paused");
         continue;
       }
+      // Avoid repeatedly calling the reservation RPC when the wallet cannot
+      // leave the required minimum unreserved balance.
+      if (available - remainingBudget < threshold) continue;
 
       const requestId = randomUUID();
       const { error: reserveError } = await admin.rpc("kaliza_reserve_campaign_resume", {
@@ -1845,6 +1848,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
         p_budget_minor: remainingBudget,
       });
       if (reserveError) continue;
+      available -= remainingBudget;
 
       try {
         await runMetaTool(
@@ -1904,6 +1908,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
             p_reason: "Automatic low-balance resume rolled back; unused reservation released",
           });
           if (releaseError) providerPauseConfirmed = false;
+          else available += remainingBudget;
         }
         if (!providerPauseConfirmed) {
           needsAttention++;
@@ -1918,6 +1923,9 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
             .from("businesses")
             .update({ marketing_status: "provider_pause_pending", updated_at: new Date().toISOString() })
             .eq("id", business.id);
+          marketingStatus = "provider_pause_pending";
+          console.error("Automatic low-balance campaign resume failed", campaign.id, error);
+          break;
         }
         console.error("Automatic low-balance campaign resume failed", campaign.id, error);
       }
