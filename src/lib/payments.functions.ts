@@ -303,9 +303,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           redirectUrl,
           paymentMethod: "card",
           saveForRecurring: data.purpose === "subscription" && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
-          agreementId: data.purpose === "subscription" && planId
-            ? `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}`
-            : undefined,
+          ...(data.purpose === "subscription" && planId ? { agreementId: `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}` } : {}),
           customer: data.customer,
         });
       } catch (error) {
@@ -464,9 +462,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         redirectUrl,
         paymentMethod: "card",
         saveForRecurring: data.purpose === "subscription" && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
-        agreementId: data.purpose === "subscription" && planId
-          ? `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}`
-          : undefined,
+        ...(data.purpose === "subscription" && planId ? { agreementId: `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}` } : {}),
         customer: data.customer,
       });
       if (!order.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
