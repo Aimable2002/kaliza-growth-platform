@@ -10,7 +10,7 @@ import {
 } from "./campaigns.functions";
 import type { TrafficCampaignInput } from "./campaigns.functions";
 import { notifyKalizaUser } from "./notifications.server";
-import { summariseLedger, formatMoney } from "./finance";
+import { formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
 import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
 
@@ -476,21 +476,23 @@ async function executeAgentTool(input: {
     };
   }
   if (name === "get_advertising_wallet") {
-    const { data, error } = await admin
-      .from("ledger_entries")
-      .select("entry_type,amount_minor")
-      .eq("business_id", businessId);
-    if (error) throw new Error("Advertising wallet could not be loaded.");
-    const summary = summariseLedger(data ?? []);
+    const { data, error } = await admin.rpc("kaliza_get_wallet_summary", {
+      p_business_id: businessId,
+    });
+    const summary = Array.isArray(data)
+      ? (data[0] as Record<string, unknown> | undefined)
+      : undefined;
+    if (error || !summary)
+      throw new Error("Advertising wallet could not be loaded.");
     return {
       currency,
-      available: formatMoney(summary.remainingMinor, currency),
-      grossDeposits: formatMoney(summary.grossMinor, currency),
-      marketingFees: formatMoney(summary.feesMinor, currency),
-      netAllocation: formatMoney(summary.netMinor, currency),
-      reserved: formatMoney(summary.reservedMinor, currency),
-      confirmedMetaSpend: formatMoney(summary.spendMinor, currency),
-      withdrawalHolds: formatMoney(summary.frozenMinor, currency),
+      available: formatMoney(Number(summary["remaining_minor"]), currency),
+      grossDeposits: formatMoney(Number(summary["gross_minor"]), currency),
+      marketingFees: formatMoney(Number(summary["fees_minor"]), currency),
+      netAllocation: formatMoney(Number(summary["net_minor"]), currency),
+      reserved: formatMoney(Number(summary["reserved_minor"]), currency),
+      confirmedMetaSpend: formatMoney(Number(summary["spend_minor"]), currency),
+      withdrawalHolds: formatMoney(Number(summary["frozen_minor"]), currency),
     };
   }
   if (name === "refresh_campaign_metrics") {
