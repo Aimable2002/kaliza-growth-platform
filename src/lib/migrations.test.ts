@@ -25,6 +25,7 @@ const allMigrations = [
   "0018_low_balance_campaign_enforcement.sql",
   "0019_wallet_summary_rpc.sql",
   "0020_wallet_summary_admin_access.sql",
+  "0021_platform_config_selector_access.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -113,6 +114,11 @@ describe("operations migration contract", () => {
     );
     expect(configMigration).toContain("revoke select on public.platform_config from anon, authenticated");
     expect(configMigration).toContain("business_artifact_max_size_bytes");
+    const selectorMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0021_platform_config_selector_access.sql"),
+      "utf8",
+    );
+    expect(selectorMigration).toContain("grant select (id) on public.platform_config to authenticated");
     expect(configMigration).not.toContain("grant select on public.platform_config to authenticated");
     const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
     const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/app.admin.tsx"), "utf8");
