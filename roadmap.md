@@ -6,7 +6,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Implemented in code
 
-- [x] Repository and database audit: all public tables have RLS enabled; no public tables without policies; sensitive security-definer RPCs are not executable by anon/authenticated roles.
+- [x] Repository and database audit: all public tables have RLS enabled; all have policies; sensitive security-definer RPCs are not executable by anon/authenticated roles. Live provider verification is tracked separately below.
 - [x] Agent background-task lifecycle: queued status migration, failure finalization, attention state for uncertain provider outcomes, and rate-limit lease cleanup.
 - [x] Agent implementation: OpenRouter-backed business agent, business-scoped conversation history, credit reservation/settlement, tool execution and task status.
 - [x] Business memory implementation: business_id-scoped retrieval, facts, conversations and artifacts; provenance and review states are persisted.
@@ -22,7 +22,8 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 ## Still required before production enablement
 
 - [ ] Finish the broader visual redesign and perform real-device mobile/accessibility review.
-- [ ] Replace the scripted progressive onboarding flow with a genuinely conversational, context-aware onboarding experience.
+- [x] Conversation-style progressive onboarding: one prompt at a time, answer transcript, skip and early start with partial business details.
+- [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up and durable draft progress.
 - [ ] Run end-to-end business-isolation tests using two unrelated businesses and verify no cross-business retrieval or artifact leakage.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
 - [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
