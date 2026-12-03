@@ -1,16 +1,45 @@
-# Roadmap — Full product takeover (user brief, Dec 3)
-Repo synced: local main includes GitHub PR #2 (agent-first overhaul, migrations 0001–0015 already applied to the user's Supabase). Baseline: build OK, 21/21 tests pass.
+# Roadmap — Kaliza implementation and release status
 
-- [ ] 1. Full audit of repo, migrations, RLS, integrations → internal checklist
-- [ ] 2. Design system refresh + app shell / navigation redesign (mobile-first)
-- [ ] 3. Conversational onboarding (replace questionnaire)
-- [ ] 4. Agent: real OpenRouter-backed conversations, history, approvals, execution status
-- [ ] 5. Business memory + strict business isolation (RLS-tested with two businesses)
-- [ ] 6. Home, Campaigns (Superclerk pause/resume), Business knowledge centre
-- [ ] 7. Wallet: Flutterwave v4 card deposits, fee deduction, withdrawals — fee example needs owner confirmation
-- [ ] 8. Settings autosave, notifications (Bird + in-app)
-- [ ] 9. Admin control centre, config, audit logs
-- [ ] 10. AI credits: 3× markup, 5 free daily credits, top-ups
-- [ ] 11. Provider verification (Superclerk, Bird, OpenRouter, Flutterwave, Supabase) — needs OpenRouter, Superclerk, Bird keys
-- [ ] 12. Responsive/accessibility review + final delivery report
-- [ ] Crypto deposits — deferred by user
+Repository: `Aimable2002/kaliza-growth-platform`  
+Branch: `main`  
+Latest work: agent-task lifecycle hardening, private platform configuration access, low-balance campaign pause/resume safety, and production CI verification.
+
+## Implemented in code
+
+- [x] Repository and database audit: all public tables have RLS enabled; no public tables without policies; sensitive security-definer RPCs are not executable by anon/authenticated roles.
+- [x] Agent background-task lifecycle: queued status migration, failure finalization, attention state for uncertain provider outcomes, and rate-limit lease cleanup.
+- [x] Agent implementation: OpenRouter-backed business agent, business-scoped conversation history, credit reservation/settlement, tool execution and task status.
+- [x] Business memory implementation: business_id-scoped retrieval, facts, conversations and artifacts; provenance and review states are persisted.
+- [x] Main product workflows: Home, Campaigns, Business knowledge, Wallet, Billing, Settings, Notifications and Admin control centre are implemented.
+- [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy.
+- [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
+- [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
+- [x] Platform configuration privacy: customer roles can read only safe operational columns; provider rates and internal commercial settings are read through an admin-authorized server function.
+- [x] Supabase migrations 0001–0018 are applied to the connected Kaliza project.
+- [x] GitHub CI on the latest implementation commit: formatting, type check, lint, unit tests and production build all passed.
+
+## Still required before production enablement
+
+- [ ] Finish the broader visual redesign and perform real-device mobile/accessibility review.
+- [ ] Replace the scripted progressive onboarding flow with a genuinely conversational, context-aware onboarding experience.
+- [ ] Run end-to-end business-isolation tests using two unrelated businesses and verify no cross-business retrieval or artifact leakage.
+- [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
+- [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
+- [ ] Verify Flutterwave checkout, signed webhook, duplicate delivery, top-up settlement, subscription renewal and cancellation.
+- [ ] Verify Bird OTP delivery, SMS notifications and preference handling.
+- [ ] Verify Netlify scheduled maintenance and background task functions against the live deployment.
+- [ ] Enable feature gates only after each provider workflow has passed its live verification.
+- [ ] Enable Supabase leaked-password protection; the current Supabase security advisor reports it as the remaining warning.
+
+## Current connected-project state
+
+- Supabase project is active and its database/schema operations are healthy.
+- Platform feature switches are currently off for the agent, payments, Meta execution and notifications.
+- Integration health records currently show Supabase healthy; Superclerk, Flutterwave and Bird disabled; OpenRouter not yet verified.
+- No live provider action or production deployment was performed during this code and database hardening work.
+
+## Deferred
+
+- Crypto deposits remain deferred as requested.
+- Google Ads and all non-Meta ad platforms remain out of scope.
+- Website creation/hosting and organic social publishing remain out of scope.
