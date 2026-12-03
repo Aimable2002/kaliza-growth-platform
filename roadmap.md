@@ -20,7 +20,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Column-level read security: provider costs, raw payment payloads, internal generation job IDs and administrator withdrawal notes are not exposed through customer database queries.
 - [x] Withdrawal database lifecycle tested: request replay, single ledger freeze, required admin note and payout reference, terminal-state protection, exact ledger release/payment and no automatic campaign restart.
 - [x] Scalable wallet totals: Postgres aggregate RPC replaces API-limited full-ledger reads for wallet display, low-balance alerts, campaign pause/resume and reconciliation.
-- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0030 are applied.
+- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0031 are applied.
 - [x] GitHub CI on the latest implementation commit: formatting, type check, lint, unit tests and production build all passed.
 
 ## Still required before production enablement
