@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { createFlutterwavePaymentPlan } from "./flutterwave.server";
 import { requiredEnv } from "./provider-http.server";
 
 const auth = z.object({ accessToken: z.string().min(20) });
@@ -64,13 +63,6 @@ export const createSubscriptionPlan = createServerFn({ method: "POST" })
   .inputValidator((v) => planSchema.parse(v))
   .handler(async ({ data }) => {
     const { admin, user } = await requireAdmin(data.accessToken);
-    const amount = data.priceMinor / Math.pow(10, data.currencyPrecision);
-    const providerPlan = await createFlutterwavePaymentPlan({
-      name: `Kaliza ${data.name}`,
-      amount,
-      currency: data.currency,
-      interval: data.billingPeriod === "yearly" ? "yearly" : "monthly",
-    });
     const { data: plan, error } = await admin
       .from("subscription_plans")
       .insert({
@@ -82,21 +74,17 @@ export const createSubscriptionPlan = createServerFn({ method: "POST" })
         currency_precision: data.currencyPrecision,
         billing_period: data.billingPeriod,
         included_credits: data.includedCredits,
-        flutterwave_plan_id: String(providerPlan.id),
         active: true,
       })
-      .select("id,code,name,flutterwave_plan_id")
+      .select("id,code,name")
       .single();
-    if (error || !plan)
-      throw new Error(
-        "Flutterwave created the recurring plan, but Kaliza could not save it. Do not create another plan until this is reconciled.",
-      );
+    if (error || !plan) throw new Error("Subscription plan could not be saved.");
     await admin.from("admin_audit_log").insert({
       actor_user_id: user.id,
       action: "subscription_plan_created",
       entity_type: "subscription_plan",
       entity_id: plan.id,
-      details: { code: plan.code, provider_plan_id: plan.flutterwave_plan_id },
+      details: { code: plan.code, billing_period: data.billingPeriod },
     });
     return plan;
   });

@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { requiredEnv, constantTimeEqual } from "./provider-http.server";
-import { sendBirdSms } from "./bird.server";
+import { requiredEnv } from "./provider-http.server";
+import { createBirdVerification, checkBirdVerification } from "./bird.server";
 
 async function getUser(token: string) {
   const client = createClient(
@@ -14,15 +14,6 @@ async function getUser(token: string) {
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) throw new Error("Your session has expired.");
   return data.user;
-}
-async function hashCode(userId: string, phone: string, code: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(userId + ":" + phone + ":" + code),
-  );
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
 }
 async function recordBirdHealth(
   admin: ReturnType<typeof getAdminClient>,
@@ -86,37 +77,28 @@ export const startPhoneVerification = createServerFn({ method: "POST" })
       .gte("created_at", oneDayAgo);
     if (Number(count ?? 0) >= 5)
       throw new Error("You have reached the daily phone verification limit.");
-    const random = new Uint32Array(1);
-    crypto.getRandomValues(random);
-    const code = String((random[0] ?? 0) % 1_000_000).padStart(6, "0");
     const challengeId = crypto.randomUUID();
-    const codeHash = await hashCode(user.id, data.phone, code);
     const { error: insertError } = await admin.from("phone_verification_challenges").insert({
       id: challengeId,
       user_id: user.id,
       phone_e164: data.phone,
-      code_hash: codeHash,
+      code_hash: "bird-managed",
       expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     });
     if (insertError) throw new Error("Phone verification could not be initialized.");
     try {
-      await sendBirdSms({
-        to: data.phone,
-        body:
-          "Your Kaliza verification code is " +
-          code +
-          ". It expires in 10 minutes. Do not share this code.",
-        idempotencyKey: "phone-verification:" + challengeId,
-      });
+      const verification = await createBirdVerification(data.phone, "phone-verification:" + challengeId);
+      if (verification.status !== "pending") throw new Error("Bird did not queue an SMS verification.");
+      const providerExpiry = typeof verification.expires_at === "string" ? new Date(verification.expires_at) : null;
+      const expiresAt = providerExpiry && Number.isFinite(providerExpiry.getTime())
+        ? providerExpiry
+        : new Date(Date.now() + 10 * 60_000);
+      await admin.from("phone_verification_challenges").update({ expires_at: expiresAt.toISOString() }).eq("id", challengeId);
       await recordBirdHealth(admin, "healthy");
-      return { ok: true as const, challengeId, expiresInSeconds: 600 };
+      return { ok: true as const, challengeId, expiresInSeconds: Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000)) };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Bird could not send the verification code.";
-      await admin
-        .from("phone_verification_challenges")
-        .update({ consumed_at: new Date().toISOString() })
-        .eq("id", challengeId);
+      const message = error instanceof Error ? error.message : "Bird could not send the verification code.";
+      await admin.from("phone_verification_challenges").update({ consumed_at: new Date().toISOString() }).eq("id", challengeId);
       await recordBirdHealth(admin, "degraded", message);
       throw new Error("Bird could not send the verification code. Check the number and try again.");
     }
@@ -148,13 +130,13 @@ export const verifyPhoneNumber = createServerFn({ method: "POST" })
       throw new Error("This verification code has expired. Request a new one.");
     if (Number(challenge.attempts) >= 5)
       throw new Error("Too many incorrect codes. Request a new verification code.");
-    const candidate = await hashCode(user.id, challenge.phone_e164, data.code);
-    if (!constantTimeEqual(candidate, challenge.code_hash)) {
+    const verification = await checkBirdVerification(challenge.phone_e164, data.code, challenge.id);
+    if (!verification.success) {
       await admin
         .from("phone_verification_challenges")
         .update({ attempts: Number(challenge.attempts) + 1 })
         .eq("id", challenge.id);
-      throw new Error("The verification code is incorrect.");
+      throw new Error("The verification code is incorrect or has expired.");
     }
     const { error: updateUserError } = await admin.auth.admin.updateUserById(user.id, {
       phone: challenge.phone_e164,

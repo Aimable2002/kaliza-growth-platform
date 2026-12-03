@@ -287,8 +287,7 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Your subscription</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Flutterwave manages recurring card collection. Kaliza renews your subscription
-                allowance only after verified recurring payments.
+                Kaliza uses Flutterwave v4 for secure card checkout. Subscription renewals are manual: complete a new card payment before your current billing period ends.
               </p>
             </div>
             {subscription ? (
@@ -337,7 +336,7 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Subscription plans</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                One-time initial card checkout; Flutterwave handles subsequent recurring billing.
+                Pay by card through Flutterwave v4. You will renew each billing period manually; credits are added only after payment verification.
               </p>
             </div>
             {billing.data?.plans.length ? (

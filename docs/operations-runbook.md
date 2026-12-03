@@ -67,19 +67,14 @@ Required before any authenticated server workflow:
 Provider variables:
 
 - `OPENROUTER_API_KEY`
-- `SUPERCLERK_API_KEY`
-- `SUPERCLERK_META_CONNECTION_ID`
-- `SUPERCLERK_META_AD_ACCOUNT_ID`
-- `SUPERCLERK_META_PAGE_ID`
-- `BIRD_API_KEY`
-- `BIRD_WORKSPACE_ID`
-- `BIRD_SMS_ORIGINATOR`
+- `SUPERCLERK_API_KEY` (Kaliza discovers the ready Meta Ads connection and selected ad account/Page from this key; no manually copied IDs are required)
+- `BIRD_API_KEY` (region is derived from the key prefix; no workspace ID or base URL is required)
+- `BIRD_SMS_ORIGINATOR` (optional approved sender for custom transactional SMS; Bird Verify OTP uses managed senders)
 - `FLUTTERWAVE_CLIENT_ID` (v4 OAuth)
 - `FLUTTERWAVE_CLIENT_SECRET` (v4 OAuth)
-- `FLUTTERWAVE_SECRET_KEY` (v3 recurring-plan operations)
+- `FLUTTERWAVE_BASE_URL` (v4 API host)
 - `FLUTTERWAVE_WEBHOOK_SECRET`
-- `FLUTTERWAVE_V3_BASE_URL`
-- `FLUTTERWAVE_BASE_URL`
+
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 

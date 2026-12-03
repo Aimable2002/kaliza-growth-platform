@@ -20,26 +20,18 @@ The repository reads local variables from `.environment` during local developmen
 
 - `FLUTTERWAVE_CLIENT_ID` — OAuth client ID for v4 API access
 - `FLUTTERWAVE_CLIENT_SECRET` — OAuth client secret for v4 API access
-- `FLUTTERWAVE_SECRET_KEY` — v3 recurring payment-plan and subscription operations only
-- `FLUTTERWAVE_BASE_URL`
-- `FLUTTERWAVE_V3_BASE_URL` — recurring plan/subscription operations only
+- `FLUTTERWAVE_BASE_URL` — v4 sandbox or production API host
+Subscriptions renew manually through a new v4 card payment. Kaliza does not use the v3 Card on File flow.
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
 ## Superclerk / Meta
 
-- `SUPERCLERK_API_KEY`
-- `SUPERCLERK_META_CONNECTION_ID`
-- `SUPERCLERK_META_AD_ACCOUNT_ID`
-- `SUPERCLERK_META_PAGE_ID`
+- `SUPERCLERK_API_KEY` — the API key identifies the workspace; Kaliza discovers the ready Meta Ads connection and assets. Required permissions: connections:read and Meta Ads tool execution.
 
 ## Bird
 
-- `BIRD_API_KEY` — regional workspace API key (`bk_{region}_...`)
-- `BIRD_WORKSPACE_ID` — Bird workspace identifier used for workspace-scoped operations
-- `BIRD_BASE_URL` — matching regional host, e.g. `https://eu1.platform.bird.com`
-- `BIRD_SMS_ORIGINATOR` — sender ID/number approved for the destination country
-
-Bird must also have the destination country enabled in SMS → Destinations and a sender approved for that destination. Bird returns `202 Accepted`; Kaliza records the SMS as queued, not delivered.
+- `BIRD_API_KEY` — regional workspace key (`bk_{region}_...`); Kaliza derives the regional host from the key. No workspace ID or base URL is required.
+- `BIRD_SMS_ORIGINATOR` — optional approved sender for custom transactional SMS. Bird Verify handles OTP delivery with shared senders and does not require this setting. Custom free-form SMS requires an approved sender in the Bird workspace.
 
 ## Feature gates
 

@@ -6,11 +6,7 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
-  createFlutterwaveSubscriptionCheckout,
   verifyFlutterwaveOrder,
-  verifyFlutterwaveV3Transaction,
-  listFlutterwaveSubscriptions,
-  cancelFlutterwaveSubscription,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
@@ -67,6 +63,7 @@ function getValue(value: unknown, key: string) {
 async function notifyPayment(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
+  subscriptionAutoRenewal = false,
 ) {
   const purpose = String(intent["purpose"]);
   const copy =
@@ -82,7 +79,9 @@ async function notifyPayment(
           }
         : {
             title: "Subscription activated",
-            body: "Flutterwave confirmed your subscription payment. Your plan allowance is now active.",
+            body: subscriptionAutoRenewal
+            ? "Flutterwave confirmed your subscription payment and recurring card renewal is configured."
+            : "Flutterwave confirmed your subscription payment. Your plan is active for the current billing period; automatic renewal is not configured, so renew before it ends.",
           };
   await notifyKalizaUser({
     admin,
@@ -100,61 +99,27 @@ async function attachProviderSubscription(
   intent: Record<string, unknown>,
 ) {
   if (intent["purpose"] !== "subscription" || typeof intent["subscription_plan_id"] !== "string")
-    return;
+    return false;
   const { data: profile } = await admin.auth.admin.getUserById(String(intent["user_id"]));
-  const email = profile.user?.email;
-  if (!email) return;
   const { data: plan } = await admin
     .from("subscription_plans")
-    .select("id,flutterwave_plan_id,currency_precision")
+    .select("id,currency_precision")
     .eq("id", intent["subscription_plan_id"])
     .maybeSingle();
-  if (!plan?.flutterwave_plan_id) return;
+  if (!plan) return false;
   await admin
     .from("subscriptions")
     .update({
-      provider_plan_id: String(plan.flutterwave_plan_id),
-      customer_email: email,
+      customer_email: profile.user?.email ?? null,
       currency: String(intent["currency"]),
       amount_minor: Number(intent["amount_minor"]),
       currency_precision: Number(intent["currency_precision"] ?? plan.currency_precision ?? 2),
+      cancel_at_period_end: true,
     })
     .eq("user_id", String(intent["user_id"]))
     .eq("plan_id", String(plan.id))
     .eq("status", "active");
-  try {
-    const subscriptions = await listFlutterwaveSubscriptions(
-      email,
-      String(plan.flutterwave_plan_id),
-    );
-    const active = subscriptions.find(
-      (s) =>
-        String(s["status"]).toLowerCase() === "active" &&
-        String(s["plan"]) === String(plan.flutterwave_plan_id),
-    );
-    if (!active?.["id"]) return;
-    await admin
-      .from("subscriptions")
-      .update({
-        provider_subscription_id: String(active["id"]),
-        provider_plan_id: String(plan.flutterwave_plan_id),
-        customer_email: email,
-        currency: String(intent["currency"]),
-        amount_minor: Number(intent["amount_minor"]),
-        currency_precision: Number(intent["currency_precision"] ?? plan.currency_precision ?? 2),
-      })
-      .eq("user_id", String(intent["user_id"]))
-      .eq("plan_id", String(plan.id))
-      .eq("status", "active");
-  } catch (error) {
-    console.error("Could not link Flutterwave recurring subscription", error);
-    await admin.from("integration_health").upsert({
-      provider: "flutterwave",
-      status: "degraded",
-      last_checked_at: new Date().toISOString(),
-      last_error_code: "subscription_link_failed",
-    });
-  }
+  return false;
 }
 
 async function completeVerifiedIntent(
@@ -172,28 +137,9 @@ async function completeVerifiedIntent(
     throw new Error(
       "Payment was verified but account allocation needs reconciliation. Contact support.",
     );
-  await attachProviderSubscription(admin, intent);
-  await notifyPayment(admin, intent);
+  const subscriptionAutoRenewal = await attachProviderSubscription(admin, intent);
+  await notifyPayment(admin, intent, subscriptionAutoRenewal);
   await recordFlutterwaveHealth(admin, "healthy");
-}
-
-async function verifyV3AgainstIntent(transactionId: string, intent: Record<string, unknown>) {
-  const tx = await verifyFlutterwaveV3Transaction(transactionId);
-  const expected = amountDecimal(
-    Number(intent["amount_minor"]),
-    Number(intent["currency_precision"] ?? 2),
-  );
-  if (
-    tx["tx_ref"] !== intent["reference"] ||
-    tx["currency"] !== intent["currency"] ||
-    Math.abs(Number(tx["amount"]) - expected) > 0.000001 ||
-    String(tx["status"]).toLowerCase() !== "successful"
-  ) {
-    throw new Error(
-      "Flutterwave verification did not match the expected amount, currency, reference and successful status.",
-    );
-  }
-  return tx;
 }
 
 async function recordFlutterwaveHealth(
@@ -242,8 +188,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       currencyPrecision = 2,
       creditAmount: number | null = null;
     let packageId: string | null = null,
-      planId: string | null = null,
-      providerVersion: "v3" | "v4" = "v4";
+      planId: string | null = null;
+    const providerVersion = "v4" as const;
     if (data.purpose === "ad_deposit") {
       if (!data.businessId || !data.amountMinor)
         throw new Error("Select a business and enter a deposit amount.");
@@ -279,17 +225,16 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!data.planId || data.businessId) throw new Error("Choose a valid subscription plan.");
       const { data: plan } = await admin
         .from("subscription_plans")
-        .select("id,price_minor,currency,currency_precision,flutterwave_plan_id,active")
+        .select("id,price_minor,currency,currency_precision,active")
         .eq("id", data.planId)
         .eq("active", true)
         .maybeSingle();
-      if (!plan?.flutterwave_plan_id)
-        throw new Error("This subscription plan is not connected to Flutterwave.");
+      if (!plan)
+        throw new Error("This subscription plan is no longer available.");
       amountMinor = Number(plan.price_minor);
       currency = plan.currency;
       currencyPrecision = Number(plan.currency_precision);
       planId = plan.id;
-      providerVersion = "v3";
     }
 
     const reference = `KZ-${data.requestId.replace(/-/g, "")}`;
@@ -386,10 +331,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         );
       if (existing.provider_version === "v4" && ["pending", "processing"].includes(existing.status))
         return await retryV4Checkout(existing.id, existing.reference);
-      if (existing.provider_version === "v3" && ["pending", "processing"].includes(existing.status))
-        throw new Error(
-          "Flutterwave may have created this subscription checkout, but Kaliza cannot safely create another one. Contact support for reconciliation.",
-        );
       throw new Error(
         "This payment request has already failed or requires reconciliation. Start a new checkout only after its provider status is confirmed.",
       );
@@ -468,71 +409,33 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
       const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
       const customer = { ...data.customer, email: user.email ?? "" };
-      let checkoutUrl: string;
-      if (data.purpose === "subscription") {
-        const { data: plan } = await admin
-          .from("subscription_plans")
-          .select("flutterwave_plan_id")
-          .eq("id", planId)
-          .single();
-        if (!plan?.flutterwave_plan_id) throw new Error("Flutterwave recurring plan is missing.");
-        const checkout = await createFlutterwaveSubscriptionCheckout({
-          amount: amountDecimal(amountMinor, currencyPrecision),
-          currency,
-          reference,
-          redirectUrl,
-          planId: String(plan.flutterwave_plan_id),
-          customer,
-        });
-        checkoutUrl = checkout.checkoutUrl;
-        providerMayHaveCreated = true;
-        providerCheckoutUrl = checkoutUrl;
-        providerPayload = checkout.raw;
-        const { error: updateError } = await admin
-          .from("payment_intents")
-          .update({
-            checkout_url: checkoutUrl,
-            status: "processing",
-            provider_status: "pending",
-            provider_payload: checkout.raw,
-          })
-          .eq("id", intent.id);
-        if (updateError)
-          throw new Error(
-            "The recurring checkout was created but could not be recorded. Contact support before retrying.",
-          );
-      } else {
-        const order = await createFlutterwaveOrder({
-          amount: amountDecimal(amountMinor, currencyPrecision),
-          currency,
-          reference,
-          email: customer.email,
-          redirectUrl,
-          paymentMethod: "card",
-          customer: data.customer,
-        });
-        if (!order.checkoutUrl)
-          throw new Error("Flutterwave did not return a hosted checkout URL.");
-        checkoutUrl = order.checkoutUrl;
-        providerMayHaveCreated = true;
-        providerOrderId = order.orderId;
-        providerCheckoutUrl = checkoutUrl;
-        providerPayload = order.raw;
-        const { error: updateError } = await admin
-          .from("payment_intents")
-          .update({
-            provider_order_id: order.orderId,
-            checkout_url: checkoutUrl,
-            provider_status: order.status,
-            status: "processing",
-            provider_payload: order.raw,
-          })
-          .eq("id", intent.id);
-        if (updateError)
-          throw new Error(
-            "The provider order was created but could not be recorded. Contact support before retrying.",
-          );
-      }
+      const order = await createFlutterwaveOrder({
+        amount: amountDecimal(amountMinor, currencyPrecision),
+        currency,
+        reference,
+        email: customer.email,
+        redirectUrl,
+        paymentMethod: "card",
+        customer: data.customer,
+      });
+      const checkoutUrl = order.checkoutUrl;
+      if (!checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
+      providerMayHaveCreated = true;
+      providerOrderId = order.orderId;
+      providerCheckoutUrl = checkoutUrl;
+      providerPayload = order.raw;
+      const { error: updateError } = await admin
+        .from("payment_intents")
+        .update({
+          provider_order_id: order.orderId,
+          checkout_url: checkoutUrl,
+          provider_status: order.status,
+          status: "processing",
+          provider_payload: order.raw,
+        })
+        .eq("id", intent.id);
+      if (updateError)
+        throw new Error("The Flutterwave v4 order was created but could not be recorded. Contact support before retrying.");
       await recordFlutterwaveHealth(admin, "healthy");
       return { ok: true as const, paymentIntentId: intent.id, checkoutUrl, providerVersion };
     } catch (error) {
@@ -580,18 +483,6 @@ export const verifyMyPayment = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !intent) throw new Error("Payment intent not found.");
     if (intent.status === "succeeded") return { ok: true as const, status: "succeeded" };
-    if (intent.provider_version === "v3") {
-      const transactionId = data.transactionId || intent.provider_charge_id;
-      if (!transactionId) return { ok: false as const, status: intent.status };
-      const tx = await verifyV3AgainstIntent(transactionId, intent as Record<string, unknown>);
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(tx["id"] ?? transactionId),
-        tx,
-      );
-      return { ok: true as const, status: "succeeded" };
-    }
     if (!intent.provider_order_id) return { ok: false as const, status: intent.status };
     const order = await verifyFlutterwaveOrder(intent.provider_order_id);
     const expected = amountDecimal(
@@ -632,34 +523,12 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (error || !subscription) throw new Error("No active subscription was found.");
-    let providerId = subscription.provider_subscription_id;
-    if (!providerId) {
-      const email = user.email ?? subscription.customer_email;
-      if (!email) throw new Error("The subscription email could not be resolved.");
-      const list = await listFlutterwaveSubscriptions(
-        email,
-        subscription.provider_plan_id ?? undefined,
-      );
-      const found = list.find(
-        (s) =>
-          String(s["status"]).toLowerCase() === "active" &&
-          String(s["plan"]) === String(subscription.provider_plan_id),
-      );
-      if (found?.["id"]) providerId = String(found["id"]);
-    }
-    if (!providerId)
-      throw new Error(
-        "Flutterwave could not identify the active recurring subscription. Contact support before retrying.",
-      );
-    await cancelFlutterwaveSubscription(String(providerId));
     const { error: updateError } = await admin.rpc("kaliza_set_subscription_status", {
       p_subscription_id: subscription.id,
       p_status: "cancelled",
     });
     if (updateError)
-      throw new Error(
-        "Flutterwave cancelled the subscription but Kaliza needs to reconcile the local status.",
-      );
+      throw new Error("The subscription cancellation needs reconciliation before it can be confirmed.");
     await notifyKalizaUser({
       admin,
       userId: user.id,
@@ -677,14 +546,11 @@ export async function handleFlutterwaveWebhook(request: Request) {
   if (rawBody.length > 1_000_000)
     return new Response("Payload too large", { status: 413 });
 
-  // Flutterwave v3 sends the configured secret hash verbatim. v4 signs the
-  // exact raw request body with HMAC-SHA256 and base64-encodes the digest.
-  const legacyHash = request.headers.get("verif-hash");
+  // Flutterwave v4 signs the exact raw request body with HMAC-SHA256 and base64-encodes the digest.
   const signature = request.headers.get("flutterwave-signature");
   const expectedSignature = createHmac("sha256", secret).update(rawBody).digest("base64");
-  const validLegacy = legacyHash ? constantTimeEqual(legacyHash, secret) : false;
   const validSignature = signature ? constantTimeEqual(signature, expectedSignature) : false;
-  if (!validLegacy && !validSignature)
+  if (!validSignature)
     return new Response("Unauthorized", { status: 401 });
 
   let payload: { event?: string; type?: string; data?: Record<string, unknown> };
@@ -699,40 +565,10 @@ export async function handleFlutterwaveWebhook(request: Request) {
   const transactionId = String(data["id"] ?? "");
   const admin = getAdminClient();
 
-  if (event === "subscription.cancelled") {
-    const providerId = String(data["id"] ?? data["subscription_id"] ?? "");
-    if (providerId) {
-      const { data: sub } = await admin
-        .from("subscriptions")
-        .select("id,user_id")
-        .eq("provider_subscription_id", providerId)
-        .maybeSingle();
-      if (sub) {
-        await admin.rpc("kaliza_set_subscription_status", {
-          p_subscription_id: sub.id,
-          p_status: "cancelled",
-        });
-        await notifyKalizaUser({
-          admin,
-          userId: sub.user_id,
-          category: "subscription",
-          title: "Subscription cancelled",
-          body: "Flutterwave confirmed that your recurring subscription has been cancelled.",
-          idempotencyKey: `subscription:${sub.id}:cancelled`,
-        });
-      }
-    }
-    return new Response("OK", { status: 200 });
-  }
-
   const { data: intent } = reference
     ? await admin.from("payment_intents").select("*").eq("reference", reference).maybeSingle()
     : { data: null };
   if (intent && (event === "charge.failed" || event === "order.failed")) {
-    // A failed V3 charge webhook can represent one failed attempt while the hosted checkout
-    // remains open for retries. Never fail the Kaliza intent on that event alone.
-    if (intent.provider_version === "v3" && event === "charge.failed")
-      return new Response("OK", { status: 200 });
     const orderId = String(intent.provider_order_id ?? "");
     if (orderId) {
       const order = await verifyFlutterwaveOrder(orderId);
@@ -759,28 +595,6 @@ export async function handleFlutterwaveWebhook(request: Request) {
     return new Response("OK", { status: 200 });
   }
   if (intent) {
-    if (intent.provider_version === "v3") {
-      if (!transactionId) return new Response("Missing transaction ID", { status: 400 });
-      const tx = await verifyFlutterwaveV3Transaction(transactionId);
-      const expected = amountDecimal(
-        Number(intent.amount_minor),
-        Number(intent.currency_precision ?? 2),
-      );
-      if (
-        tx["tx_ref"] !== intent.reference ||
-        tx["currency"] !== intent.currency ||
-        Math.abs(Number(tx["amount"]) - expected) > 0.000001 ||
-        String(tx["status"]).toLowerCase() !== "successful"
-      )
-        return new Response("Payment not verified", { status: 200 });
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(tx["id"] ?? transactionId),
-        tx,
-      );
-      return new Response("OK", { status: 200 });
-    }
     const orderId = String(intent.provider_order_id ?? "");
     if (!orderId) return new Response("Payment order is still being recorded", { status: 503 });
     const order = await verifyFlutterwaveOrder(orderId);
@@ -804,79 +618,7 @@ export async function handleFlutterwaveWebhook(request: Request) {
     return new Response("OK", { status: 200 });
   }
 
-  // Flutterwave renews payment-plan subscriptions without a new Kaliza payment intent.
-  if (event === "charge.completed" && transactionId) {
-    const tx = await verifyFlutterwaveV3Transaction(transactionId);
-    if (String(tx["status"]).toLowerCase() !== "successful")
-      return new Response("Not successful", { status: 200 });
-    const customer = getValue(tx["customer"], "email");
-    const email =
-      typeof customer === "string" ? customer : String(getValue(data["customer"], "email") ?? "");
-    const amount = Number(tx["amount"]);
-    const currency = String(tx["currency"] ?? "");
-    const providerPlanId = String(tx["payment_plan"] ?? data["payment_plan"] ?? "");
-    if (!email || !Number.isFinite(amount))
-      return new Response("No subscription match", { status: 200 });
-    const { data: matches } = await admin
-      .from("subscriptions")
-      .select(
-        "id,user_id,plan_id,provider_plan_id,currency,amount_minor,currency_precision,customer_email",
-      )
-      .eq("customer_email", email)
-      .eq("currency", currency)
-      .in("status", ["active", "past_due"]);
-    const match = providerPlanId
-      ? (matches ?? []).find(
-          (s) =>
-            String(s.provider_plan_id) === providerPlanId &&
-            Math.abs(
-              amount - amountDecimal(Number(s.amount_minor), Number(s.currency_precision ?? 2)),
-            ) < 0.000001,
-        )
-      : undefined;
-    if (!match) return new Response("No subscription match", { status: 200 });
-    const { data: renewed, error } = await admin.rpc("kaliza_apply_subscription_renewal", {
-      p_subscription_id: match.id,
-      p_provider_transaction_id: transactionId,
-    });
-    if (error) return new Response("Subscription reconciliation required", { status: 500 });
-    if (renewed)
-      await notifyKalizaUser({
-        admin,
-        userId: match.user_id,
-        category: "subscription",
-        title: "Subscription renewed",
-        body: "Flutterwave confirmed your recurring payment and your subscription AI allowance has been renewed.",
-        idempotencyKey: `subscription-renewal:${transactionId}`,
-      });
     return new Response("OK", { status: 200 });
-  }
-
-  if (event === "charge.failed") {
-    const email = String(getValue(data["customer"], "email") ?? "");
-    if (email) {
-      const { data: matches } = await admin
-        .from("subscriptions")
-        .select("id,user_id")
-        .eq("customer_email", email)
-        .eq("status", "active");
-      for (const sub of matches ?? []) {
-        await admin.rpc("kaliza_set_subscription_status", {
-          p_subscription_id: sub.id,
-          p_status: "past_due",
-        });
-        await notifyKalizaUser({
-          admin,
-          userId: sub.user_id,
-          category: "subscription",
-          title: "Subscription payment failed",
-          body: "Flutterwave could not collect your recurring payment. Your subscription is marked past due.",
-          idempotencyKey: `subscription:${sub.id}:past_due:${transactionId}`,
-        });
-      }
-    }
-  }
-  return new Response("OK", { status: 200 });
 }
 
 const adminPaymentReconcileSchema = z.object({
@@ -923,26 +665,6 @@ export const adminReconcilePaymentIntent = createServerFn({ method: "POST" })
         intent as Record<string, unknown>,
         String(order.id ?? intent.provider_order_id),
         order,
-      );
-      return { ok: true as const, status: "succeeded" };
-    }
-    if (intent.provider_version === "v3") {
-      if (!intent.provider_charge_id)
-        return {
-          ok: false as const,
-          status: intent.status,
-          message:
-            "No verified Flutterwave transaction ID is recorded. Reconcile the transaction in Flutterwave before allocating funds.",
-        };
-      const transaction = await verifyV3AgainstIntent(
-        String(intent.provider_charge_id),
-        intent as Record<string, unknown>,
-      );
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(transaction["id"] ?? intent.provider_charge_id),
-        transaction,
       );
       return { ok: true as const, status: "succeeded" };
     }

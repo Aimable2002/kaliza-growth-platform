@@ -19,6 +19,41 @@ export default async function maintenance(request: Request) {
   const checkedAt = new Date().toISOString();
   const results: Record<string, unknown> = {};
 
+  // V4 hosted card checkout is supported. Subscription renewals remain manual until
+  // Flutterwave documents a v4 card-tokenization/consent flow for this merchant.
+  try {
+    const { data: dueSubscriptions, error: dueError } = await admin
+      .from("subscriptions")
+      .select("id,user_id,current_period_end")
+      .eq("status", "active")
+      .lte("current_period_end", checkedAt)
+      .order("current_period_end", { ascending: true })
+      .limit(25);
+    if (dueError) throw dueError;
+    let movedToPastDue = 0;
+    for (const subscription of dueSubscriptions ?? []) {
+      const { error } = await admin.rpc("kaliza_set_subscription_status", {
+        p_subscription_id: subscription.id,
+        p_status: "past_due",
+      });
+      if (error) throw error;
+      await notifyKalizaUser({
+        admin,
+        userId: subscription.user_id,
+        category: "subscription",
+        title: "Subscription renewal required",
+        body: "Your subscription period has ended. Renew with a new Flutterwave v4 card payment to continue receiving included AI credits.",
+        idempotencyKey: `subscription:${subscription.id}:manual-renewal:${String(subscription.current_period_end)}`,
+      });
+      movedToPastDue += 1;
+    }
+    results["subscriptionRenewals"] = { due: dueSubscriptions?.length ?? 0, movedToPastDue, mode: "manual_v4_renewal" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Subscription renewal processing failed.";
+    results["subscriptionRenewals"] = { status: "degraded", error: message };
+    console.error("Kaliza subscription renewal processing failed", error);
+  }
+
   try {
     if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") {
       results["meta"] = { status: "disabled" };

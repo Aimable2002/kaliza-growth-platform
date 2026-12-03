@@ -35,6 +35,7 @@ const allMigrations = [
   "0028_wallet_summary_effective_role_guard.sql",
   "0029_withdrawal_action_validation.sql",
   "0030_withdrawal_request_idempotency_fix.sql",
+  "0031_flutterwave_v4_only.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -286,9 +287,27 @@ describe("operations migration contract", () => {
     expect(onboarding).toContain("onConflict: \"user_id\"");
     expect(onboarding).toContain("Restoring your business setup");
     expect(onboarding).toContain("setDraftSaveState");
-    expect(onboarding).toContain("toMinorUnits(amount, precision)");
+    expect(onboarding).toContain("toMinorUnits(Number(values.initial_budget), currencyPrecision)");
+    expect(onboarding).toContain("Your AI growth manager will then ask relevant follow-up questions one at a time");
     expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
+    const agentPage = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
+    const agentFunctions = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(agentPage).toContain('.get("onboarding") !== "1"');
+    expect(agentPage).toContain("single most useful next question");
+    expect(agentFunctions).toContain("ADAPTIVE BUSINESS ONBOARDING");
+    expect(agentFunctions).toContain("do not follow a fixed checklist");
+    expect(agentFunctions).toContain("save_business_knowledge with factStatus confirmed");
+  });
+
+  it("enforces Flutterwave v4 for all payment intents", () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0031_flutterwave_v4_only.sql"),
+      "utf8",
+    );
+    expect(migration).toContain("provider_version = 'v4'");
+    expect(migration).toContain("provider_version set default 'v4'");
+    expect(migration).toContain("Cannot enforce Flutterwave v4-only payments while legacy payment intents remain");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
