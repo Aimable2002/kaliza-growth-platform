@@ -207,6 +207,7 @@ function Onboarding() {
         .insert({
           ...profile,
           initial_budget_minor: budget,
+          initial_budget_currency: budget === null ? null : currency,
           owner_id: user.user.id,
         })
         .select("id")
