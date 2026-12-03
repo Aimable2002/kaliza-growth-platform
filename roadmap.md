@@ -16,7 +16,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
 - [x] Platform configuration privacy: customer roles can read only safe operational columns; provider rates and internal commercial settings are read through an admin-authorized server function.
 - [x] Scalable wallet totals: Postgres aggregate RPC replaces API-limited full-ledger reads for wallet display, low-balance alerts, campaign pause/resume and reconciliation.
-- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0020 are applied.
+- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0021 are applied.
 - [x] GitHub CI on the latest implementation commit: formatting, type check, lint, unit tests and production build all passed.
 
 ## Still required before production enablement
