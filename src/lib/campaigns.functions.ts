@@ -1556,12 +1556,13 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
         reconciledAt: new Date().toISOString(),
         providerStatus,
       };
+      const lowBalancePause = providerData["pendingPauseReason"] === "low_balance";
       const { error: updateError } = await admin
         .from("campaigns")
         .update({
           provider_campaign_id: providerCampaignId,
-          status: "failed",
-          pause_reason: "admin_reconciled_paused",
+          status: lowBalancePause ? "paused" : "failed",
+          pause_reason: lowBalancePause ? "low_balance" : "admin_reconciled_paused",
           provider_data: reconciledData,
           updated_at: new Date().toISOString(),
         })
@@ -1574,17 +1575,40 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
         ? campaign.businesses[0]
         : campaign.businesses;
       if (businessRecord?.marketing_status === "provider_pause_pending") {
-        const { count } = await admin
-          .from("campaigns")
-          .select("id", { count: "exact", head: true })
-          .eq("business_id", campaign.business_id)
-          .eq("status", "pending_approval")
-          .neq("id", campaign.id);
-        if ((count ?? 0) === 0)
+        if (lowBalancePause) {
+          const [{ data: ledger }, { data: balanceConfig }] = await Promise.all([
+            admin
+              .from("ledger_entries")
+              .select("entry_type,amount_minor")
+              .eq("business_id", campaign.business_id),
+            admin
+              .from("platform_config")
+              .select("min_active_balance_minor")
+              .eq("id", true)
+              .single(),
+          ]);
+          const remaining = summariseLedger(ledger ?? []).remainingMinor;
+          const nextStatus =
+            remaining < Number(balanceConfig?.min_active_balance_minor ?? 0)
+              ? "low_balance"
+              : "active";
           await admin
             .from("businesses")
-            .update({ marketing_status: "active" })
+            .update({ marketing_status: nextStatus, updated_at: new Date().toISOString() })
             .eq("id", campaign.business_id);
+        } else {
+          const { count } = await admin
+            .from("campaigns")
+            .select("id", { count: "exact", head: true })
+            .eq("business_id", campaign.business_id)
+            .eq("status", "pending_approval")
+            .neq("id", campaign.id);
+          if ((count ?? 0) === 0)
+            await admin
+              .from("businesses")
+              .update({ marketing_status: "active" })
+              .eq("id", campaign.business_id);
+        }
       }
       await admin.from("admin_audit_log").insert({
         actor_user_id: user.id,
@@ -1601,7 +1625,9 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
           businessId: campaign.business_id,
           category: "campaign",
           title: "Campaign issue resolved",
-          body: "Kaliza confirmed that the unresolved Meta campaign is paused and released its unused advertising reservation.",
+          body: lowBalancePause
+            ? "Kaliza confirmed the campaign is paused and released its unused advertising reservation. Its low-balance protection remains in effect until the wallet is replenished."
+            : "Kaliza confirmed that the unresolved Meta campaign is paused and released its unused advertising reservation.",
           idempotencyKey: "campaign:" + campaign.id + ":admin-reconciled",
         });
       return {
@@ -1690,7 +1716,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
     if (available < threshold && marketingStatus === "active") {
       const { data: activeCampaigns, error: campaignsError } = await admin
         .from("campaigns")
-        .select("id,created_by,provider_campaign_id,manually_paused,updated_at")
+        .select("id,created_by,provider_campaign_id,provider_data,manually_paused,updated_at")
         .eq("business_id", business.id)
         .eq("status", "active");
       if (campaignsError) {
@@ -1752,6 +1778,12 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
             .from("campaigns")
             .update({
               pause_reason: "provider_pause_pending",
+              provider_data: {
+                ...(campaign.provider_data && typeof campaign.provider_data === "object"
+                  ? campaign.provider_data
+                  : {}),
+                pendingPauseReason: "low_balance",
+              },
               updated_at: new Date().toISOString(),
             })
             .eq("id", campaign.id);
@@ -1808,7 +1840,7 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
     if (marketingStatus !== "active" || available < threshold) continue;
     const { data: eligibleCampaigns, error: eligibleError } = await admin
       .from("campaigns")
-      .select("id,created_by,provider_campaign_id,budget_minor,manually_paused")
+      .select("id,created_by,provider_campaign_id,budget_minor,provider_data,manually_paused")
       .eq("business_id", business.id)
       .eq("status", "paused")
       .eq("pause_reason", "low_balance")
@@ -1926,6 +1958,12 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
             .from("campaigns")
             .update({
               pause_reason: "provider_pause_pending",
+              provider_data: {
+                ...(campaign.provider_data && typeof campaign.provider_data === "object"
+                  ? campaign.provider_data
+                  : {}),
+                pendingPauseReason: "low_balance",
+              },
               updated_at: new Date().toISOString(),
             })
             .eq("id", campaign.id);
