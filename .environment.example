@@ -26,7 +26,7 @@ SUPERCLERK_API_KEY=
 
 # Bird (region is derived from the bk_{region}_ API key)
 BIRD_API_KEY=
-# Optional: approved sender for custom transactional SMS. Bird Verify OTP does not need this.
+# Optional: sender override for SMS; otherwise Kaliza discovers a messaging profile from the API key.
 BIRD_SMS_ORIGINATOR=
 
 # Feature safety switches. Keep disabled until provider and database checks pass.
