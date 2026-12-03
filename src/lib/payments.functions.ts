@@ -188,8 +188,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       currencyPrecision = 2,
       creditAmount: number | null = null;
     let packageId: string | null = null,
-      planId: string | null = null,
-      providerVersion: "v4" = "v4";
+      planId: string | null = null;
+    const providerVersion = "v4" as const;
     if (data.purpose === "ad_deposit") {
       if (!data.businessId || !data.amountMinor)
         throw new Error("Select a business and enter a deposit amount.");
@@ -409,7 +409,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
       const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
       const customer = { ...data.customer, email: user.email ?? "" };
-      let checkoutUrl: string;
       const order = await createFlutterwaveOrder({
         amount: amountDecimal(amountMinor, currencyPrecision),
         currency,
@@ -419,8 +418,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         paymentMethod: "card",
         customer: data.customer,
       });
-      if (!order.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
-      checkoutUrl = order.checkoutUrl;
+      const checkoutUrl = order.checkoutUrl;
+      if (!checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
       providerMayHaveCreated = true;
       providerOrderId = order.orderId;
       providerCheckoutUrl = checkoutUrl;
