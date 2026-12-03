@@ -20,6 +20,7 @@ const allMigrations = [
   "0013_image_edit_provenance.sql",
   "0014_business_rate_limits.sql",
   "0015_rate_limit_concurrency_leases.sql",
+  "0016_agent_task_queued_status.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -86,6 +87,18 @@ describe("operations migration contract", () => {
       ),
     );
     expect([...called].filter((name) => !defined.has(name)).sort()).toEqual([]);
+  });
+
+  it("allows the queued state persisted by the agent dispatcher", () => {
+    expect(allMigrations).toContain(
+      "check (status in ('queued', 'processing', 'completed', 'failed', 'needs_attention'))",
+    );
+    const worker = readFileSync(
+      resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"),
+      "utf8",
+    );
+    expect(worker).toContain('.in("status", ["queued", "processing"])');
+    expect(worker).toContain('status: "needs_attention"');
   });
 
   it("includes the protected background worker used by the agent queue", () => {
