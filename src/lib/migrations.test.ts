@@ -203,7 +203,7 @@ describe("operations migration contract", () => {
     expect(businessWriteMigration).not.toContain("marketing_status,");
     expect(customerWriteMigration).toContain("revoke insert on public.withdrawal_requests from authenticated");
     expect(customerWriteMigration).toContain("revoke update on public.notifications from authenticated");
-    expect(customerWriteMigration).toContain("processing_status");
+    expect(customerWriteMigration).not.toContain("processing_status");
     expect(businessRoute).not.toContain('processing_status: "pending"');
   });
 
