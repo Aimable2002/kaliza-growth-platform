@@ -124,7 +124,7 @@ Before production enablement:
 3. Run `bun run build`.
 4. Apply and verify all Supabase migrations.
 5. Test signup, email confirmation, login, recovery and business switching.
-6. Test business-scoped conversations and RLS using two unrelated businesses.
+6. Run `db/tests/tenant_isolation.sql` in the Supabase SQL editor to verify that two unrelated businesses cannot see each other's conversations or knowledge and that wallet aggregation denies cross-business access.
 7. Test AI credit reservation, insufficient balance, settlement, failure release and replay/idempotency.
 8. Test Flutterwave checkout and verified webhook replay.
 9. Test Meta campaign launch, pause, delayed spend reconciliation and withdrawal freeze.
