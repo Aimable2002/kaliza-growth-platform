@@ -1575,7 +1575,25 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
         ? campaign.businesses[0]
         : campaign.businesses;
       if (businessRecord?.marketing_status === "provider_pause_pending") {
-        if (lowBalancePause) {
+        const [{ count: pendingApproval }, { count: pendingPause }] = await Promise.all([
+          admin
+            .from("campaigns")
+            .select("id", { count: "exact", head: true })
+            .eq("business_id", campaign.business_id)
+            .eq("status", "pending_approval"),
+          admin
+            .from("campaigns")
+            .select("id", { count: "exact", head: true })
+            .eq("business_id", campaign.business_id)
+            .in("pause_reason", [
+              "provider_pause_pending",
+              "reservation_release_pending",
+              "provider_outcome_unknown",
+              "admin_reconciliation_failed",
+              "reservation_released_record_pending",
+            ]),
+        ]);
+        if ((pendingApproval ?? 0) === 0 && (pendingPause ?? 0) === 0) {
           const [{ data: ledger }, { data: balanceConfig }] = await Promise.all([
             admin
               .from("ledger_entries")
@@ -1595,19 +1613,8 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
           await admin
             .from("businesses")
             .update({ marketing_status: nextStatus, updated_at: new Date().toISOString() })
-            .eq("id", campaign.business_id);
-        } else {
-          const { count } = await admin
-            .from("campaigns")
-            .select("id", { count: "exact", head: true })
-            .eq("business_id", campaign.business_id)
-            .eq("status", "pending_approval")
-            .neq("id", campaign.id);
-          if ((count ?? 0) === 0)
-            await admin
-              .from("businesses")
-              .update({ marketing_status: "active" })
-              .eq("id", campaign.business_id);
+            .eq("id", campaign.business_id)
+            .eq("marketing_status", "provider_pause_pending");
         }
       }
       await admin.from("admin_audit_log").insert({
