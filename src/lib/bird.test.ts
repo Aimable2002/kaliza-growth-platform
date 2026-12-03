@@ -30,11 +30,16 @@ describe("Bird API-key integration", () => {
   it("sends custom transactional SMS only when an approved sender is configured", async () => {
     vi.stubEnv("BIRD_API_KEY", "bk_eu1_test-key");
     vi.stubEnv("BIRD_SMS_ORIGINATOR", "Kaliza");
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "sms_123", status: "accepted" }), { status: 202 }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "mpr_123", name: "Kaliza", senders: [{ country_code: "RW", sender_id: "snd_123" }], default_category: "transactional" }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "sms_123", status: "accepted" }), { status: 202 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await sendBirdSms({ to: "+250788123456", body: "Payment confirmed.", idempotencyKey: "payment:123:sms" });
     expect(result).toMatchObject({ id: "sms_123" });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://eu1.platform.bird.com/v1/sms/messages");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://eu1.platform.bird.com/v1/sms/messaging-profiles?limit=50");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("https://eu1.platform.bird.com/v1/sms/messages");
+    const body = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ messaging_profile_id: "mpr_123", category: "transactional" });
   });
 
   it("does not require or accept a manually configured regional base URL", async () => {
@@ -48,6 +53,6 @@ describe("Bird API-key integration", () => {
 
   it("requires a sender only for custom free-form notifications", async () => {
     vi.stubEnv("BIRD_API_KEY", "bk_eu1_test-key");
-    await expect(sendBirdSms({ to: "+250788123456", body: "Test", idempotencyKey: "test:sms" })).rejects.toThrow("approved Bird SMS sender");
+    await expect(sendBirdSms({ to: "+250788123456", body: "Test", idempotencyKey: "test:sms" })).rejects.toThrow("Create one Bird SMS messaging profile");
   });
 });
