@@ -52,17 +52,6 @@ export default async function maintenance(request: Request) {
     const message = error instanceof Error ? error.message : "Subscription renewal processing failed.";
     results["subscriptionRenewals"] = { status: "degraded", error: message };
     console.error("Kaliza subscription renewal processing failed", error);
-  }        // A timeout may hide a successful provider charge. Keep the subscription active and
-        // retry only with the same reference/idempotency key on the next scheduled run.
-        uncertain += 1;
-        console.error("Flutterwave v4 subscription renewal needs reconciliation", subscription.id, error);
-      }
-    }
-    results["subscriptionRenewals"] = { due: dueSubscriptions?.length ?? 0, renewed, needsPayment, uncertain };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Subscription renewal processing failed.";
-    results["subscriptionRenewals"] = { status: "degraded", error: message };
-    console.error("Kaliza subscription renewal processing failed", error);
   }
 
   try {
