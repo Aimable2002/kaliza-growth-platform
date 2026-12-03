@@ -6,7 +6,6 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
-  createFlutterwaveRecurringCharge,
   verifyFlutterwaveOrder,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
