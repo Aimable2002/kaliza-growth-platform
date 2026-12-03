@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
 import { setActiveBusiness, businessesQuery } from "@/lib/business";
 import { seedBusinessKnowledge } from "@/lib/onboarding-memory.functions";
+import { toMinorUnits } from "@/lib/finance";
 
 export const Route = createFileRoute("/app/onboarding")({
   head: () => ({
@@ -197,8 +198,8 @@ function Onboarding() {
         if (precision === null || !Number.isInteger(precision) || precision < 0 || precision > 4)
           throw new Error("The platform currency settings are unavailable. Try again later.");
         const amount = Number(initial_budget);
-        budget = Math.round(amount * 10 ** precision);
-        if (!Number.isSafeInteger(budget) || !Number.isFinite(amount) || amount < 0)
+        budget = toMinorUnits(amount, precision);
+        if (!Number.isSafeInteger(budget))
           throw new Error("Enter a valid advertising budget.");
       }
       const { data, error } = await supabase
