@@ -16,17 +16,17 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAgentRouteImport } from './routes/app.agent'
+import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppBusinessRouteImport } from './routes/app.business'
 import { Route as AppCampaignsRouteImport } from './routes/app.campaigns'
+import { Route as AppCreativesRouteImport } from './routes/app.creatives'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppWalletRouteImport } from './routes/app.wallet'
-import { Route as AppAdminRouteImport } from './routes/app.admin'
-import { Route as AppBillingRouteImport } from './routes/app.billing'
-import { Route as AppCreativesRouteImport } from './routes/app.creatives'
-import { Route as FlutterwaveWebhookRouteImport } from './routes/api.webhooks.flutterwave'
+import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api.webhooks.flutterwave'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,9 +63,19 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAgentRoute = AppAgentRouteImport.update({
   id: '/agent',
   path: '/agent',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBusinessRoute = AppBusinessRouteImport.update({
@@ -76,6 +86,11 @@ const AppBusinessRoute = AppBusinessRouteImport.update({
 const AppCampaignsRoute = AppCampaignsRouteImport.update({
   id: '/campaigns',
   path: '/campaigns',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCreativesRoute = AppCreativesRouteImport.update({
+  id: '/creatives',
+  path: '/creatives',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -93,30 +108,15 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppCreativesRoute = AppCreativesRouteImport.update({
-  id: '/creatives',
-  path: '/creatives',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBillingRoute = AppBillingRouteImport.update({
-  id: '/billing',
-  path: '/billing',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AppRoute,
-} as any)
-const FlutterwaveWebhookRoute = FlutterwaveWebhookRouteImport.update({
-  id: '/api/webhooks/flutterwave',
-  path: '/api/webhooks/flutterwave',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AppWalletRoute = AppWalletRouteImport.update({
   id: '/wallet',
   path: '/wallet',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
+  id: '/api/webhooks/flutterwave',
+  path: '/api/webhooks/flutterwave',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -126,18 +126,18 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/app/admin': typeof AppAdminRoute
   '/app/agent': typeof AppAgentRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
+  '/app/creatives': typeof AppCreativesRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
-  '/app/admin': typeof AppAdminRoute
-  '/app/billing': typeof AppBillingRoute
-  '/app/creatives': typeof AppCreativesRoute
-  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -145,18 +145,18 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/app/admin': typeof AppAdminRoute
   '/app/agent': typeof AppAgentRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
+  '/app/creatives': typeof AppCreativesRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
-  '/app/admin': typeof AppAdminRoute
-  '/app/billing': typeof AppBillingRoute
-  '/app/creatives': typeof AppCreativesRoute
-  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app': typeof AppIndexRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -166,18 +166,18 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/app/admin': typeof AppAdminRoute
   '/app/agent': typeof AppAgentRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
+  '/app/creatives': typeof AppCreativesRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/wallet': typeof AppWalletRoute
-  '/app/admin': typeof AppAdminRoute
-  '/app/billing': typeof AppBillingRoute
-  '/app/creatives': typeof AppCreativesRoute
-  '/api/webhooks/flutterwave': typeof FlutterwaveWebhookRoute
   '/app/': typeof AppIndexRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -188,18 +188,18 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/reset-password'
+    | '/app/admin'
     | '/app/agent'
+    | '/app/billing'
     | '/app/business'
     | '/app/campaigns'
+    | '/app/creatives'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
     | '/app/wallet'
-    | '/app/admin'
-    | '/app/billing'
-    | '/app/creatives'
-    | '/api/webhooks/flutterwave'
     | '/app/'
+    | '/api/webhooks/flutterwave'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -207,18 +207,18 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/reset-password'
+    | '/app/admin'
     | '/app/agent'
+    | '/app/billing'
     | '/app/business'
     | '/app/campaigns'
+    | '/app/creatives'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
     | '/app/wallet'
-    | '/app/admin'
-    | '/app/billing'
-    | '/app/creatives'
-    | '/api/webhooks/flutterwave'
     | '/app'
+    | '/api/webhooks/flutterwave'
   id:
     | '__root__'
     | '/'
@@ -227,18 +227,18 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/reset-password'
+    | '/app/admin'
     | '/app/agent'
+    | '/app/billing'
     | '/app/business'
     | '/app/campaigns'
+    | '/app/creatives'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
     | '/app/wallet'
-    | '/app/admin'
-    | '/app/billing'
-    | '/app/creatives'
-    | '/api/webhooks/flutterwave'
     | '/app/'
+    | '/api/webhooks/flutterwave'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -248,7 +248,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
-  FlutterwaveWebhookRoute: typeof FlutterwaveWebhookRoute
+  ApiWebhooksFlutterwaveRoute: typeof ApiWebhooksFlutterwaveRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -302,11 +302,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/admin': {
+      id: '/app/admin'
+      path: '/admin'
+      fullPath: '/app/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/agent': {
       id: '/app/agent'
       path: '/agent'
       fullPath: '/app/agent'
       preLoaderRoute: typeof AppAgentRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/billing': {
+      id: '/app/billing'
+      path: '/billing'
+      fullPath: '/app/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/business': {
@@ -321,6 +335,13 @@ declare module '@tanstack/react-router' {
       path: '/campaigns'
       fullPath: '/app/campaigns'
       preLoaderRoute: typeof AppCampaignsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/creatives': {
+      id: '/app/creatives'
+      path: '/creatives'
+      fullPath: '/app/creatives'
+      preLoaderRoute: typeof AppCreativesRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/notifications': {
@@ -351,62 +372,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWalletRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/admin': {
-      id: '/app/admin'
-      path: '/admin'
-      fullPath: '/app/admin'
-      preLoaderRoute: typeof AppAdminRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/billing': {
-      id: '/app/billing'
-      path: '/billing'
-      fullPath: '/app/billing'
-      preLoaderRoute: typeof AppBillingRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/creatives': {
-      id: '/app/creatives'
-      path: '/creatives'
-      fullPath: '/app/creatives'
-      preLoaderRoute: typeof AppCreativesRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/api/webhooks/flutterwave': {
       id: '/api/webhooks/flutterwave'
       path: '/api/webhooks/flutterwave'
       fullPath: '/api/webhooks/flutterwave'
-      preLoaderRoute: typeof FlutterwaveWebhookRouteImport
+      preLoaderRoute: typeof ApiWebhooksFlutterwaveRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 interface AppRouteChildren {
+  AppAdminRoute: typeof AppAdminRoute
   AppAgentRoute: typeof AppAgentRoute
+  AppBillingRoute: typeof AppBillingRoute
   AppBusinessRoute: typeof AppBusinessRoute
   AppCampaignsRoute: typeof AppCampaignsRoute
+  AppCreativesRoute: typeof AppCreativesRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppWalletRoute: typeof AppWalletRoute
-  AppAdminRoute: typeof AppAdminRoute
-  AppBillingRoute: typeof AppBillingRoute
-  AppCreativesRoute: typeof AppCreativesRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAdminRoute: AppAdminRoute,
   AppAgentRoute: AppAgentRoute,
+  AppBillingRoute: AppBillingRoute,
   AppBusinessRoute: AppBusinessRoute,
   AppCampaignsRoute: AppCampaignsRoute,
+  AppCreativesRoute: AppCreativesRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppWalletRoute: AppWalletRoute,
-  AppAdminRoute: AppAdminRoute,
-  AppBillingRoute: AppBillingRoute,
-  AppCreativesRoute: AppCreativesRoute,
   AppIndexRoute: AppIndexRoute,
 }
 
@@ -419,7 +419,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
-  FlutterwaveWebhookRoute: FlutterwaveWebhookRoute,
+  ApiWebhooksFlutterwaveRoute: ApiWebhooksFlutterwaveRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
