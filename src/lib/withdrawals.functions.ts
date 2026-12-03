@@ -139,6 +139,9 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
         admin_note: failures.length
           ? "One or more campaigns need pause or reservation reconciliation. Marketing remains frozen; reconcile provider state and delayed Meta spend before approval."
           : "Meta pause requests were confirmed. Reconcile delayed Meta spend and verify recoverable funds before approval.",
+        customer_message: failures.length
+          ? "Your marketing is paused while Kaliza confirms every campaign has stopped and reconciles the recoverable balance."
+          : "Your marketing is paused. Kaliza is reconciling delayed advertising spend before your withdrawal can be approved.",
       })
       .eq("id", withdrawalId)
       .eq("status", "reconciling");
@@ -215,6 +218,17 @@ export const adminWithdrawalAction = createServerFn({ method: "POST" })
         ],
       } as const;
       const [title, body] = messages[data.action];
+      const customerMessages = {
+        resolve: "Withdrawal reconciliation is complete. Your request is ready for administrator approval.",
+        approve: "Your withdrawal has been approved and is awaiting manual payout.",
+        processing: "Your approved withdrawal is being processed.",
+        reject: "Your withdrawal was declined and the frozen amount was returned to your advertising wallet. Marketing remains paused.",
+        paid: "Your withdrawal payout has been confirmed. Marketing remains paused and will not restart automatically.",
+      } as const;
+      await admin
+        .from("withdrawal_requests")
+        .update({ customer_message: customerMessages[data.action] })
+        .eq("id", data.withdrawalId);
       await notifyKalizaUser({
         admin,
         userId: withdrawal.user_id,
