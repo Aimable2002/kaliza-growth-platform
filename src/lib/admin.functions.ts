@@ -53,7 +53,7 @@ export const getAdminOperations = createServerFn({ method: "POST" })
           .limit(20),
         admin
           .from("withdrawal_requests")
-          .select("id,business_id,user_id,requested_minor,currency,status,requested_at,admin_note")
+          .select("id,business_id,user_id,requested_minor,approved_minor,currency,status,requested_at,admin_note,payout_reference,customer_message,businesses(name)")
           .in("status", ["reconciling", "requested", "approved", "processing"])
           .order("requested_at", { ascending: true })
           .limit(50),
