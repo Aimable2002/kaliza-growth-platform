@@ -34,7 +34,6 @@ const paymentSchema = z.object({
     .optional(),
   packageId: z.string().uuid().optional(),
   planId: z.string().uuid().optional(),
-  recurringConsent: z.boolean().optional(),
   customer: customerSchema,
 });
 const verifySchema = z.object({
@@ -98,70 +97,28 @@ async function notifyPayment(
 async function attachProviderSubscription(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
-  payload: unknown,
 ) {
   if (intent["purpose"] !== "subscription" || typeof intent["subscription_plan_id"] !== "string")
     return false;
   const { data: profile } = await admin.auth.admin.getUserById(String(intent["user_id"]));
-  const email = profile.user?.email;
   const { data: plan } = await admin
     .from("subscription_plans")
     .select("id,currency_precision")
     .eq("id", intent["subscription_plan_id"])
     .maybeSingle();
   if (!plan) return false;
-  const order = getValue(payload, "data") ?? payload;
-  const method = getValue(order, "payment_method_details");
-  const card = getValue(method, "card");
-  const cof = getValue(card, "cof");
-  const paymentMethodId = getValue(method, "id");
-  const customerId = getValue(method, "customer_id") ?? getValue(order, "customer_id");
-  const cofEnabled = getValue(cof, "enabled") === true;
-  const { data: subscription } = await admin
-    .from("subscriptions")
-    .select("id")
-    .eq("user_id", String(intent["user_id"]))
-    .eq("plan_id", String(plan.id))
-    .eq("status", "active")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!subscription) return false;
   await admin
     .from("subscriptions")
     .update({
-      customer_email: email ?? null,
+      customer_email: profile.user?.email ?? null,
       currency: String(intent["currency"]),
       amount_minor: Number(intent["amount_minor"]),
       currency_precision: Number(intent["currency_precision"] ?? plan.currency_precision ?? 2),
-      cancel_at_period_end: !(cofEnabled && typeof paymentMethodId === "string" && typeof customerId === "string"),
+      cancel_at_period_end: true,
     })
-    .eq("id", subscription.id);
-  if (cofEnabled && typeof paymentMethodId === "string" && typeof customerId === "string") {
-    const { error } = await admin.from("subscription_payment_methods").upsert({
-      subscription_id: subscription.id,
-      user_id: String(intent["user_id"]),
-      provider: "flutterwave",
-      provider_customer_id: customerId,
-      provider_payment_method_id: paymentMethodId,
-      agreement_id: typeof getValue(cof, "agreement_id") === "string" ? getValue(cof, "agreement_id") : null,
-      card_network: typeof getValue(card, "network") === "string" ? getValue(card, "network") : null,
-      card_last4: typeof getValue(card, "last4") === "string" ? getValue(card, "last4") : null,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "subscription_id" });
-    if (error) throw new Error("The subscription is active, but its recurring payment method could not be saved. Reconcile before renewal.");
-    return true;
-  }
-  await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
-  if (process.env["FLUTTERWAVE_COF_ENABLED"] === "true") {
-    await admin.from("integration_health").upsert({
-      provider: "flutterwave",
-      status: "degraded",
-      last_checked_at: new Date().toISOString(),
-      last_error_code: "card_on_file_not_returned",
-      metadata: { message: "Flutterwave did not return an enabled card-on-file payment method for the subscription." },
-    });
-  }
+    .eq("user_id", String(intent["user_id"]))
+    .eq("plan_id", String(plan.id))
+    .eq("status", "active");
   return false;
 }
 
@@ -180,7 +137,7 @@ async function completeVerifiedIntent(
     throw new Error(
       "Payment was verified but account allocation needs reconciliation. Contact support.",
     );
-  const subscriptionAutoRenewal = await attachProviderSubscription(admin, intent, payload);
+  const subscriptionAutoRenewal = await attachProviderSubscription(admin, intent);
   await notifyPayment(admin, intent, subscriptionAutoRenewal);
   await recordFlutterwaveHealth(admin, "healthy");
 }
@@ -303,8 +260,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           email: customer.email,
           redirectUrl,
           paymentMethod: "card",
-          saveForRecurring: data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
-          ...(data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true" && planId ? { agreementId: `KZ-${paymentIntentId.replace(/-/g, "").slice(0, 24)}` } : {}),
           customer: data.customer,
         });
       } catch (error) {
@@ -462,8 +417,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         email: customer.email,
         redirectUrl,
         paymentMethod: "card",
-        saveForRecurring: data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
-        ...(data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true" && planId ? { agreementId: `KZ-${intent.id.replace(/-/g, "").slice(0, 24)}` } : {}),
         customer: data.customer,
       });
       if (!order.checkoutUrl) throw new Error("Flutterwave did not return a hosted checkout URL.");
@@ -571,7 +524,6 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (error || !subscription) throw new Error("No active subscription was found.");
-    await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
     const { error: updateError } = await admin.rpc("kaliza_set_subscription_status", {
       p_subscription_id: subscription.id,
       p_status: "cancelled",
