@@ -24,6 +24,7 @@ const allMigrations = [
   "0017_platform_config_column_security.sql",
   "0018_low_balance_campaign_enforcement.sql",
   "0019_wallet_summary_rpc.sql",
+  "0020_wallet_summary_admin_access.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -157,6 +158,11 @@ describe("operations migration contract", () => {
     const campaigns = readFileSync(resolve(process.cwd(), "src/lib/campaigns.functions.ts"), "utf8");
     expect(walletMigration).toContain("auth.uid()");
     expect(walletMigration).toContain("public.has_role(v_user_id,'admin')");
+    const adminAccessMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0020_wallet_summary_admin_access.sql"),
+      "utf8",
+    );
+    expect(adminAccessMigration).toContain("session_user <> 'postgres'");
     expect(walletMigration).toContain("remaining_minor");
     expect(walletMigration).toContain("grant execute on function public.kaliza_get_wallet_summary(uuid) to authenticated,service_role");
     expect(business).toContain('.rpc("kaliza_get_wallet_summary"');
