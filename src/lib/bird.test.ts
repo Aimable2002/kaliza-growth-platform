@@ -23,7 +23,7 @@ describe("Bird API-key integration", () => {
     vi.stubEnv("BIRD_API_KEY", "bk_eu1_test-key");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(checkBirdVerification("+250788123456", "123456")).resolves.toMatchObject({ success: true });
+    await expect(checkBirdVerification("+250788123456", "123456", "challenge-123")).resolves.toMatchObject({ success: true });
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://eu1.platform.bird.com/v1/verify/verifications/check");
   });
 
