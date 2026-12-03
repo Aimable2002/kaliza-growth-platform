@@ -57,6 +57,7 @@ export async function runMetaTool(
 ) {
   const allowed = new Set([
     "meta_ads_list_accounts",
+    "meta_ads_list_promotable_pages",
     "meta_ads_list_campaigns",
     "meta_ads_get_insights",
     "meta_ads_get_campaign",
