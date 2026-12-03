@@ -304,3 +304,17 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
     });
     return { ok: true as const };
   });
+
+
+export const getAdminPlatformConfig = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const { data: config, error } = await admin
+      .from("platform_config")
+      .select("*")
+      .eq("id", true)
+      .single();
+    if (error || !config) throw new Error("Platform configuration could not be loaded.");
+    return config;
+  });
