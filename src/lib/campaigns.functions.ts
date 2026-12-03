@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
@@ -11,6 +12,7 @@ import {
 } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
+import { summariseLedger } from "./finance";
 
 const authSchema = z.object({ accessToken: z.string().min(20), businessId: z.string().uuid() });
 const createSchema = authSchema
@@ -1637,3 +1639,286 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
       );
     }
   });
+
+
+/**
+ * Enforce the configured minimum unreserved advertising balance.
+ * Campaigns paused by this policy are the only campaigns eligible for automatic
+ * resume; owner/admin pauses and unrelated provider pauses are never overridden.
+ */
+export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof getAdminClient>) {
+  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
+    return { paused: 0, resumed: 0, needsAttention: 0, skipped: true as const };
+
+  const { data: config, error: configError } = await admin
+    .from("platform_config")
+    .select("meta_execution_enabled,min_active_balance_minor")
+    .eq("id", true)
+    .single();
+  if (configError || !config)
+    throw new Error("Minimum advertising balance policy could not be loaded.");
+  if (!config.meta_execution_enabled)
+    return { paused: 0, resumed: 0, needsAttention: 0, skipped: true as const };
+
+  const threshold = Number(config.min_active_balance_minor);
+  if (!Number.isSafeInteger(threshold) || threshold < 0)
+    throw new Error("Minimum advertising balance policy is invalid.");
+
+  const { data: businesses, error: businessesError } = await admin
+    .from("businesses")
+    .select("id,owner_id,marketing_status")
+    .in("marketing_status", ["active", "low_balance"]);
+  if (businessesError) throw new Error("Businesses could not be checked for low balances.");
+
+  let paused = 0;
+  let resumed = 0;
+  let needsAttention = 0;
+
+  for (const business of businesses ?? []) {
+    const readLedger = async () => {
+      const { data, error } = await admin
+        .from("ledger_entries")
+        .select("entry_type,amount_minor")
+        .eq("business_id", business.id);
+      if (error) throw new Error("Advertising ledger could not be reconciled.");
+      return summariseLedger(data ?? []).remainingMinor;
+    };
+
+    let available = await readLedger();
+    let marketingStatus = business.marketing_status;
+
+    if (available < threshold && marketingStatus === "active") {
+      const { data: activeCampaigns, error: campaignsError } = await admin
+        .from("campaigns")
+        .select("id,created_by,provider_campaign_id,manually_paused,updated_at")
+        .eq("business_id", business.id)
+        .eq("status", "active");
+      if (campaignsError) {
+        needsAttention++;
+        continue;
+      }
+
+      let pauseFailed = false;
+      for (const campaign of activeCampaigns ?? []) {
+        try {
+          if (!campaign.provider_campaign_id)
+            throw new Error("An active campaign has no confirmed Meta campaign ID.");
+          await runMetaTool(
+            "meta_ads_set_campaign_status",
+            {
+              accountId: centralMetaAccountId(),
+              campaignId: campaign.provider_campaign_id,
+              status: "PAUSED",
+            },
+            "campaign:" +
+              campaign.id +
+              ":low-balance:" +
+              String(campaign.updated_at ?? "initial"),
+          );
+          const { error: updateError } = await admin
+            .from("campaigns")
+            .update({
+              status: "paused",
+              pause_reason: "low_balance",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", campaign.id)
+            .eq("status", "active");
+          if (updateError)
+            throw new Error("Meta paused the campaign but Kaliza could not persist its state.");
+          const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+            p_campaign_id: campaign.id,
+            p_reason: "Unused campaign allocation released after minimum advertising balance breach",
+          });
+          if (releaseError)
+            throw new Error("Campaign paused but its unused reservation needs reconciliation.");
+
+          paused++;
+          await notifyKalizaUser({
+            admin,
+            userId: campaign.created_by,
+            businessId: business.id,
+            category: "campaign",
+            title: "Campaign paused — low advertising balance",
+            body: "Kaliza paused this campaign because the available advertising balance fell below the configured minimum. Its unused reserved budget was returned to your wallet.",
+            idempotencyKey: "campaign:" + campaign.id + ":low-balance-paused",
+          });
+        } catch (error) {
+          pauseFailed = true;
+          needsAttention++;
+          await admin
+            .from("campaigns")
+            .update({
+              pause_reason: "provider_pause_pending",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", campaign.id);
+          await admin
+            .from("businesses")
+            .update({ marketing_status: "provider_pause_pending", updated_at: new Date().toISOString() })
+            .eq("id", business.id);
+          console.error("Low-balance campaign pause needs reconciliation", campaign.id, error);
+        }
+      }
+
+      if (pauseFailed) {
+        marketingStatus = "provider_pause_pending";
+      } else {
+        available = await readLedger();
+        marketingStatus = available < threshold ? "low_balance" : "active";
+        const { error: statusError } = await admin
+          .from("businesses")
+          .update({ marketing_status: marketingStatus, updated_at: new Date().toISOString() })
+          .eq("id", business.id)
+          .eq("marketing_status", "active");
+        if (statusError) {
+          needsAttention++;
+          continue;
+        }
+        if (available < threshold)
+          await notifyLowAdvertisingBalance(admin, business.id, business.owner_id);
+      }
+    } else if (marketingStatus === "low_balance" && available >= threshold) {
+      const { error: activateError } = await admin
+        .from("businesses")
+        .update({ marketing_status: "active", updated_at: new Date().toISOString() })
+        .eq("id", business.id)
+        .eq("marketing_status", "low_balance");
+      if (activateError) {
+        needsAttention++;
+        continue;
+      }
+      marketingStatus = "active";
+    }
+
+    // Also retry campaigns that could not be resumed on an earlier maintenance
+    // pass, even if releasing a reservation already restored the free balance.
+    if (marketingStatus !== "active" || available < threshold) continue;
+    const { data: eligibleCampaigns, error: eligibleError } = await admin
+      .from("campaigns")
+      .select("id,created_by,provider_campaign_id,budget_minor,manually_paused")
+      .eq("business_id", business.id)
+      .eq("status", "paused")
+      .eq("pause_reason", "low_balance")
+      .eq("manually_paused", false)
+      .not("provider_campaign_id", "is", null);
+    if (eligibleError) {
+      needsAttention++;
+      continue;
+    }
+
+    for (const campaign of eligibleCampaigns ?? []) {
+      const { data: performance, error: performanceError } = await admin
+        .from("campaign_performance")
+        .select("spend_minor")
+        .eq("campaign_id", campaign.id);
+      if (performanceError) {
+        needsAttention++;
+        continue;
+      }
+      const spent = (performance ?? []).reduce(
+        (sum, row) => sum + Number(row.spend_minor ?? 0),
+        0,
+      );
+      const remainingBudget = Number(campaign.budget_minor) - spent;
+      if (!Number.isSafeInteger(remainingBudget) || remainingBudget <= 0) {
+        await admin
+          .from("campaigns")
+          .update({
+            status: "completed",
+            pause_reason: "budget_exhausted",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", campaign.id)
+          .eq("status", "paused");
+        continue;
+      }
+
+      const requestId = randomUUID();
+      const { error: reserveError } = await admin.rpc("kaliza_reserve_campaign_resume", {
+        p_user_id: business.owner_id,
+        p_business_id: business.id,
+        p_campaign_id: campaign.id,
+        p_request_id: requestId,
+        p_budget_minor: remainingBudget,
+      });
+      if (reserveError) continue;
+
+      try {
+        await runMetaTool(
+          "meta_ads_set_campaign_status",
+          {
+            accountId: centralMetaAccountId(),
+            campaignId: campaign.provider_campaign_id,
+            status: "ACTIVE",
+          },
+          "campaign:" + campaign.id + ":low-balance-resume:" + requestId,
+        );
+        const { error: updateError } = await admin
+          .from("campaigns")
+          .update({
+            status: "active",
+            pause_reason: null,
+            manually_paused: false,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", campaign.id)
+          .eq("status", "paused")
+          .eq("pause_reason", "low_balance");
+        if (updateError)
+          throw new Error("Meta resumed the campaign but Kaliza could not persist its state.");
+        resumed++;
+        await notifyKalizaUser({
+          admin,
+          userId: campaign.created_by,
+          businessId: business.id,
+          category: "campaign",
+          title: "Campaign resumed",
+          body: "Your advertising balance is back above the minimum. This campaign was resumed with its remaining budget re-reserved.",
+          idempotencyKey: "campaign:" + campaign.id + ":low-balance-resumed:" + requestId,
+        });
+      } catch (error) {
+        let providerPauseConfirmed = false;
+        try {
+          await runMetaTool(
+            "meta_ads_set_campaign_status",
+            {
+              accountId: centralMetaAccountId(),
+              campaignId: campaign.provider_campaign_id,
+              status: "PAUSED",
+            },
+            "campaign:" + campaign.id + ":low-balance-resume-rollback:" + requestId,
+          );
+          providerPauseConfirmed = true;
+        } catch (rollbackError) {
+          console.error("Low-balance resume rollback needs reconciliation", campaign.id, rollbackError);
+        }
+
+        if (providerPauseConfirmed) {
+          const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+            p_campaign_id: campaign.id,
+            p_reason: "Automatic low-balance resume rolled back; unused reservation released",
+          });
+          if (releaseError) providerPauseConfirmed = false;
+        }
+        if (!providerPauseConfirmed) {
+          needsAttention++;
+          await admin
+            .from("campaigns")
+            .update({
+              pause_reason: "provider_pause_pending",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", campaign.id);
+          await admin
+            .from("businesses")
+            .update({ marketing_status: "provider_pause_pending", updated_at: new Date().toISOString() })
+            .eq("id", business.id);
+        }
+        console.error("Automatic low-balance campaign resume failed", campaign.id, error);
+      }
+    }
+  }
+
+  return { paused, resumed, needsAttention, skipped: false as const };
+}
