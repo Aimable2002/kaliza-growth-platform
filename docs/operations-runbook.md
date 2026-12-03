@@ -41,6 +41,8 @@ Apply migrations in numeric order:
 - `db/migrations/0026_customer_write_privilege_hardening.sql`
 - `db/migrations/0027_customer_read_column_security.sql`
 - `db/migrations/0028_wallet_summary_effective_role_guard.sql`
+- `db/migrations/0029_withdrawal_action_validation.sql`
+- `db/migrations/0030_withdrawal_request_idempotency_fix.sql
 
 The connected project has the baseline objects from `0001_core.sql` (roles, platform configuration, businesses, deposits and immutable ledger), but Supabase migration history begins at `0002`; the baseline migration is not recorded in that history. Do not blindly rerun `0001_core.sql` against this live project because it creates types, tables and triggers without `if not exists`. Its core objects and immutability/auth triggers were checked directly.
 
@@ -125,11 +127,12 @@ Before production enablement:
 4. Apply and verify all Supabase migrations.
 5. Test signup, email confirmation, login, recovery and business switching.
 6. Run `db/tests/tenant_isolation.sql` in the Supabase SQL editor to verify that two unrelated businesses cannot see each other's conversations, knowledge or uploaded artifact records and that wallet aggregation denies cross-business access.
-7. Test AI credit reservation, insufficient balance, settlement, failure release and replay/idempotency.
-8. Test Flutterwave checkout and verified webhook replay.
-9. Test Meta campaign launch, pause, delayed spend reconciliation and withdrawal freeze.
-10. Test Bird phone verification and preference-aware notifications.
-11. Test image generation, asynchronous video completion and creative-library access.
-12. Confirm no feature gate is enabled while its required external configuration or migration is missing.
+7. Run `db/tests/withdrawal_lifecycle.sql` to verify withdrawal request replay, ledger freeze idempotency, required reconciliation notes, required payout references, terminal state protection and no automatic marketing restart.
+8. Test AI credit reservation, insufficient balance, settlement, failure release and replay/idempotency.
+9. Test Flutterwave checkout and verified webhook replay.
+10. Test Meta campaign launch, pause, delayed spend reconciliation and withdrawal freeze.
+11. Test Bird phone verification and preference-aware notifications.
+12. Test image generation, asynchronous video completion and creative-library access.
+13. Confirm no feature gate is enabled while its required external configuration or migration is missing.
 
 A green local build does not prove provider credentials, Supabase migrations, Netlify schedules or live external workflows are working.
