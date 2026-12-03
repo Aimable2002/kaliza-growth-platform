@@ -126,7 +126,7 @@ function WalletPage() {
           .limit(20),
         supabase
           .from("withdrawal_requests")
-          .select("id,requested_minor,currency,status,requested_at,admin_note")
+          .select("id,requested_minor,currency,status,requested_at,customer_message")
           .eq("business_id", active.id)
           .order("requested_at", { ascending: false })
           .limit(20),
@@ -689,7 +689,7 @@ function WalletPage() {
                       <p className="text-xs text-muted-foreground">
                         {new Date(item.requested_at).toLocaleString()}
                       </p>
-                      {item.admin_note && (
+                      {item.customer_message && (
                         <p className="text-xs text-muted-foreground">{item.admin_note}</p>
                       )}
                     </li>
