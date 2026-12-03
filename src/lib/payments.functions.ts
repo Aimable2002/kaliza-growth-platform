@@ -34,6 +34,7 @@ const paymentSchema = z.object({
     .optional(),
   packageId: z.string().uuid().optional(),
   planId: z.string().uuid().optional(),
+  recurringConsent: z.boolean().optional(),
   customer: customerSchema,
 });
 const verifySchema = z.object({
@@ -302,8 +303,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           email: customer.email,
           redirectUrl,
           paymentMethod: "card",
-          saveForRecurring: data.purpose === "subscription" && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
-          ...(data.purpose === "subscription" && planId ? { agreementId: `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}` } : {}),
+          saveForRecurring: data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true",
+          ...(data.purpose === "subscription" && data.recurringConsent === true && process.env["FLUTTERWAVE_COF_ENABLED"] === "true" && planId ? { agreementId: `KZ-${user.id.replace(/-/g, "").slice(0, 12)}-${planId.replace(/-/g, "").slice(0, 12)}` } : {}),
           customer: data.customer,
         });
       } catch (error) {
