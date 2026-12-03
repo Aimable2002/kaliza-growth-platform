@@ -44,7 +44,7 @@ export default async function processAgentTask(request: Request) {
           updated_at: completedAt,
         })
         .eq("id", payload.requestId)
-        .eq("status", "processing");
+        .in("status", ["queued", "processing"]);
       if (error) {
         console.error("Could not persist failed agent task state", {
           requestId: payload.requestId,
@@ -69,7 +69,7 @@ export default async function processAgentTask(request: Request) {
         updated_at: completedAt,
       })
       .eq("id", payload.requestId)
-      .eq("status", "processing");
+      .in("status", ["queued", "processing"]);
     if (taskUpdateError) {
       console.error("Could not persist agent reconciliation state", {
         requestId: payload.requestId,
