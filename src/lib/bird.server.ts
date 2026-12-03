@@ -43,14 +43,45 @@ export async function checkBirdVerification(to: string, code: string, challengeI
   );
 }
 
-/** Sends one transactional SMS. An approved sender is required for free-form messages. */
+
+let cachedMessagingProfile: { id: string; expiresAt: number } | null = null;
+
+async function getBirdMessagingProfileId() {
+  if (cachedMessagingProfile && cachedMessagingProfile.expiresAt > Date.now()) return cachedMessagingProfile.id;
+  const response = await fetch(`${birdBaseUrl()}/v1/sms/messaging-profiles?limit=50`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${requiredEnv("BIRD_API_KEY")}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    if (response.status === 403)
+      throw new Error("Bird API key needs sms_management read access to discover the workspace's default SMS messaging profile.");
+    throw new Error(`Bird could not list SMS messaging profiles (${response.status}).`);
+  }
+  const payload = await response.json() as { data?: Array<Record<string, unknown>> };
+  const profiles = (payload.data ?? []).filter((profile) => Array.isArray(profile["senders"]) && (profile["senders"] as unknown[]).length > 0);
+  const named = profiles.filter((profile) => ["kaliza", "default", "notifications"].includes(String(profile["name"] ?? "").toLowerCase()));
+  const transactional = profiles.filter((profile) => profile["default_category"] === "transactional");
+  const candidates = named.length === 1 ? named : transactional.length === 1 ? transactional : profiles.length === 1 ? profiles : [];
+  if (candidates.length !== 1 || typeof candidates[0]?.["id"] !== "string")
+    throw new Error("Create one Bird SMS messaging profile with an approved sender and transactional default; Kaliza will discover it automatically, so no profile ID is needed.");
+  const id = candidates[0]["id"] as string;
+  cachedMessagingProfile = { id, expiresAt: Date.now() + 5 * 60_000 };
+  return id;
+}
+
+/** Sends one transactional SMS using a configured sender or an auto-discovered Bird messaging profile. */
 export async function sendBirdSms(input: { to: string; body: string; idempotencyKey: string }) {
   const originator = process.env["BIRD_SMS_ORIGINATOR"]?.trim();
-  if (!originator)
-    throw new Error("Bird accepted API-key-only OTP verification. Configure an approved Bird SMS sender before enabling custom SMS notifications.");
+  const profileId = originator ? undefined : await getBirdMessagingProfileId();
   return birdRequest<Record<string, unknown>>(
     "/v1/sms/messages",
-    { to: input.to, from: originator, text: input.body, category: "transactional" },
+    {
+      to: input.to,
+      text: input.body,
+      category: "transactional",
+      ...(originator ? { from: originator } : { messaging_profile_id: profileId }),
+    },
     input.idempotencyKey,
   );
 }
