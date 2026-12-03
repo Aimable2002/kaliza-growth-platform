@@ -6,10 +6,9 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
-  createFlutterwaveSubscriptionCheckout,
+  createFlutterwaveRecurringCharge,
   verifyFlutterwaveOrder,
   verifyFlutterwaveV3Transaction,
-  listFlutterwaveSubscriptions,
   cancelFlutterwaveSubscription,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
@@ -67,6 +66,7 @@ function getValue(value: unknown, key: string) {
 async function notifyPayment(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
+  subscriptionAutoRenewal = false,
 ) {
   const purpose = String(intent["purpose"]);
   const copy =
@@ -82,7 +82,9 @@ async function notifyPayment(
           }
         : {
             title: "Subscription activated",
-            body: "Flutterwave confirmed your subscription payment. Your plan allowance is now active.",
+            body: subscriptionAutoRenewal
+            ? "Flutterwave confirmed your subscription payment and recurring card renewal is configured."
+            : "Flutterwave confirmed your subscription payment. Your plan is active for the current billing period; automatic renewal is not configured, so renew before it ends.",
           };
   await notifyKalizaUser({
     admin,
@@ -98,63 +100,71 @@ async function notifyPayment(
 async function attachProviderSubscription(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
+  payload: unknown,
 ) {
   if (intent["purpose"] !== "subscription" || typeof intent["subscription_plan_id"] !== "string")
-    return;
+    return false;
   const { data: profile } = await admin.auth.admin.getUserById(String(intent["user_id"]));
   const email = profile.user?.email;
-  if (!email) return;
   const { data: plan } = await admin
     .from("subscription_plans")
-    .select("id,flutterwave_plan_id,currency_precision")
+    .select("id,currency_precision")
     .eq("id", intent["subscription_plan_id"])
     .maybeSingle();
-  if (!plan?.flutterwave_plan_id) return;
+  if (!plan) return false;
+  const order = getValue(payload, "data") ?? payload;
+  const method = getValue(order, "payment_method_details");
+  const card = getValue(method, "card");
+  const cof = getValue(card, "cof");
+  const paymentMethodId = getValue(method, "id");
+  const customerId = getValue(method, "customer_id") ?? getValue(order, "customer_id");
+  const cofEnabled = getValue(cof, "enabled") === true;
+  const { data: subscription } = await admin
+    .from("subscriptions")
+    .select("id")
+    .eq("user_id", String(intent["user_id"]))
+    .eq("plan_id", String(plan.id))
+    .eq("status", "active")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!subscription) return false;
   await admin
     .from("subscriptions")
     .update({
-      provider_plan_id: String(plan.flutterwave_plan_id),
-      customer_email: email,
+      customer_email: email ?? null,
       currency: String(intent["currency"]),
       amount_minor: Number(intent["amount_minor"]),
       currency_precision: Number(intent["currency_precision"] ?? plan.currency_precision ?? 2),
+      cancel_at_period_end: !(cofEnabled && typeof paymentMethodId === "string" && typeof customerId === "string"),
     })
-    .eq("user_id", String(intent["user_id"]))
-    .eq("plan_id", String(plan.id))
-    .eq("status", "active");
-  try {
-    const subscriptions = await listFlutterwaveSubscriptions(
-      email,
-      String(plan.flutterwave_plan_id),
-    );
-    const active = subscriptions.find(
-      (s) =>
-        String(s["status"]).toLowerCase() === "active" &&
-        String(s["plan"]) === String(plan.flutterwave_plan_id),
-    );
-    if (!active?.["id"]) return;
-    await admin
-      .from("subscriptions")
-      .update({
-        provider_subscription_id: String(active["id"]),
-        provider_plan_id: String(plan.flutterwave_plan_id),
-        customer_email: email,
-        currency: String(intent["currency"]),
-        amount_minor: Number(intent["amount_minor"]),
-        currency_precision: Number(intent["currency_precision"] ?? plan.currency_precision ?? 2),
-      })
-      .eq("user_id", String(intent["user_id"]))
-      .eq("plan_id", String(plan.id))
-      .eq("status", "active");
-  } catch (error) {
-    console.error("Could not link Flutterwave recurring subscription", error);
+    .eq("id", subscription.id);
+  if (cofEnabled && typeof paymentMethodId === "string" && typeof customerId === "string") {
+    const { error } = await admin.from("subscription_payment_methods").upsert({
+      subscription_id: subscription.id,
+      user_id: String(intent["user_id"]),
+      provider: "flutterwave",
+      provider_customer_id: customerId,
+      provider_payment_method_id: paymentMethodId,
+      agreement_id: typeof getValue(cof, "agreement_id") === "string" ? getValue(cof, "agreement_id") : null,
+      card_network: typeof getValue(card, "network") === "string" ? getValue(card, "network") : null,
+      card_last4: typeof getValue(card, "last4") === "string" ? getValue(card, "last4") : null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "subscription_id" });
+    if (error) throw new Error("The subscription is active, but its recurring payment method could not be saved. Reconcile before renewal.");
+    return true;
+  }
+  await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
+  if (process.env["FLUTTERWAVE_COF_ENABLED"] === "true") {
     await admin.from("integration_health").upsert({
       provider: "flutterwave",
       status: "degraded",
       last_checked_at: new Date().toISOString(),
-      last_error_code: "subscription_link_failed",
+      last_error_code: "card_on_file_not_returned",
+      metadata: { message: "Flutterwave did not return an enabled card-on-file payment method for the subscription." },
     });
   }
+  return false;
 }
 
 async function completeVerifiedIntent(
@@ -172,8 +182,8 @@ async function completeVerifiedIntent(
     throw new Error(
       "Payment was verified but account allocation needs reconciliation. Contact support.",
     );
-  await attachProviderSubscription(admin, intent);
-  await notifyPayment(admin, intent);
+  const subscriptionAutoRenewal = await attachProviderSubscription(admin, intent, payload);
+  await notifyPayment(admin, intent, subscriptionAutoRenewal);
   await recordFlutterwaveHealth(admin, "healthy");
 }
 
@@ -279,17 +289,16 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!data.planId || data.businessId) throw new Error("Choose a valid subscription plan.");
       const { data: plan } = await admin
         .from("subscription_plans")
-        .select("id,price_minor,currency,currency_precision,flutterwave_plan_id,active")
+        .select("id,price_minor,currency,currency_precision,active")
         .eq("id", data.planId)
         .eq("active", true)
         .maybeSingle();
-      if (!plan?.flutterwave_plan_id)
-        throw new Error("This subscription plan is not connected to Flutterwave.");
+      if (!plan)
+        throw new Error("This subscription plan is no longer available.");
       amountMinor = Number(plan.price_minor);
       currency = plan.currency;
       currencyPrecision = Number(plan.currency_precision);
       planId = plan.id;
-      providerVersion = "v3";
     }
 
     const reference = `KZ-${data.requestId.replace(/-/g, "")}`;
