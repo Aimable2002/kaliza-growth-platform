@@ -8,8 +8,6 @@ import {
   createFlutterwaveOrder,
   createFlutterwaveRecurringCharge,
   verifyFlutterwaveOrder,
-  verifyFlutterwaveV3Transaction,
-  cancelFlutterwaveSubscription,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
@@ -187,25 +185,6 @@ async function completeVerifiedIntent(
   await recordFlutterwaveHealth(admin, "healthy");
 }
 
-async function verifyV3AgainstIntent(transactionId: string, intent: Record<string, unknown>) {
-  const tx = await verifyFlutterwaveV3Transaction(transactionId);
-  const expected = amountDecimal(
-    Number(intent["amount_minor"]),
-    Number(intent["currency_precision"] ?? 2),
-  );
-  if (
-    tx["tx_ref"] !== intent["reference"] ||
-    tx["currency"] !== intent["currency"] ||
-    Math.abs(Number(tx["amount"]) - expected) > 0.000001 ||
-    String(tx["status"]).toLowerCase() !== "successful"
-  ) {
-    throw new Error(
-      "Flutterwave verification did not match the expected amount, currency, reference and successful status.",
-    );
-  }
-  return tx;
-}
-
 async function recordFlutterwaveHealth(
   admin: ReturnType<typeof getAdminClient>,
   status: "healthy" | "degraded",
@@ -253,7 +232,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       creditAmount: number | null = null;
     let packageId: string | null = null,
       planId: string | null = null,
-      providerVersion: "v3" | "v4" = "v4";
+      providerVersion: "v4" = "v4";
     if (data.purpose === "ad_deposit") {
       if (!data.businessId || !data.amountMinor)
         throw new Error("Select a business and enter a deposit amount.");
@@ -560,18 +539,6 @@ export const verifyMyPayment = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !intent) throw new Error("Payment intent not found.");
     if (intent.status === "succeeded") return { ok: true as const, status: "succeeded" };
-    if (intent.provider_version === "v3") {
-      const transactionId = data.transactionId || intent.provider_charge_id;
-      if (!transactionId) return { ok: false as const, status: intent.status };
-      const tx = await verifyV3AgainstIntent(transactionId, intent as Record<string, unknown>);
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(tx["id"] ?? transactionId),
-        tx,
-      );
-      return { ok: true as const, status: "succeeded" };
-    }
     if (!intent.provider_order_id) return { ok: false as const, status: intent.status };
     const order = await verifyFlutterwaveOrder(intent.provider_order_id);
     const expected = amountDecimal(
@@ -612,9 +579,6 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (error || !subscription) throw new Error("No active subscription was found.");
-    const providerId = subscription.provider_subscription_id;
-    // Legacy v3 subscriptions are cancelled at the provider; v4 renewals are stopped locally.
-    if (providerId) await cancelFlutterwaveSubscription(String(providerId));
     await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
     const { error: updateError } = await admin.rpc("kaliza_set_subscription_status", {
       p_subscription_id: subscription.id,
@@ -639,14 +603,11 @@ export async function handleFlutterwaveWebhook(request: Request) {
   if (rawBody.length > 1_000_000)
     return new Response("Payload too large", { status: 413 });
 
-  // Flutterwave v3 sends the configured secret hash verbatim. v4 signs the
-  // exact raw request body with HMAC-SHA256 and base64-encodes the digest.
-  const legacyHash = request.headers.get("verif-hash");
+  // Flutterwave v4 signs the exact raw request body with HMAC-SHA256 and base64-encodes the digest.
   const signature = request.headers.get("flutterwave-signature");
   const expectedSignature = createHmac("sha256", secret).update(rawBody).digest("base64");
-  const validLegacy = legacyHash ? constantTimeEqual(legacyHash, secret) : false;
   const validSignature = signature ? constantTimeEqual(signature, expectedSignature) : false;
-  if (!validLegacy && !validSignature)
+  if (!validSignature)
     return new Response("Unauthorized", { status: 401 });
 
   let payload: { event?: string; type?: string; data?: Record<string, unknown> };
@@ -661,40 +622,10 @@ export async function handleFlutterwaveWebhook(request: Request) {
   const transactionId = String(data["id"] ?? "");
   const admin = getAdminClient();
 
-  if (event === "subscription.cancelled") {
-    const providerId = String(data["id"] ?? data["subscription_id"] ?? "");
-    if (providerId) {
-      const { data: sub } = await admin
-        .from("subscriptions")
-        .select("id,user_id")
-        .eq("provider_subscription_id", providerId)
-        .maybeSingle();
-      if (sub) {
-        await admin.rpc("kaliza_set_subscription_status", {
-          p_subscription_id: sub.id,
-          p_status: "cancelled",
-        });
-        await notifyKalizaUser({
-          admin,
-          userId: sub.user_id,
-          category: "subscription",
-          title: "Subscription cancelled",
-          body: "Flutterwave confirmed that your recurring subscription has been cancelled.",
-          idempotencyKey: `subscription:${sub.id}:cancelled`,
-        });
-      }
-    }
-    return new Response("OK", { status: 200 });
-  }
-
   const { data: intent } = reference
     ? await admin.from("payment_intents").select("*").eq("reference", reference).maybeSingle()
     : { data: null };
   if (intent && (event === "charge.failed" || event === "order.failed")) {
-    // A failed V3 charge webhook can represent one failed attempt while the hosted checkout
-    // remains open for retries. Never fail the Kaliza intent on that event alone.
-    if (intent.provider_version === "v3" && event === "charge.failed")
-      return new Response("OK", { status: 200 });
     const orderId = String(intent.provider_order_id ?? "");
     if (orderId) {
       const order = await verifyFlutterwaveOrder(orderId);
@@ -721,28 +652,6 @@ export async function handleFlutterwaveWebhook(request: Request) {
     return new Response("OK", { status: 200 });
   }
   if (intent) {
-    if (intent.provider_version === "v3") {
-      if (!transactionId) return new Response("Missing transaction ID", { status: 400 });
-      const tx = await verifyFlutterwaveV3Transaction(transactionId);
-      const expected = amountDecimal(
-        Number(intent.amount_minor),
-        Number(intent.currency_precision ?? 2),
-      );
-      if (
-        tx["tx_ref"] !== intent.reference ||
-        tx["currency"] !== intent.currency ||
-        Math.abs(Number(tx["amount"]) - expected) > 0.000001 ||
-        String(tx["status"]).toLowerCase() !== "successful"
-      )
-        return new Response("Payment not verified", { status: 200 });
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(tx["id"] ?? transactionId),
-        tx,
-      );
-      return new Response("OK", { status: 200 });
-    }
     const orderId = String(intent.provider_order_id ?? "");
     if (!orderId) return new Response("Payment order is still being recorded", { status: 503 });
     const order = await verifyFlutterwaveOrder(orderId);
@@ -885,26 +794,6 @@ export const adminReconcilePaymentIntent = createServerFn({ method: "POST" })
         intent as Record<string, unknown>,
         String(order.id ?? intent.provider_order_id),
         order,
-      );
-      return { ok: true as const, status: "succeeded" };
-    }
-    if (intent.provider_version === "v3") {
-      if (!intent.provider_charge_id)
-        return {
-          ok: false as const,
-          status: intent.status,
-          message:
-            "No verified Flutterwave transaction ID is recorded. Reconcile the transaction in Flutterwave before allocating funds.",
-        };
-      const transaction = await verifyV3AgainstIntent(
-        String(intent.provider_charge_id),
-        intent as Record<string, unknown>,
-      );
-      await completeVerifiedIntent(
-        admin,
-        intent as Record<string, unknown>,
-        String(transaction["id"] ?? intent.provider_charge_id),
-        transaction,
       );
       return { ok: true as const, status: "succeeded" };
     }
