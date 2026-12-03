@@ -21,6 +21,7 @@ const allMigrations = [
   "0014_business_rate_limits.sql",
   "0015_rate_limit_concurrency_leases.sql",
   "0016_agent_task_queued_status.sql",
+  "0017_platform_config_column_security.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -99,6 +100,23 @@ describe("operations migration contract", () => {
     );
     expect(worker).toContain('.in("status", ["queued", "processing"])');
     expect(worker).toContain('status: "needs_attention"');
+  });
+
+
+  it("keeps internal platform configuration columns private", () => {
+    const configMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0017_platform_config_column_security.sql"),
+      "utf8",
+    );
+    expect(configMigration).toContain("revoke select on public.platform_config from anon, authenticated");
+    expect(configMigration).toContain("business_artifact_max_size_bytes");
+    expect(configMigration).not.toContain("grant select on public.platform_config to authenticated");
+    const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
+    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/app.admin.tsx"), "utf8");
+    expect(admin).toContain("export const getAdminPlatformConfig");
+    expect(admin).toContain("const { admin } = await requireAdmin(data.accessToken)");
+    expect(adminRoute).toContain("getAdminPlatformConfig");
+    expect(adminRoute).not.toContain('.from("platform_config")');
   });
 
   it("includes the protected background worker used by the agent queue", () => {
