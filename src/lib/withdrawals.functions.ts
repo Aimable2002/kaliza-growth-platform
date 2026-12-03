@@ -45,7 +45,7 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
     if (!business) throw new Error("Business access denied.");
     const { data: activeCampaigns, error: campaignError } = await admin
       .from("campaigns")
-      .select("id,provider_campaign_id")
+      .select("id,provider_campaign_id,status")
       .eq("business_id", data.businessId)
       .in("status", ["active", "paused"])
       .not("provider_campaign_id", "is", null);
@@ -106,7 +106,7 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
         await admin
           .from("campaigns")
           .update({
-            status: "active",
+            status: campaign.status,
             pause_reason: "provider_pause_pending",
             updated_at: new Date().toISOString(),
           })
