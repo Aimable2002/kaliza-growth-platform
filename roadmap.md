@@ -17,13 +17,14 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
 - [x] Platform configuration privacy: customer roles can read only safe operational columns; provider rates and internal commercial settings are read through an admin-authorized server function.
 - [x] Scalable wallet totals: Postgres aggregate RPC replaces API-limited full-ledger reads for wallet display, low-balance alerts, campaign pause/resume and reconciliation.
-- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0022 are applied.
+- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0023 are applied.
 - [x] GitHub CI on the latest implementation commit: formatting, type check, lint, unit tests and production build all passed.
 
 ## Still required before production enablement
 
 - [ ] Perform real-device mobile, keyboard-navigation, screen-reader and page-by-page accessibility review.
 - [x] Conversation-style progressive onboarding: one prompt at a time, answer transcript, skip and early start with partial business details.
+- [x] Private server-persisted onboarding drafts with automatic restore, autosave and cleanup after business creation.
 - [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up and durable draft progress.
 - [ ] Run end-to-end business-isolation tests using two unrelated businesses and verify no cross-business retrieval or artifact leakage.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
