@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Loader2, SkipForward, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +112,63 @@ function Onboarding() {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Values>({});
+  const [draftUserId, setDraftUserId] = useState<string | null>(null);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [draftSaveState, setDraftSaveState] = useState<"idle" | "saving" | "saved" | "error">(
+    "idle",
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDraft() {
+      const { data: authData } = await supabase.auth.getUser();
+      const userId = authData.user?.id;
+      if (!userId) {
+        if (!cancelled) setDraftLoaded(true);
+        return;
+      }
+      const { data: draft } = await supabase
+        .from("business_onboarding_drafts")
+        .select("profile,current_step")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!cancelled) {
+        setDraftUserId(userId);
+        if (draft) {
+          setValues((draft.profile ?? {}) as unknown as Values);
+          setStep(Math.min(Math.max(0, Number(draft.current_step) || 0), questions.length - 1));
+        }
+        setDraftLoaded(true);
+      }
+    }
+    void loadDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draftLoaded || !draftUserId) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setDraftSaveState("saving");
+      const { error } = await supabase.from("business_onboarding_drafts").upsert(
+        {
+          user_id: draftUserId,
+          profile: values,
+          current_step: step,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" },
+      );
+      if (!cancelled) setDraftSaveState(error ? "error" : "saved");
+    }, 700);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [draftLoaded, draftUserId, step, values]);
+
   const current = questions[step]!;
   const last = step === questions.length - 1;
 
@@ -144,6 +201,7 @@ function Onboarding() {
           console.error("Business onboarding knowledge seeding failed", memoryError);
         }
       }
+      await supabase.from("business_onboarding_drafts").delete().eq("user_id", user.user.id);
       return data.id as string;
     },
     onSuccess: async (id) => {
@@ -163,6 +221,16 @@ function Onboarding() {
   function skip() {
     if (last) create.mutate();
     else setStep((value) => Math.min(value + 1, questions.length - 1));
+  }
+
+  if (!draftLoaded) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-2xl items-center justify-center py-8">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Restoring your business setup…
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -301,6 +369,9 @@ function Onboarding() {
         </form>
         <p className="pl-12 text-xs text-muted-foreground">
           Skip anything or start with what you have. Kaliza can learn the rest with you as you work.
+          {draftSaveState === "saving" && " Saving your progress…"}
+          {draftSaveState === "saved" && " Progress saved."}
+          {draftSaveState === "error" && " Progress could not be saved yet; keep this page open and try again."}
         </p>
       </div>
     </div>
