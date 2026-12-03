@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendBirdSms } from "./bird.server";
 import { ProviderRequestError } from "./provider-http.server";
-import { summariseLedger, formatMoney } from "./finance";
+import { formatMoney } from "./finance";
 
 async function notifyKalizaUserInternal(input: {
   admin: SupabaseClient;
@@ -142,19 +142,24 @@ export async function notifyLowAdvertisingBalance(
   businessId: string,
   userId: string,
 ) {
-  const [{ data: entries, error: ledgerError }, { data: config, error: configError }] =
-    await Promise.all([
-      admin.from("ledger_entries").select("entry_type,amount_minor").eq("business_id", businessId),
-      admin
-        .from("platform_config")
-        .select("min_active_balance_minor,currency,server_timezone")
-        .eq("id", true)
-        .single(),
-    ]);
-  if (ledgerError || configError || !config) return;
-  const summary = summariseLedger(entries ?? []);
+  const [
+    { data: summaryRows, error: summaryError },
+    { data: config, error: configError },
+  ] = await Promise.all([
+    admin.rpc("kaliza_get_wallet_summary", { p_business_id: businessId }),
+    admin
+      .from("platform_config")
+      .select("min_active_balance_minor,currency,server_timezone")
+      .eq("id", true)
+      .single(),
+  ]);
+  const summaryRow = Array.isArray(summaryRows)
+    ? (summaryRows[0] as Record<string, unknown> | undefined)
+    : undefined;
+  if (summaryError || configError || !config || !summaryRow) return;
+  const remainingMinor = Number(summaryRow["remaining_minor"]);
   const threshold = Number(config.min_active_balance_minor);
-  if (summary.remainingMinor > threshold) return;
+  if (remainingMinor > threshold) return;
   const day = new Date().toLocaleDateString("en-CA", { timeZone: config.server_timezone });
   await notifyKalizaUser({
     admin,
@@ -164,7 +169,7 @@ export async function notifyLowAdvertisingBalance(
     title: "Advertising balance is low",
     body:
       "Your available advertising allocation is " +
-      formatMoney(summary.remainingMinor, config.currency) +
+      formatMoney(remainingMinor, config.currency) +
       ". Add funds before launching or continuing campaigns.",
     idempotencyKey: "balance:" + businessId + ":" + day,
   });
