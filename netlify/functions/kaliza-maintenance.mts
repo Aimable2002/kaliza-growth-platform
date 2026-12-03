@@ -4,6 +4,7 @@ import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.serv
 import {
   syncAllMetaCampaignInsights,
   applyCampaignOptimizationPolicies,
+  enforceLowAdvertisingBalances,
 } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
@@ -92,6 +93,15 @@ export default async function maintenance(request: Request) {
       metadata: { message: message.slice(0, 500) },
     });
     console.error("Kaliza scheduled OpenRouter processing failed", error);
+  }
+
+  try {
+    results["lowAdvertisingBalance"] = await enforceLowAdvertisingBalances(admin);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Low advertising balance enforcement failed.";
+    results["lowAdvertisingBalance"] = { status: "degraded", error: message };
+    console.error("Kaliza low-balance enforcement failed", error);
   }
 
   const { data: memoryPolicy } = await admin
