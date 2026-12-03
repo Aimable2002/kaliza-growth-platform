@@ -690,7 +690,7 @@ function WalletPage() {
                         {new Date(item.requested_at).toLocaleString()}
                       </p>
                       {item.customer_message && (
-                        <p className="text-xs text-muted-foreground">{item.admin_note}</p>
+                        <p className="text-xs text-muted-foreground">{item.customer_message}</p>
                       )}
                     </li>
                   ))}
