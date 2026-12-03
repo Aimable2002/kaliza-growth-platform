@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -8,6 +7,8 @@ afterEach(() => {
 
 describe("Superclerk Meta connection discovery", () => {
   it("discovers the ready Meta connection and selected ad account from the API key", async () => {
+    vi.resetModules();
+    const { centralMetaAccountId, runMetaTool } = await import("./superclerk.server");
     vi.stubEnv("SUPERCLERK_API_KEY", "sc_test-key");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ items: [{ id: "itn_meta_1", appID: "meta-ads", status: "ready" }] }), { status: 200 }))
@@ -25,6 +26,8 @@ describe("Superclerk Meta connection discovery", () => {
   });
 
   it("refuses ambiguous Meta connections instead of choosing one silently", async () => {
+    vi.resetModules();
+    const { centralMetaAccountId, runMetaTool } = await import("./superclerk.server");
     vi.stubEnv("SUPERCLERK_API_KEY", "sc_test-key");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [
       { id: "itn_meta_1", appID: "meta-ads", status: "ready" },
