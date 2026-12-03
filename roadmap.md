@@ -10,6 +10,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Agent background-task lifecycle: queued status migration, failure finalization, attention state for uncertain provider outcomes, and rate-limit lease cleanup.
 - [x] Agent implementation: OpenRouter-backed business agent, business-scoped conversation history, credit reservation/settlement, tool execution and task status.
 - [x] Business memory implementation: business_id-scoped retrieval, facts, conversations and artifacts; provenance and review states are persisted.
+- [x] Design system and responsive app shell: Kaliza brand tokens, typography, custom workspace hierarchy, business switcher, desktop sidebar and mobile bottom navigation.
 - [x] Main product workflows: Home, Campaigns, Business knowledge, Wallet, Billing, Settings, Notifications and Admin control centre are implemented.
 - [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy.
 - [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
@@ -21,7 +22,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Still required before production enablement
 
-- [ ] Finish the broader visual redesign and perform real-device mobile/accessibility review.
+- [ ] Perform real-device mobile, keyboard-navigation, screen-reader and page-by-page accessibility review.
 - [x] Conversation-style progressive onboarding: one prompt at a time, answer transcript, skip and early start with partial business details.
 - [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up and durable draft progress.
 - [ ] Run end-to-end business-isolation tests using two unrelated businesses and verify no cross-business retrieval or artifact leakage.
