@@ -21,7 +21,7 @@ The repository reads local variables from `.environment` during local developmen
 - `FLUTTERWAVE_CLIENT_ID` — OAuth client ID for v4 API access
 - `FLUTTERWAVE_CLIENT_SECRET` — OAuth client secret for v4 API access
 - `FLUTTERWAVE_BASE_URL` — v4 sandbox or production API host
-- `FLUTTERWAVE_COF_ENABLED` — enable only after Flutterwave approves Card on File. If disabled, subscriptions use manual renewal; one-time card checkout remains available.
+Subscriptions renew manually through a new v4 card payment. Kaliza does not use the v3 Card on File flow.
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
 ## Superclerk / Meta
