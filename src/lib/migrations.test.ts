@@ -292,7 +292,7 @@ describe("operations migration contract", () => {
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
     const agentPage = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
     const agentFunctions = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
-    expect(agentPage).toContain("onboarding=1");
+    expect(agentPage).toContain('.get("onboarding") !== "1"');
     expect(agentPage).toContain("single most useful next question");
     expect(agentFunctions).toContain("ADAPTIVE BUSINESS ONBOARDING");
     expect(agentFunctions).toContain("do not follow a fixed checklist");
