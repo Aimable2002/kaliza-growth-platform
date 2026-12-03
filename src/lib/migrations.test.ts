@@ -23,6 +23,7 @@ const allMigrations = [
   "0016_agent_task_queued_status.sql",
   "0017_platform_config_column_security.sql",
   "0018_low_balance_campaign_enforcement.sql",
+  "0019_wallet_summary_rpc.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -140,6 +141,28 @@ describe("operations migration contract", () => {
     expect(campaigns).toContain('status: lowBalancePause ? "paused" : "failed"');
     expect(campaigns).toContain('pendingPauseReason: "low_balance"');
     expect(maintenance).toContain("enforceLowAdvertisingBalances");
+  });
+
+
+  it("uses a permission-checked database aggregate for wallet balances", () => {
+    const walletMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0019_wallet_summary_rpc.sql"),
+      "utf8",
+    );
+    const business = readFileSync(resolve(process.cwd(), "src/lib/business.ts"), "utf8");
+    const notifications = readFileSync(
+      resolve(process.cwd(), "src/lib/notifications.server.ts"),
+      "utf8",
+    );
+    const campaigns = readFileSync(resolve(process.cwd(), "src/lib/campaigns.functions.ts"), "utf8");
+    expect(walletMigration).toContain("auth.uid()");
+    expect(walletMigration).toContain("public.has_role(v_user_id,'admin')");
+    expect(walletMigration).toContain("remaining_minor");
+    expect(walletMigration).toContain("grant execute on function public.kaliza_get_wallet_summary(uuid) to authenticated,service_role");
+    expect(business).toContain('.rpc("kaliza_get_wallet_summary"');
+    expect(business).not.toContain('.from("ledger_entries")');
+    expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
+    expect(campaigns).toContain('rpc("kaliza_get_wallet_summary"');
   });
 
   it("includes the protected background worker used by the agent queue", () => {
