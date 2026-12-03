@@ -7,12 +7,12 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 ## Implemented in code
 
 - [x] Repository and database audit: all public tables have RLS enabled; all have policies; sensitive security-definer RPCs are not executable by anon/authenticated roles. Live provider verification is tracked separately below.
-- [x] Agent background-task lifecycle: queued status migration, failure finalization, attention state for uncertain provider outcomes, and rate-limit lease cleanup.
+- [x] Agent background-task lifecycle: queued status migration, failure finalization, attention state for uncertain provider outcomes, and stale rate-limit lease cleanup keyed by the original request ID.
 - [x] Agent implementation: OpenRouter-backed business agent, business-scoped conversation history, credit reservation/settlement, tool execution and task status.
 - [x] Business memory implementation: business_id-scoped retrieval, facts, conversations and artifacts; provenance and review states are persisted.
 - [x] Design system and responsive app shell: Kaliza brand tokens, typography, custom workspace hierarchy, business switcher, desktop sidebar and mobile bottom navigation.
 - [x] Main product workflows: Home, Campaigns, Business knowledge, Wallet, Billing, Settings, Notifications and Admin control centre are implemented.
-- [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy.
+- [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy. Withdrawal retries preserve terminal states and uncertain pauses preserve the campaign's prior state.
 - [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
 - [x] Platform configuration privacy: customer roles can read only safe operational columns; provider rates and internal commercial settings are read through an admin-authorized server function.
@@ -24,8 +24,8 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 - [ ] Perform real-device mobile, keyboard-navigation, screen-reader and page-by-page accessibility review.
 - [x] Conversation-style progressive onboarding: one prompt at a time, answer transcript, skip and early start with partial business details.
-- [x] Private server-persisted onboarding drafts with automatic restore, autosave and cleanup after business creation.
-- [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up and durable draft progress.
+- [x] Private server-persisted onboarding drafts with automatic restore, autosave and cleanup after business creation; optional starting budgets use configured currency precision and retain the currency code.
+- [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up.
 - [ ] Run end-to-end business-isolation tests using two unrelated businesses and verify no cross-business retrieval or artifact leakage.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
 - [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
