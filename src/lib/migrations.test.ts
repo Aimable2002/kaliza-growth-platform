@@ -26,6 +26,7 @@ const allMigrations = [
   "0019_wallet_summary_rpc.sql",
   "0020_wallet_summary_admin_access.sql",
   "0021_platform_config_selector_access.sql",
+  "0022_wallet_summary_invoker_security.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -171,6 +172,12 @@ describe("operations migration contract", () => {
     expect(adminAccessMigration).toContain("session_user <> 'postgres'");
     expect(walletMigration).toContain("remaining_minor");
     expect(walletMigration).toContain("grant execute on function public.kaliza_get_wallet_summary(uuid) to authenticated,service_role");
+    const invokerMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0022_wallet_summary_invoker_security.sql"),
+      "utf8",
+    );
+    expect(invokerMigration).toContain("security invoker");
+    expect(invokerMigration).toContain("from public.ledger_entries");
     expect(business).toContain('.rpc("kaliza_get_wallet_summary"');
     expect(business).not.toContain('.from("ledger_entries")');
     expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
