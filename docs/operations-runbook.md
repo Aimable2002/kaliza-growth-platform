@@ -72,10 +72,9 @@ Provider variables:
 - `BIRD_SMS_ORIGINATOR` (optional approved sender for custom transactional SMS; Bird Verify OTP uses managed senders)
 - `FLUTTERWAVE_CLIENT_ID` (v4 OAuth)
 - `FLUTTERWAVE_CLIENT_SECRET` (v4 OAuth)
-- `FLUTTERWAVE_SECRET_KEY` (v3 recurring-plan operations)
+- `FLUTTERWAVE_BASE_URL` (v4 API host)
 - `FLUTTERWAVE_WEBHOOK_SECRET`
-- `FLUTTERWAVE_V3_BASE_URL`
-- `FLUTTERWAVE_BASE_URL`
+- `FLUTTERWAVE_COF_ENABLED` (true only after Flutterwave approves Card on File)
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 
