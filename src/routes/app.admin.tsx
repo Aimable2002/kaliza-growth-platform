@@ -1690,7 +1690,9 @@ function AdminPage() {
                   {withdrawal.status === "reconciling" && (
                     <Button
                       size="sm"
-                      disabled={withdrawalAction.isPending}
+                      disabled={
+                        withdrawalAction.isPending || !withdrawalNotes[withdrawal.id]?.trim()
+                      }
                       onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "resolve" })}
                     >
                       Resolve reconciliation
