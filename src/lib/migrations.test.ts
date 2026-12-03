@@ -27,6 +27,7 @@ const allMigrations = [
   "0020_wallet_summary_admin_access.sql",
   "0021_platform_config_selector_access.sql",
   "0022_wallet_summary_invoker_security.sql",
+  "0023_business_onboarding_drafts.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -182,6 +183,22 @@ describe("operations migration contract", () => {
     expect(business).not.toContain('.from("ledger_entries")');
     expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
     expect(campaigns).toContain('rpc("kaliza_get_wallet_summary"');
+  });
+
+  it("persists onboarding drafts privately per authenticated user", () => {
+    const draftMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0023_business_onboarding_drafts.sql"),
+      "utf8",
+    );
+    const onboarding = readFileSync(resolve(process.cwd(), "src/routes/app.onboarding.tsx"), "utf8");
+    expect(draftMigration).toContain("user_id uuid not null unique references auth.users(id)");
+    expect(draftMigration).toContain("enable row level security");
+    expect(draftMigration).toContain("user_id = (select auth.uid())");
+    expect(draftMigration).toContain("grant select, insert, update, delete");
+    expect(onboarding).toContain('.from("business_onboarding_drafts")');
+    expect(onboarding).toContain("onConflict: \"user_id\"");
+    expect(onboarding).toContain("Restoring your business setup");
+    expect(onboarding).toContain("setDraftSaveState");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
