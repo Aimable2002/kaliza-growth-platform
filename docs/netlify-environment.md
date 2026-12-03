@@ -26,7 +26,7 @@ Subscriptions renew manually through a new v4 card payment. Kaliza does not use 
 
 ## Superclerk / Meta
 
-- `SUPERCLERK_API_KEY` — the API key identifies the workspace; Kaliza discovers the ready Meta Ads connection and selected assets.
+- `SUPERCLERK_API_KEY` — the API key identifies the workspace; Kaliza discovers the ready Meta Ads connection and assets. Required permissions: connections:read and Meta Ads tool execution.
 
 ## Bird
 
