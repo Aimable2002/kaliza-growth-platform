@@ -32,6 +32,7 @@ const allMigrations = [
   "0025_business_profile_column_security.sql",
   "0026_customer_write_privilege_hardening.sql",
   "0027_customer_read_column_security.sql",
+  "0028_wallet_summary_effective_role_guard.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -183,6 +184,12 @@ describe("operations migration contract", () => {
     );
     expect(invokerMigration).toContain("security invoker");
     expect(invokerMigration).toContain("from public.ledger_entries");
+    const effectiveRoleMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0028_wallet_summary_effective_role_guard.sql"),
+      "utf8",
+    );
+    expect(effectiveRoleMigration).toContain("current_user <> 'postgres'");
+    expect(effectiveRoleMigration).not.toContain("session_user <> 'postgres'");
     expect(business).toContain('.rpc("kaliza_get_wallet_summary"');
     expect(business).not.toContain('.from("ledger_entries")');
     expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
