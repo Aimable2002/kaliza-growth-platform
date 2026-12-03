@@ -286,9 +286,17 @@ describe("operations migration contract", () => {
     expect(onboarding).toContain("onConflict: \"user_id\"");
     expect(onboarding).toContain("Restoring your business setup");
     expect(onboarding).toContain("setDraftSaveState");
-    expect(onboarding).toContain("toMinorUnits(amount, precision)");
+    expect(onboarding).toContain("toMinorUnits(Number(values.initial_budget), currencyPrecision)");
+    expect(onboarding).toContain("Kaliza can learn the rest through conversation");
     expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
+    const agentPage = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
+    const agentFunctions = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(agentPage).toContain("onboarding=1");
+    expect(agentPage).toContain("single most useful next question");
+    expect(agentFunctions).toContain("ADAPTIVE BUSINESS ONBOARDING");
+    expect(agentFunctions).toContain("do not follow a fixed checklist");
+    expect(agentFunctions).toContain("save_business_knowledge with factStatus confirmed");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
