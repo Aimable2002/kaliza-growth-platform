@@ -1,34 +1,55 @@
 import { providerJson, requiredEnv } from "./provider-http.server";
 
-/** Sends one transactional SMS. Bird's 202 response means accepted, not delivered. */
-export async function sendBirdSms(input: { to: string; body: string; idempotencyKey: string }) {
-  const base = new URL(requiredEnv("BIRD_BASE_URL"));
-  if (base.protocol !== "https:" || !base.hostname.endsWith(".platform.bird.com")) {
-    throw new Error("BIRD_BASE_URL must be a regional Bird HTTPS API host.");
-  }
-  const originator = requiredEnv("BIRD_SMS_ORIGINATOR");
+function birdBaseUrl() {
   const key = requiredEnv("BIRD_API_KEY");
-  const keyRegion = /^bk_([a-z0-9]+)_/.exec(key)?.[1];
-  const hostRegion = base.hostname.split(".")[0];
-  if (keyRegion && keyRegion !== hostRegion) {
-    throw new Error("Bird API key region does not match BIRD_BASE_URL.");
-  }
-  return providerJson<Record<string, unknown>>(
-    `${base.origin}/v1/sms/messages`,
+  const match = /^bk_([a-z0-9]+)_/.exec(key);
+  if (!match?.[1]) throw new Error("BIRD_API_KEY must be a regional Bird workspace key.");
+  return `https://${match[1]}.platform.bird.com`;
+}
+
+async function birdRequest<T extends object>(path: string, body: unknown, idempotencyKey: string) {
+  return providerJson<T>(
+    `${birdBaseUrl()}${path}`,
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${key}`,
+        Authorization: `Bearer ${requiredEnv("BIRD_API_KEY")}`,
         "Content-Type": "application/json",
-        "Idempotency-Key": input.idempotencyKey,
+        Accept: "application/json",
+        "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({
-        to: input.to,
-        from: originator,
-        text: input.body,
-        category: "transactional",
-      }),
+      body: JSON.stringify(body),
     },
     { outcomeUnknownOnNetwork: true, outcomeUnknownOnHttpError: true },
+  );
+}
+
+/** Bird Verify owns OTP generation, expiry, delivery routing and attempt limits. */
+export async function createBirdVerification(to: string, idempotencyKey: string) {
+  return birdRequest<{ id: string; status: string; expires_at?: string }>(
+    "/v1/verify/verifications",
+    { to: { phone_number: to }, metadata: { source: "kaliza-phone-verification" } },
+    idempotencyKey,
+  );
+}
+
+/** Bird Verify checks by recipient; no workspace ID or verification ID is required. */
+export async function checkBirdVerification(to: string, code: string) {
+  return birdRequest<{ success: boolean; reason?: string; attempts_remaining?: number }>(
+    "/v1/verify/verifications/check",
+    { to: { phone_number: to }, code },
+    `bird-verify-check-${crypto.randomUUID()}`,
+  );
+}
+
+/** Sends one transactional SMS. An approved sender is required for free-form messages. */
+export async function sendBirdSms(input: { to: string; body: string; idempotencyKey: string }) {
+  const originator = process.env["BIRD_SMS_ORIGINATOR"]?.trim();
+  if (!originator)
+    throw new Error("Bird accepted API-key-only OTP verification. Configure an approved Bird SMS sender before enabling custom SMS notifications.");
+  return birdRequest<Record<string, unknown>>(
+    "/v1/sms/messages",
+    { to: input.to, from: originator, text: input.body, category: "transactional" },
+    input.idempotencyKey,
   );
 }
