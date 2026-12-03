@@ -608,34 +608,17 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (error || !subscription) throw new Error("No active subscription was found.");
-    let providerId = subscription.provider_subscription_id;
-    if (!providerId) {
-      const email = user.email ?? subscription.customer_email;
-      if (!email) throw new Error("The subscription email could not be resolved.");
-      const list = await listFlutterwaveSubscriptions(
-        email,
-        subscription.provider_plan_id ?? undefined,
-      );
-      const found = list.find(
-        (s) =>
-          String(s["status"]).toLowerCase() === "active" &&
-          String(s["plan"]) === String(subscription.provider_plan_id),
-      );
-      if (found?.["id"]) providerId = String(found["id"]);
-    }
-    if (!providerId)
-      throw new Error(
-        "Flutterwave could not identify the active recurring subscription. Contact support before retrying.",
-      );
-    await cancelFlutterwaveSubscription(String(providerId));
+    const providerId = subscription.provider_subscription_id;
+    // Legacy v3 subscriptions are cancelled at the provider; v4 card-on-file renewals
+    // are stopped by deleting Kaliza's server-only payment-method reference.
+    if (providerId) await cancelFlutterwaveSubscription(String(providerId));
+    await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
     const { error: updateError } = await admin.rpc("kaliza_set_subscription_status", {
       p_subscription_id: subscription.id,
       p_status: "cancelled",
     });
     if (updateError)
-      throw new Error(
-        "Flutterwave cancelled the subscription but Kaliza needs to reconcile the local status.",
-      );
+      throw new Error("The subscription cancellation needs reconciliation before it can be confirmed.");
     await notifyKalizaUser({
       admin,
       userId: user.id,
