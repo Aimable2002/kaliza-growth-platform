@@ -29,7 +29,7 @@ async function birdRequest<T extends object>(path: string, body: unknown, idempo
 export async function createBirdVerification(to: string, idempotencyKey: string) {
   return birdRequest<{ id: string; status: string; expires_at?: string }>(
     "/v1/verify/verifications",
-    { to: { phone_number: to }, metadata: { source: "kaliza-phone-verification" } },
+    { to: { phone_number: to }, options: { channels: ["sms"] }, metadata: { source: "kaliza-phone-verification" } },
     idempotencyKey,
   );
 }
