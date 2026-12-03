@@ -172,7 +172,7 @@ function Onboarding() {
           <span className="grid h-8 w-8 place-items-center rounded-xl bg-midnight">
             <Sparkles className="h-4 w-4 text-mint" />
           </span>{" "}
-          Let's get to know your business
+          Let's talk about your business
         </div>
         <span className="num text-xs text-muted-foreground">
           {step + 1} / {questions.length}
@@ -185,7 +185,30 @@ function Onboarding() {
         />
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-5">
+        <div
+          aria-live="polite"
+          className="max-h-[min(38dvh,360px)] space-y-4 overflow-y-auto pr-1"
+        >
+          {questions.slice(0, step).map((question) => (
+            <div key={question.key} className="space-y-2">
+              <div className="flex items-start gap-3">
+                <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight">
+                  <Sparkles className="h-3.5 w-3.5 text-mint" />
+                </span>
+                <div className="max-w-xl rounded-2xl rounded-tl-sm bg-muted/70 px-4 py-3">
+                  <p className="text-sm font-medium">{question.title}</p>
+                </div>
+              </div>
+              <div className="flex justify-end pl-10">
+                <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-midnight px-4 py-3 text-sm leading-6 text-cloud">
+                  {values[question.key]?.trim() || "I'll fill this in later."}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
         <div className="flex items-start gap-3">
           <span className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-midnight">
             <Sparkles className="h-4 w-4 text-mint" />
@@ -239,10 +262,20 @@ function Onboarding() {
             >
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!("required" in current && current.required === true) && (
                 <Button type="button" variant="ghost" onClick={skip} disabled={create.isPending}>
                   <SkipForward className="h-4 w-4" /> Skip
+                </Button>
+              )}
+              {values["name"]?.trim() && !last && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => create.mutate()}
+                  disabled={create.isPending}
+                >
+                  Start with what I have
                 </Button>
               )}
               <Button
@@ -261,13 +294,13 @@ function Onboarding() {
                 ) : (
                   <ArrowRight className="h-4 w-4" />
                 )}
-                {create.isPending ? "Saving…" : last ? "Create business" : "Continue"}
+                {create.isPending ? "Saving…" : last ? "Finish setup" : "Continue"}
               </Button>
             </div>
           </div>
         </form>
         <p className="pl-12 text-xs text-muted-foreground">
-          You can change any answer later. Nothing here is a one-time decision.
+          Skip anything or start with what you have. Kaliza can learn the rest with you as you work.
         </p>
       </div>
     </div>
