@@ -166,6 +166,7 @@ describe("operations migration contract", () => {
     expect(tenantTest).toContain("set local role authenticated");
     expect(tenantTest).toContain("conversation isolation failed");
     expect(tenantTest).toContain("knowledge isolation failed");
+    expect(tenantTest).toContain("artifact isolation failed");
     expect(tenantTest).toContain("cross-business wallet access was not denied");
     expect(tenantTest).toContain("rollback;");
   });
