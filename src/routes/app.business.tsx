@@ -239,7 +239,6 @@ function BusinessPage() {
         file_name: selectedFile.name,
         mime_type: mimeType,
         byte_size: selectedFile.size,
-        processing_status: "pending",
       });
       if (recordError) {
         await supabase.storage.from("business-artifacts").remove([storagePath]);
