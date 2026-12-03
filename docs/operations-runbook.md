@@ -74,7 +74,7 @@ Provider variables:
 - `FLUTTERWAVE_CLIENT_SECRET` (v4 OAuth)
 - `FLUTTERWAVE_BASE_URL` (v4 API host)
 - `FLUTTERWAVE_WEBHOOK_SECRET`
-- `FLUTTERWAVE_COF_ENABLED` (true only after Flutterwave approves Card on File)
+
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET` (a long random secret shared only between the scheduled and background functions)
 
