@@ -136,6 +136,9 @@ describe("operations migration contract", () => {
     expect(campaigns).toContain('pause_reason: "low_balance"');
     expect(campaigns).toContain('.eq("pause_reason", "low_balance")');
     expect(campaigns).toContain('.eq("manually_paused", false)');
+    expect(campaigns).toContain('providerData["endsAt"]');
+    expect(campaigns).toContain('status: lowBalancePause ? "paused" : "failed"');
+    expect(campaigns).toContain('pendingPauseReason: "low_balance"');
     expect(maintenance).toContain("enforceLowAdvertisingBalances");
   });
 
