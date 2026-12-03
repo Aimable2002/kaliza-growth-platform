@@ -287,7 +287,7 @@ describe("operations migration contract", () => {
     expect(onboarding).toContain("Restoring your business setup");
     expect(onboarding).toContain("setDraftSaveState");
     expect(onboarding).toContain("toMinorUnits(Number(values.initial_budget), currencyPrecision)");
-    expect(onboarding).toContain("Kaliza can learn the rest through conversation");
+    expect(onboarding).toContain("Your AI growth manager will then ask relevant follow-up questions one at a time");
     expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
     const agentPage = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
