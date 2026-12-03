@@ -378,10 +378,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         );
       if (existing.provider_version === "v4" && ["pending", "processing"].includes(existing.status))
         return await retryV4Checkout(existing.id, existing.reference);
-      if (existing.provider_version === "v3" && ["pending", "processing"].includes(existing.status))
-        throw new Error(
-          "Flutterwave may have created this subscription checkout, but Kaliza cannot safely create another one. Contact support for reconciliation.",
-        );
       throw new Error(
         "This payment request has already failed or requires reconciliation. Start a new checkout only after its provider status is confirmed.",
       );
@@ -675,79 +671,7 @@ export async function handleFlutterwaveWebhook(request: Request) {
     return new Response("OK", { status: 200 });
   }
 
-  // Flutterwave renews payment-plan subscriptions without a new Kaliza payment intent.
-  if (event === "charge.completed" && transactionId) {
-    const tx = await verifyFlutterwaveV3Transaction(transactionId);
-    if (String(tx["status"]).toLowerCase() !== "successful")
-      return new Response("Not successful", { status: 200 });
-    const customer = getValue(tx["customer"], "email");
-    const email =
-      typeof customer === "string" ? customer : String(getValue(data["customer"], "email") ?? "");
-    const amount = Number(tx["amount"]);
-    const currency = String(tx["currency"] ?? "");
-    const providerPlanId = String(tx["payment_plan"] ?? data["payment_plan"] ?? "");
-    if (!email || !Number.isFinite(amount))
-      return new Response("No subscription match", { status: 200 });
-    const { data: matches } = await admin
-      .from("subscriptions")
-      .select(
-        "id,user_id,plan_id,provider_plan_id,currency,amount_minor,currency_precision,customer_email",
-      )
-      .eq("customer_email", email)
-      .eq("currency", currency)
-      .in("status", ["active", "past_due"]);
-    const match = providerPlanId
-      ? (matches ?? []).find(
-          (s) =>
-            String(s.provider_plan_id) === providerPlanId &&
-            Math.abs(
-              amount - amountDecimal(Number(s.amount_minor), Number(s.currency_precision ?? 2)),
-            ) < 0.000001,
-        )
-      : undefined;
-    if (!match) return new Response("No subscription match", { status: 200 });
-    const { data: renewed, error } = await admin.rpc("kaliza_apply_subscription_renewal", {
-      p_subscription_id: match.id,
-      p_provider_transaction_id: transactionId,
-    });
-    if (error) return new Response("Subscription reconciliation required", { status: 500 });
-    if (renewed)
-      await notifyKalizaUser({
-        admin,
-        userId: match.user_id,
-        category: "subscription",
-        title: "Subscription renewed",
-        body: "Flutterwave confirmed your recurring payment and your subscription AI allowance has been renewed.",
-        idempotencyKey: `subscription-renewal:${transactionId}`,
-      });
     return new Response("OK", { status: 200 });
-  }
-
-  if (event === "charge.failed") {
-    const email = String(getValue(data["customer"], "email") ?? "");
-    if (email) {
-      const { data: matches } = await admin
-        .from("subscriptions")
-        .select("id,user_id")
-        .eq("customer_email", email)
-        .eq("status", "active");
-      for (const sub of matches ?? []) {
-        await admin.rpc("kaliza_set_subscription_status", {
-          p_subscription_id: sub.id,
-          p_status: "past_due",
-        });
-        await notifyKalizaUser({
-          admin,
-          userId: sub.user_id,
-          category: "subscription",
-          title: "Subscription payment failed",
-          body: "Flutterwave could not collect your recurring payment. Your subscription is marked past due.",
-          idempotencyKey: `subscription:${sub.id}:past_due:${transactionId}`,
-        });
-      }
-    }
-  }
-  return new Response("OK", { status: 200 });
 }
 
 const adminPaymentReconcileSchema = z.object({
