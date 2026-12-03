@@ -14,6 +14,16 @@ export function calculateDeposit(grossMinor: number, feeRate: number): DepositBr
   return { grossMinor, feeRate, feeMinor, netMinor: grossMinor - feeMinor };
 }
 
+/** Convert a major-unit amount using the configured ISO currency precision. */
+export function toMinorUnits(amount: number, precision: number): number {
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("Invalid money amount");
+  if (!Number.isInteger(precision) || precision < 0 || precision > 4)
+    throw new Error("Invalid currency precision");
+  const minor = Math.round(amount * 10 ** precision);
+  if (!Number.isSafeInteger(minor)) throw new Error("Money amount is too large");
+  return minor;
+}
+
 export function formatMoney(minor: number, currency = "USD") {
   const digits =
     new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
