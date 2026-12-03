@@ -78,8 +78,6 @@ export async function createFlutterwaveOrder(input: {
   email: string;
   redirectUrl: string;
   paymentMethod: "card";
-  saveForRecurring?: boolean;
-  agreementId?: string;
   customer: {
     fullName: string;
     phoneCountryCode: string;
@@ -93,19 +91,7 @@ export async function createFlutterwaveOrder(input: {
 }) {
   const [first = "Kaliza", ...rest] = input.customer.fullName.trim().split(/\s+/);
   const last = rest.join(" ") || first;
-  const paymentMethod = input.saveForRecurring
-    ? {
-        type: "card",
-        card: {
-          cof: {
-            enabled: true,
-            agreement_id: input.agreementId,
-            agreement_type: "UNSCHEDULED",
-            recurring_amount_variability: "FIXED",
-          },
-        },
-      }
-    : { type: "card" };
+  const paymentMethod = { type: "card" };
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-orders", {
     method: "POST",
     idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
@@ -155,35 +141,6 @@ export async function createFlutterwaveOrder(input: {
   return { orderId, checkoutUrl, status: data.status ?? "pending", raw: result };
 }
 
-
-/** Charges an approved card-on-file token through Flutterwave v4. */
-export async function createFlutterwaveRecurringCharge(input: {
-  amount: number;
-  currency: string;
-  reference: string;
-  customerId: string;
-  paymentMethodId: string;
-  idempotencyKey: string;
-}) {
-  const result = await flutterwaveRequest<FlutterwaveOrder>("/charges", {
-    method: "POST",
-    idempotencyKey: input.idempotencyKey,
-    body: {
-      amount: input.amount,
-      currency: input.currency,
-      reference: input.reference,
-      customer_id: input.customerId,
-      payment_method_id: input.paymentMethodId,
-      recurring: true,
-      description: "Kaliza subscription renewal",
-    },
-  });
-  if (result.status === "failed" || result.status === "error")
-    throw new Error(result.message || "Flutterwave declined the recurring charge.");
-  if (!result.data?.id)
-    throw new ProviderRequestError("Flutterwave may have accepted the recurring charge but did not return its charge ID.", 201, true);
-  return result.data;
-}
 
 export async function verifyFlutterwaveOrder(orderId: string) {
   const result = await flutterwaveRequest<FlutterwaveOrder>(
