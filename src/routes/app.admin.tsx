@@ -251,22 +251,6 @@ function AdminPage() {
     },
   });
 
-  const withdrawals = useQuery({
-    queryKey: ["admin-withdrawals"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("withdrawal_requests")
-        .select(
-          "id,business_id,user_id,requested_minor,approved_minor,currency,status,admin_note,payout_reference,requested_at,businesses(name)",
-        )
-        .in("status", ["requested", "reconciling", "approved", "processing"])
-        .order("requested_at", { ascending: true })
-        .limit(100);
-      if (error) throw new Error("Withdrawal queue could not be loaded.");
-      return data ?? [];
-    },
-  });
   const campaignReconcile = useMutation({
     mutationFn: async (campaignId: string) => {
       const { data: session } = await supabase.auth.getSession();
@@ -336,7 +320,7 @@ function AdminPage() {
     onSuccess: async () => {
       setNotice("Withdrawal state updated. The customer has been notified.");
       setErrorText(null);
-      await qc.invalidateQueries({ queryKey: ["admin-withdrawals"] });
+      await qc.invalidateQueries({ queryKey: ["admin-operations"] });
       await qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
     onError: (error) => {
@@ -1648,6 +1632,115 @@ function AdminPage() {
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">No Meta campaigns require reconciliation.</p>
+        )}
+      </section>
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div>
+          <h2 className="text-xl font-semibold">Withdrawal review</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Reconcile paused campaigns and delayed advertising spend before approving a manual payout.
+            Internal notes and payout references are visible only to administrators.
+          </p>
+        </div>
+        {(operations.data?.withdrawals ?? []).length ? (
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(operations.data?.withdrawals ?? []).map((withdrawal) => (
+              <div key={withdrawal.id} className="space-y-3 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">
+                      {getRelatedBusinessName(withdrawal.businesses) ?? "Business"} ·{" "}
+                      {formatMoney(Number(withdrawal.requested_minor), withdrawal.currency)}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {withdrawal.status} · {new Date(withdrawal.requested_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <StatusBadge status={withdrawal.status}>{withdrawal.status}</StatusBadge>
+                </div>
+                {withdrawal.admin_note && (
+                  <p className="text-sm text-muted-foreground">{withdrawal.admin_note}</p>
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input
+                    value={withdrawalNotes[withdrawal.id] ?? ""}
+                    onChange={(event) =>
+                      setWithdrawalNotes((old) => ({
+                        ...old,
+                        [withdrawal.id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Internal reconciliation note"
+                    aria-label="Internal reconciliation note"
+                  />
+                  <Input
+                    value={payoutReferences[withdrawal.id] ?? ""}
+                    onChange={(event) =>
+                      setPayoutReferences((old) => ({
+                        ...old,
+                        [withdrawal.id]: event.target.value,
+                      }))
+                    }
+                    placeholder="External payout reference (required when paid)"
+                    aria-label="External payout reference"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {withdrawal.status === "reconciling" && (
+                    <Button
+                      size="sm"
+                      disabled={withdrawalAction.isPending}
+                      onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "resolve" })}
+                    >
+                      Resolve reconciliation
+                    </Button>
+                  )}
+                  {["requested", "approved", "reconciling"].includes(withdrawal.status) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={withdrawalAction.isPending}
+                      onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "reject" })}
+                    >
+                      Reject
+                    </Button>
+                  )}
+                  {withdrawal.status === "requested" && (
+                    <Button
+                      size="sm"
+                      disabled={withdrawalAction.isPending}
+                      onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "approve" })}
+                    >
+                      Approve
+                    </Button>
+                  )}
+                  {withdrawal.status === "approved" && (
+                    <Button
+                      size="sm"
+                      disabled={withdrawalAction.isPending}
+                      onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "processing" })}
+                    >
+                      Mark processing
+                    </Button>
+                  )}
+                  {["approved", "processing"].includes(withdrawal.status) && (
+                    <Button
+                      size="sm"
+                      disabled={
+                        withdrawalAction.isPending || !payoutReferences[withdrawal.id]?.trim()
+                      }
+                      onClick={() => withdrawalAction.mutate({ id: withdrawal.id, action: "paid" })}
+                    >
+                      Confirm payout paid
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No withdrawals require administrator review.</p>
         )}
       </section>
 
