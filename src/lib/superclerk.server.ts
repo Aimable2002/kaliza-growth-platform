@@ -78,7 +78,7 @@ export async function runMetaTool(
   if (!allowed.has(tool)) throw new Error("This Meta operation is not enabled in Kaliza.");
   const connectionID = await getMetaConnectionId();
   const resolvedInput = { ...input };
-  if (resolvedInput.accountId === META_ACCOUNT_AUTO) {
+  if (resolvedInput["accountId"] === META_ACCOUNT_AUTO) {
     const response = await fetch(`${API}/connections/${encodeURIComponent(connectionID)}/accounts`, {
       headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
       signal: AbortSignal.timeout(20000),
@@ -86,18 +86,18 @@ export async function runMetaTool(
     if (!response.ok) throw new Error(`Superclerk could not list selected Meta ad accounts (${response.status}).`);
     const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
     const accounts = payload.items ?? payload.data ?? [];
-    const selected = accounts.filter((item) => item.selected === true);
+    const selected = accounts.filter((item) => item["selected"] === true);
     const candidates = selected.length ? selected : accounts.length === 1 ? accounts : [];
     if (candidates.length !== 1) throw new Error("Select exactly one central Meta ad account in Superclerk before launching campaigns.");
-    const accountId = candidates[0]!.providerAccountID ?? candidates[0]!.accountId ?? candidates[0]!.id;
+    const accountId = candidates[0]!["providerAccountID"] ?? candidates[0]!["accountId"] ?? candidates[0]!["id"];
     if (typeof accountId !== "string" || !accountId.startsWith("act_")) throw new Error("Superclerk returned an invalid Meta ad-account identifier.");
-    resolvedInput.accountId = accountId;
+    resolvedInput["accountId"] = accountId;
   }
-  if (resolvedInput.pageId === META_PAGE_AUTO) {
+  if (resolvedInput["pageId"] === META_PAGE_AUTO) {
     const pages = await runMetaTool("meta_ads_list_promotable_pages", {});
     const pageId = findProviderId(pages, ["pageId", "page_id", "id"], "");
     if (!pageId) throw new Error("Superclerk could not discover a promotable Facebook Page. Connect a Page with advertising permissions in Superclerk.");
-    resolvedInput.pageId = pageId;
+    resolvedInput["pageId"] = pageId;
   }
   const headers = {
     Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
@@ -277,15 +277,15 @@ async function getMetaConnectionId() {
   const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
   const items = payload.items ?? payload.data ?? [];
   const ready = items.filter((item) =>
-    ["meta-ads", "meta_ads"].includes(String(item.appID ?? item.app_id)) &&
-    String(item.status ?? "").toLowerCase() === "ready" &&
-    typeof item.id === "string",
+    ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
+    String(item["status"] ?? "").toLowerCase() === "ready" &&
+    typeof item["id"] === "string",
   );
   if (ready.length !== 1) {
     if (ready.length === 0) throw new Error("No ready Meta Ads connection was found. Connect the central Meta ad account in Superclerk first.");
     throw new Error("More than one Meta Ads connection is available. Keep one central Kaliza Meta connection or select the intended connection in Superclerk.");
   }
-  const id = String(ready[0]!.id);
+  const id = String(ready[0]!["id"]);
   metaConnectionCache = { id, expiresAt: Date.now() + 5 * 60_000 };
   return id;
 }
