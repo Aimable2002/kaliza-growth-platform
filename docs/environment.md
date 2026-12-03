@@ -36,9 +36,7 @@ Flutterwave:
 - `FLUTTERWAVE_CLIENT_ID`
 - `FLUTTERWAVE_CLIENT_SECRET`
 - `FLUTTERWAVE_BASE_URL` — v4 sandbox or production API host
-- `FLUTTERWAVE_COF_ENABLED` — set `true` only after Flutterwave approves Card on File; if disabled, subscription renewal is manual.
-
-All new payments use Flutterwave v4. One-time card checkout is supported; automatic recurring card charges require Card on File approval from Flutterwave.
+All new payments use Flutterwave v4 hosted card checkout. Subscription plans are renewed manually with a new v4 card payment. Flutterwave's currently published Card on File setup uses a separate v3 initial-consent flow, so Kaliza does not use that unsupported path.
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
 Superclerk / Meta:
