@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
-import { summariseLedger, type LedgerType } from "./finance";
+import type { WalletSummary } from "./finance";
 
 export interface Business {
   id: string;
@@ -32,24 +32,31 @@ export const walletQuery = (businessId: string) =>
   queryOptions({
     queryKey: ["wallet", businessId],
     queryFn: async () => {
-      const [{ data: ledger, error }, { data: deposits }] = await Promise.all([
-        supabase
-          .from("ledger_entries")
-          .select("entry_type, amount_minor")
-          .eq("business_id", businessId),
+      const [
+        { data: summaryRows, error: summaryError },
+        { data: deposits, error: depositsError },
+      ] = await Promise.all([
+        supabase.rpc("kaliza_get_wallet_summary", { p_business_id: businessId }),
         supabase
           .from("deposits")
           .select("id, created_at, currency, gross_minor, fee_rate, fee_minor, net_minor, status")
           .eq("business_id", businessId)
           .order("created_at", { ascending: false }),
       ]);
-      if (error) throw new Error("Could not load wallet");
-      return {
-        summary: summariseLedger(
-          (ledger ?? []) as { entry_type: LedgerType; amount_minor: number }[],
-        ),
-        deposits: deposits ?? [],
+      const row = Array.isArray(summaryRows)
+        ? (summaryRows[0] as Record<string, unknown> | undefined)
+        : undefined;
+      if (summaryError || depositsError || !row) throw new Error("Could not load wallet");
+      const summary: WalletSummary = {
+        grossMinor: Number(row["gross_minor"]),
+        feesMinor: Number(row["fees_minor"]),
+        netMinor: Number(row["net_minor"]),
+        reservedMinor: Number(row["reserved_minor"]),
+        spendMinor: Number(row["spend_minor"]),
+        frozenMinor: Number(row["frozen_minor"]),
+        remainingMinor: Number(row["remaining_minor"]),
       };
+      return { summary, deposits: deposits ?? [] };
     },
   });
 
