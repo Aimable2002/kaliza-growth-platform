@@ -6,6 +6,7 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   centralMetaAccountId,
+  centralMetaPageId,
   isSuperclerkOutcomeUnknown,
   runMetaTool,
   SuperclerkRunError,
@@ -180,7 +181,7 @@ export async function executeMetaTrafficCampaign(
     );
 
   const accountId = centralMetaAccountId();
-  const pageId = requiredEnv("SUPERCLERK_META_PAGE_ID");
+  const pageId = centralMetaPageId();
   const durationDays = Number(config.campaign_default_duration_days);
   if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90)
     throw new Error("Campaign duration policy is invalid.");
