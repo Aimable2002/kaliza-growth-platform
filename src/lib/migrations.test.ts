@@ -33,6 +33,8 @@ const allMigrations = [
   "0026_customer_write_privilege_hardening.sql",
   "0027_customer_read_column_security.sql",
   "0028_wallet_summary_effective_role_guard.sql",
+  "0029_withdrawal_action_validation.sql",
+  "0030_withdrawal_request_idempotency_fix.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -157,6 +159,28 @@ describe("operations migration contract", () => {
     expect(maintenance).toContain("enforceLowAdvertisingBalances");
   });
 
+
+  it("validates withdrawal lifecycle actions and preserves request idempotency", () => {
+    const actionMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0029_withdrawal_action_validation.sql"),
+      "utf8",
+    );
+    const requestMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0030_withdrawal_request_idempotency_fix.sql"),
+      "utf8",
+    );
+    const lifecycleTest = readFileSync(
+      resolve(process.cwd(), "db/tests/withdrawal_lifecycle.sql"),
+      "utf8",
+    );
+    expect(actionMigration).toContain("payout reference required");
+    expect(actionMigration).toContain("administrator reconciliation note required");
+    expect(requestMigration).toContain("v_withdrawal_id");
+    expect(requestMigration).toContain("wr.request_id=p_request_id");
+    expect(lifecycleTest).toContain("withdrawal retry duplicated the freeze ledger entry");
+    expect(lifecycleTest).toContain("duplicate payout transition was accepted");
+    expect(lifecycleTest).toContain("rollback;");
+  });
 
   it("keeps a reproducible two-business tenant isolation integration check", () => {
     const tenantTest = readFileSync(
