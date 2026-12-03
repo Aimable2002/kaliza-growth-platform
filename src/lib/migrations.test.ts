@@ -35,8 +35,7 @@ const allMigrations = [
   "0028_wallet_summary_effective_role_guard.sql",
   "0029_withdrawal_action_validation.sql",
   "0030_withdrawal_request_idempotency_fix.sql",
-  "0031_flutterwave_v4_card_on_file.sql",
-  "0032_flutterwave_v4_only.sql",
+  "0031_flutterwave_v4_only.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -303,23 +302,12 @@ describe("operations migration contract", () => {
 
   it("enforces Flutterwave v4 for all payment intents", () => {
     const migration = readFileSync(
-      resolve(process.cwd(), "db/migrations/0032_flutterwave_v4_only.sql"),
+      resolve(process.cwd(), "db/migrations/0031_flutterwave_v4_only.sql"),
       "utf8",
     );
     expect(migration).toContain("provider_version = 'v4'");
     expect(migration).toContain("provider_version set default 'v4'");
     expect(migration).toContain("Cannot enforce Flutterwave v4-only payments while legacy payment intents remain");
-  });
-
-  it("stores Flutterwave card-on-file references in a server-only table", () => {
-    const migration = readFileSync(
-      resolve(process.cwd(), "db/migrations/0031_flutterwave_v4_card_on_file.sql"),
-      "utf8",
-    );
-    expect(migration).toContain("create table if not exists public.subscription_payment_methods");
-    expect(migration).toContain("enable row level security");
-    expect(migration).toContain("revoke all on public.subscription_payment_methods from public, anon, authenticated");
-    expect(migration).toContain("grant all on public.subscription_payment_methods to service_role");
   });
 
   it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
