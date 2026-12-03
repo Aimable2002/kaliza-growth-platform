@@ -184,6 +184,29 @@ describe("operations migration contract", () => {
     expect(campaigns).toContain('rpc("kaliza_get_wallet_summary"');
   });
 
+  it("preserves request idempotency and original campaign state during withdrawal reconciliation", () => {
+    const withdrawals = readFileSync(
+      resolve(process.cwd(), "src/lib/withdrawals.functions.ts"),
+      "utf8",
+    );
+    expect(withdrawals).toContain('.select("status")');
+    expect(withdrawals).toContain('currentWithdrawal.status !== "reconciling"');
+    expect(withdrawals).toContain('.eq("status", "reconciling")');
+    expect(withdrawals).toContain('status: campaign.status');
+    expect(withdrawals).not.toContain('status: "active",\n            pause_reason: "provider_pause_pending"');
+  });
+
+  it("releases stale agent rate-limit leases using the task request ID", () => {
+    const maintenance = readFileSync(
+      resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
+      "utf8",
+    );
+    expect(maintenance).toContain('.select("id,request_id")');
+    expect(maintenance).toContain("const staleRequestIds = (staleTasks ?? []).map((task) => task.request_id)");
+    expect(maintenance).toContain('.in("request_id", staleRequestIds)');
+    expect(maintenance).not.toContain('.in("request_id", staleTaskIds)');
+  });
+
   it("includes the protected background worker used by the agent queue", () => {
     const worker = readFileSync(
       resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"),
