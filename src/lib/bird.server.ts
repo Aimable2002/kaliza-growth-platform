@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { providerJson, requiredEnv } from "./provider-http.server";
 
 function birdBaseUrl() {
@@ -34,11 +35,11 @@ export async function createBirdVerification(to: string, idempotencyKey: string)
 }
 
 /** Bird Verify checks by recipient; no workspace ID or verification ID is required. */
-export async function checkBirdVerification(to: string, code: string) {
+export async function checkBirdVerification(to: string, code: string, challengeId: string) {
   return birdRequest<{ success: boolean; reason?: string; attempts_remaining?: number }>(
     "/v1/verify/verifications/check",
     { to: { phone_number: to }, code },
-    `bird-verify-check-${crypto.randomUUID()}`,
+    `bird-verify-check-${createHash("sha256").update(`${challengeId}:${code}`).digest("hex")}`,
   );
 }
 
