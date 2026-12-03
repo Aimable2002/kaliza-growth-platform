@@ -609,8 +609,7 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !subscription) throw new Error("No active subscription was found.");
     const providerId = subscription.provider_subscription_id;
-    // Legacy v3 subscriptions are cancelled at the provider; v4 card-on-file renewals
-    // are stopped by deleting Kaliza's server-only payment-method reference.
+    // Legacy v3 subscriptions are cancelled at the provider; v4 renewals are stopped locally.
     if (providerId) await cancelFlutterwaveSubscription(String(providerId));
     await admin.from("subscription_payment_methods").delete().eq("subscription_id", subscription.id);
     const { error: updateError } = await admin.rpc("kaliza_set_subscription_status", {
