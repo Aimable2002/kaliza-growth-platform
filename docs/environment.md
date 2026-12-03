@@ -35,9 +35,10 @@ Flutterwave:
 
 - `FLUTTERWAVE_CLIENT_ID`
 - `FLUTTERWAVE_CLIENT_SECRET`
-- `FLUTTERWAVE_SECRET_KEY` — v3 recurring plans/subscriptions only
-- `FLUTTERWAVE_BASE_URL`
-- `FLUTTERWAVE_V3_BASE_URL`
+- `FLUTTERWAVE_BASE_URL` — v4 sandbox or production API host
+- `FLUTTERWAVE_COF_ENABLED` — set `true` only after Flutterwave approves Card on File; if disabled, subscription renewal is manual.
+
+All new payments use Flutterwave v4. One-time card checkout is supported; automatic recurring card charges require Card on File approval from Flutterwave.
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
 Superclerk / Meta:
