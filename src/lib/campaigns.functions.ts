@@ -12,7 +12,7 @@ import {
 } from "./superclerk.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
-import { summariseLedger } from "./finance";
+
 
 const authSchema = z.object({ accessToken: z.string().min(20), businessId: z.string().uuid() });
 const createSchema = authSchema
@@ -1603,21 +1603,21 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
           (pendingPause ?? 0) === 0
         ) {
           const [
-            { data: ledger, error: ledgerError },
+            { data: summaryRows, error: summaryError },
             { data: balanceConfig, error: balanceConfigError },
           ] = await Promise.all([
-            admin
-              .from("ledger_entries")
-              .select("entry_type,amount_minor")
-              .eq("business_id", campaign.business_id),
+            admin.rpc("kaliza_get_wallet_summary", { p_business_id: campaign.business_id }),
             admin
               .from("platform_config")
               .select("min_active_balance_minor")
               .eq("id", true)
               .single(),
           ]);
-          if (!ledgerError && !balanceConfigError && balanceConfig) {
-            const remaining = summariseLedger(ledger ?? []).remainingMinor;
+          const summaryRow = Array.isArray(summaryRows)
+            ? (summaryRows[0] as Record<string, unknown> | undefined)
+            : undefined;
+          if (!summaryError && !balanceConfigError && balanceConfig && summaryRow) {
+            const remaining = Number(summaryRow["remaining_minor"]);
             const nextStatus =
               remaining < Number(balanceConfig.min_active_balance_minor) ? "low_balance" : "active";
             await admin
@@ -1720,12 +1720,14 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
 
   for (const business of businesses ?? []) {
     const readLedger = async () => {
-      const { data, error } = await admin
-        .from("ledger_entries")
-        .select("entry_type,amount_minor")
-        .eq("business_id", business.id);
-      if (error) throw new Error("Advertising ledger could not be reconciled.");
-      return summariseLedger(data ?? []).remainingMinor;
+      const { data, error } = await admin.rpc("kaliza_get_wallet_summary", {
+        p_business_id: business.id,
+      });
+      const row = Array.isArray(data)
+        ? (data[0] as Record<string, unknown> | undefined)
+        : undefined;
+      if (error || !row) throw new Error("Advertising ledger could not be reconciled.");
+      return Number(row["remaining_minor"]);
     };
 
     let available = await readLedger();
