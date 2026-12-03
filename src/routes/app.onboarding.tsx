@@ -101,7 +101,7 @@ const questions = [
     key: "initial_budget",
     title: "Do you have an advertising budget in mind?",
     prompt: "Optional. This is only a starting estimate, not a payment or commitment.",
-    placeholder: "Amount in USD",
+    placeholder: "Amount",
   },
 ] as const;
 
@@ -132,7 +132,7 @@ function Onboarding() {
       const [{ data: draft }, { data: platformConfig }] = await Promise.all([
         supabase
           .from("business_onboarding_drafts")
-        .select("profile,current_step")
+          .select("profile,current_step")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -312,7 +312,9 @@ function Onboarding() {
             <Textarea
               autoFocus
               rows={5}
-              placeholder={current.placeholder}
+              placeholder={
+                current.key === "initial_budget" ? `Amount in ${currency}` : current.placeholder
+              }
               value={values[current.key] ?? ""}
               onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))}
             />
