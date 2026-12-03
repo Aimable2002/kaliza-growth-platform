@@ -313,9 +313,7 @@ function Onboarding() {
             <Textarea
               autoFocus
               rows={5}
-              placeholder={
-                current.key === "initial_budget" ? `Amount in ${currency}` : current.placeholder
-              }
+              placeholder={current.placeholder}
               value={values[current.key] ?? ""}
               onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))}
             />
@@ -331,8 +329,14 @@ function Onboarding() {
               }
               required={"required" in current && current.required === true}
               min={current.key === "initial_budget" ? 0 : undefined}
-              step={current.key === "initial_budget" ? "0.01" : undefined}
-              placeholder={current.placeholder}
+              step={
+                current.key === "initial_budget" && currencyPrecision !== null
+                  ? 10 ** -currencyPrecision
+                  : undefined
+              }
+              placeholder={
+                current.key === "initial_budget" ? `Amount in ${currency}` : current.placeholder
+              }
               value={values[current.key] ?? ""}
               onChange={(e) => setValues((old) => ({ ...old, [current.key]: e.target.value }))}
             />
