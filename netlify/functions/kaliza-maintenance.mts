@@ -219,7 +219,7 @@ export default async function maintenance(request: Request) {
   const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
   const { data: staleTasks } = await admin
     .from("agent_tasks")
-    .select("id")
+    .select("id,request_id")
     .in("status", ["queued", "processing"])
     .lt("updated_at", staleTaskBefore)
     .limit(50);
@@ -234,10 +234,10 @@ export default async function maintenance(request: Request) {
       .eq("id", task.id)
       .in("status", ["queued", "processing"]);
   }
-  const staleTaskIds = (staleTasks ?? []).map((task) => task.id);
-  if (staleTaskIds.length) {
+  const staleRequestIds = (staleTasks ?? []).map((task) => task.request_id).filter(Boolean);
+  if (staleRequestIds.length) {
     await admin.from("business_rate_limit_events").update({ completed_at: checkedAt })
-      .in("request_id", staleTaskIds).eq("bucket_key", "agent").is("completed_at", null);
+      .in("request_id", staleRequestIds).eq("bucket_key", "agent").is("completed_at", null);
   }
 
   await admin.from("integration_health").upsert({
