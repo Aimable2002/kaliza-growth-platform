@@ -1575,7 +1575,10 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
         ? campaign.businesses[0]
         : campaign.businesses;
       if (businessRecord?.marketing_status === "provider_pause_pending") {
-        const [{ count: pendingApproval }, { count: pendingPause }] = await Promise.all([
+        const [
+          { count: pendingApproval, error: pendingApprovalError },
+          { count: pendingPause, error: pendingPauseError },
+        ] = await Promise.all([
           admin
             .from("campaigns")
             .select("id", { count: "exact", head: true })
@@ -1593,8 +1596,16 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
               "reservation_released_record_pending",
             ]),
         ]);
-        if ((pendingApproval ?? 0) === 0 && (pendingPause ?? 0) === 0) {
-          const [{ data: ledger }, { data: balanceConfig }] = await Promise.all([
+        if (
+          !pendingApprovalError &&
+          !pendingPauseError &&
+          (pendingApproval ?? 0) === 0 &&
+          (pendingPause ?? 0) === 0
+        ) {
+          const [
+            { data: ledger, error: ledgerError },
+            { data: balanceConfig, error: balanceConfigError },
+          ] = await Promise.all([
             admin
               .from("ledger_entries")
               .select("entry_type,amount_minor")
@@ -1605,16 +1616,16 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
               .eq("id", true)
               .single(),
           ]);
-          const remaining = summariseLedger(ledger ?? []).remainingMinor;
-          const nextStatus =
-            remaining < Number(balanceConfig?.min_active_balance_minor ?? 0)
-              ? "low_balance"
-              : "active";
-          await admin
-            .from("businesses")
-            .update({ marketing_status: nextStatus, updated_at: new Date().toISOString() })
-            .eq("id", campaign.business_id)
-            .eq("marketing_status", "provider_pause_pending");
+          if (!ledgerError && !balanceConfigError && balanceConfig) {
+            const remaining = summariseLedger(ledger ?? []).remainingMinor;
+            const nextStatus =
+              remaining < Number(balanceConfig.min_active_balance_minor) ? "low_balance" : "active";
+            await admin
+              .from("businesses")
+              .update({ marketing_status: nextStatus, updated_at: new Date().toISOString() })
+              .eq("id", campaign.business_id)
+              .eq("marketing_status", "provider_pause_pending");
+          }
         }
       }
       await admin.from("admin_audit_log").insert({
