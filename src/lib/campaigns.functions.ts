@@ -1765,6 +1765,16 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
 
       if (pauseFailed) {
         marketingStatus = "provider_pause_pending";
+        await notifyLowAdvertisingBalance(admin, business.id, business.owner_id);
+        await notifyKalizaUser({
+          admin,
+          userId: business.owner_id,
+          businessId: business.id,
+          category: "campaign",
+          title: "Marketing pause needs attention",
+          body: "Your available advertising balance fell below the minimum, but Kaliza could not confirm every Meta campaign pause. New marketing actions are blocked until the provider state is reconciled.",
+          idempotencyKey: "business:" + business.id + ":low-balance-pause-reconciliation",
+        });
       } else {
         available = await readLedger();
         marketingStatus = available < threshold ? "low_balance" : "active";
