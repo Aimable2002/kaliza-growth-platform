@@ -29,6 +29,8 @@ const allMigrations = [
   "0022_wallet_summary_invoker_security.sql",
   "0023_business_onboarding_drafts.sql",
   "0024_business_initial_budget_currency.sql",
+  "0025_business_profile_column_security.sql",
+  "0026_customer_write_privilege_hardening.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -184,6 +186,25 @@ describe("operations migration contract", () => {
     expect(business).not.toContain('.from("ledger_entries")');
     expect(notifications).toContain('rpc("kaliza_get_wallet_summary"');
     expect(campaigns).toContain('rpc("kaliza_get_wallet_summary"');
+  });
+
+  it("keeps business operational state and provider-owned records server-controlled", () => {
+    const businessWriteMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0025_business_profile_column_security.sql"),
+      "utf8",
+    );
+    const customerWriteMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0026_customer_write_privilege_hardening.sql"),
+      "utf8",
+    );
+    const businessRoute = readFileSync(resolve(process.cwd(), "src/routes/app.business.tsx"), "utf8");
+    expect(businessWriteMigration).toContain("revoke insert, update on public.businesses from authenticated");
+    expect(businessWriteMigration).toContain("grant update (");
+    expect(businessWriteMigration).not.toContain("marketing_status,");
+    expect(customerWriteMigration).toContain("revoke insert on public.withdrawal_requests from authenticated");
+    expect(customerWriteMigration).toContain("revoke update on public.notifications from authenticated");
+    expect(customerWriteMigration).toContain("processing_status");
+    expect(businessRoute).not.toContain('processing_status: "pending"');
   });
 
   it("persists onboarding drafts privately per authenticated user", () => {
