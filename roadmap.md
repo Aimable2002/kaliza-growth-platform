@@ -15,7 +15,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
 - [x] Platform configuration privacy: customer roles can read only safe operational columns; provider rates and internal commercial settings are read through an admin-authorized server function.
-- [x] Supabase migrations 0001–0018 are applied to the connected Kaliza project.
+- [x] Core schema objects from migration 0001 are present and verified; recorded Supabase migrations 0002–0018 are applied.
 - [x] GitHub CI on the latest implementation commit: formatting, type check, lint, unit tests and production build all passed.
 
 ## Still required before production enablement
