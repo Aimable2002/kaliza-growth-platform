@@ -79,9 +79,18 @@ export async function runMetaTool(
   const connectionID = await getMetaConnectionId();
   const resolvedInput = { ...input };
   if (resolvedInput.accountId === META_ACCOUNT_AUTO) {
-    const accounts = await runMetaTool("meta_ads_list_accounts", {});
-    const accountId = findProviderId(accounts, ["accountId", "account_id", "providerAccountID"], "act_");
-    if (!accountId) throw new Error("Superclerk has no selected Meta ad account. Connect Meta Ads and select one account in Superclerk.");
+    const response = await fetch(`${API}/connections/${encodeURIComponent(connectionID)}/accounts`, {
+      headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`Superclerk could not list selected Meta ad accounts (${response.status}).`);
+    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
+    const accounts = payload.items ?? payload.data ?? [];
+    const selected = accounts.filter((item) => item.selected === true);
+    const candidates = selected.length ? selected : accounts.length === 1 ? accounts : [];
+    if (candidates.length !== 1) throw new Error("Select exactly one central Meta ad account in Superclerk before launching campaigns.");
+    const accountId = candidates[0]!.providerAccountID ?? candidates[0]!.accountId ?? candidates[0]!.id;
+    if (typeof accountId !== "string" || !accountId.startsWith("act_")) throw new Error("Superclerk returned an invalid Meta ad-account identifier.");
     resolvedInput.accountId = accountId;
   }
   if (resolvedInput.pageId === META_PAGE_AUTO) {
