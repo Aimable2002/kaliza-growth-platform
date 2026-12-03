@@ -27,10 +27,7 @@ The repository reads local variables from `.environment` during local developmen
 
 ## Superclerk / Meta
 
-- `SUPERCLERK_API_KEY`
-- `SUPERCLERK_META_CONNECTION_ID`
-- `SUPERCLERK_META_AD_ACCOUNT_ID`
-- `SUPERCLERK_META_PAGE_ID`
+- `SUPERCLERK_API_KEY` — the API key identifies the workspace; Kaliza discovers the ready Meta Ads connection and selected assets.
 
 ## Bird
 
