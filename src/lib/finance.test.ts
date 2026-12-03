@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateDeposit, formatMoney, summariseLedger } from "./finance";
+import { calculateDeposit, formatMoney, summariseLedger, toMinorUnits } from "./finance";
 
 describe("calculateDeposit", () => {
   it("deducts the marketing fee from the gross deposit", () => {
@@ -77,5 +77,19 @@ describe("summariseLedger", () => {
 describe("formatMoney", () => {
   it("formats currency from minor units", () => {
     expect(formatMoney(12345, "USD")).toBe("$123.45");
+  });
+});
+
+describe("toMinorUnits", () => {
+  it("uses the configured currency precision instead of assuming two decimals", () => {
+    expect(toMinorUnits(12.34, 2)).toBe(1234);
+    expect(toMinorUnits(12.345, 3)).toBe(12345);
+    expect(toMinorUnits(12, 0)).toBe(12);
+  });
+
+  it("rejects invalid or unsafe currency amounts", () => {
+    expect(() => toMinorUnits(-1, 2)).toThrow("Invalid money amount");
+    expect(() => toMinorUnits(1, -1)).toThrow("Invalid currency precision");
+    expect(() => toMinorUnits(Number.MAX_SAFE_INTEGER, 2)).toThrow("Money amount is too large");
   });
 });
