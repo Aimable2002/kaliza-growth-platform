@@ -31,6 +31,17 @@ values
   ('f1000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000002',
    'profile', 'secret_fact', to_jsonb('B-only'::text), 'onboarding');
 
+insert into public.business_artifacts (
+  business_id, uploaded_by, storage_path, file_name, mime_type, byte_size
+)
+values
+  ('f1000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001',
+   'f1000000-0000-4000-8000-000000000001/f0000000-0000-4000-8000-000000000001/a.pdf',
+   'a.pdf', 'application/pdf', 12),
+  ('f1000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000002',
+   'f1000000-0000-4000-8000-000000000002/f0000000-0000-4000-8000-000000000002/b.pdf',
+   'b.pdf', 'application/pdf', 12);
+
 insert into public.ledger_entries (business_id, entry_type, amount_minor, currency, idempotency_key)
 values ('f1000000-0000-4000-8000-000000000001', 'net_allocation', 5000, 'USD', 'isolation-test-a-wallet');
 
@@ -42,6 +53,7 @@ do $$
 declare
   v_conversations integer;
   v_knowledge integer;
+  v_artifacts integer;
   v_wallet bigint;
   v_cross_business_denied boolean := false;
 begin
@@ -63,6 +75,16 @@ begin
   );
   if v_knowledge <> 1 then
     raise exception 'knowledge isolation failed: %', v_knowledge;
+  end if;
+
+  select count(*) into v_artifacts
+  from public.business_artifacts
+  where business_id in (
+    'f1000000-0000-4000-8000-000000000001',
+    'f1000000-0000-4000-8000-000000000002'
+  );
+  if v_artifacts <> 1 then
+    raise exception 'artifact isolation failed: %', v_artifacts;
   end if;
 
   select remaining_minor into v_wallet
