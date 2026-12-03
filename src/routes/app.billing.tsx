@@ -63,7 +63,7 @@ function BillingPage() {
         supabase
           .from("subscriptions")
           .select(
-            "id,plan_id,status,current_period_start,current_period_end,provider_subscription_id,subscription_plans(name,price_minor,currency,billing_period,included_credits)",
+            "id,plan_id,status,current_period_start,current_period_end,created_at,subscription_plans(name,price_minor,currency,billing_period,included_credits)",
           )
           .in("status", ["active", "past_due"])
           .order("created_at", { ascending: false })
