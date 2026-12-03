@@ -21,7 +21,7 @@ FLUTTERWAVE_CLIENT_SECRET=
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
 FLUTTERWAVE_WEBHOOK_SECRET=
 
-# Superclerk (the API key identifies the workspace; Meta connection/assets are discovered through the API)
+# Superclerk (API key identifies the workspace; needs connections:read and Meta Ads tool execution; connection/assets are discovered through the API)
 SUPERCLERK_API_KEY=
 
 # Bird (region is derived from the bk_{region}_ API key)
