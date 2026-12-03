@@ -59,6 +59,24 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
     if (error || !withdrawalId)
       throw new Error(error?.message ?? "Withdrawal request could not be created.");
 
+    const { data: currentWithdrawal, error: withdrawalReadError } = await admin
+      .from("withdrawal_requests")
+      .select("status")
+      .eq("id", withdrawalId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (withdrawalReadError || !currentWithdrawal)
+      throw new Error("The withdrawal request could not be verified.");
+    if (currentWithdrawal.status !== "reconciling") {
+      return {
+        ok: true as const,
+        withdrawalId,
+        status: currentWithdrawal.status,
+        campaignsRequiringPause: 0,
+        replayed: true,
+      };
+    }
+
     const failures: string[] = [];
     for (const campaign of activeCampaigns ?? []) {
       try {
@@ -122,7 +140,8 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
           ? "One or more campaigns need pause or reservation reconciliation. Marketing remains frozen; reconcile provider state and delayed Meta spend before approval."
           : "Meta pause requests were confirmed. Reconcile delayed Meta spend and verify recoverable funds before approval.",
       })
-      .eq("id", withdrawalId);
+      .eq("id", withdrawalId)
+      .eq("status", "reconciling");
     await notifyKalizaUser({
       admin,
       userId: user.id,
