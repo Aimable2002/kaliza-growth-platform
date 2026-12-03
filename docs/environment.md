@@ -41,7 +41,7 @@ All new payments use Flutterwave v4 hosted card checkout. Subscription plans are
 
 Superclerk / Meta:
 
-- `SUPERCLERK_API_KEY` — identifies the Superclerk workspace. Kaliza discovers the ready Meta Ads connection and its connected assets through the API; no workspace, connection, ad-account or Page ID environment variables are required.
+- `SUPERCLERK_API_KEY` — identifies the Superclerk workspace. Kaliza discovers the ready Meta Ads connection, selected ad account and promotable Page through the API. The key needs connection-read access and permission to run the Meta Ads tools; no workspace, connection, ad-account or Page ID environment variables are required.
 
 Bird:
 
