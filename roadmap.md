@@ -28,7 +28,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [ ] Perform real-device mobile, keyboard-navigation, screen-reader and page-by-page accessibility review.
 - [x] Conversation-style progressive onboarding: one prompt at a time, answer transcript, skip and early start with partial business details.
 - [x] Private server-persisted onboarding drafts with automatic restore, autosave and cleanup after business creation; optional starting budgets use configured currency precision and retain the currency code.
-- [ ] Replace the remaining scripted prompts with adaptive AI-driven follow-up.
+- [x] Replace the fixed onboarding questionnaire with an agent-led adaptive interview: create a business from essential details, then let the business agent ask one context-aware question at a time and save confirmed answers to that business's knowledge.
 - [x] Run two-business RLS integration checks for conversations, business knowledge, uploaded artifacts and wallet access; preserve the reproducible rollback-safe test in `db/tests/tenant_isolation.sql`.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
 - [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
