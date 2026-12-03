@@ -113,6 +113,8 @@ function Onboarding() {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Values>({});
   const [draftUserId, setDraftUserId] = useState<string | null>(null);
+  const [currency, setCurrency] = useState("platform currency");
+  const [currencyPrecision, setCurrencyPrecision] = useState<number | null>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [draftSaveState, setDraftSaveState] = useState<"idle" | "saving" | "saved" | "error">(
     "idle",
@@ -127,13 +129,24 @@ function Onboarding() {
         if (!cancelled) setDraftLoaded(true);
         return;
       }
-      const { data: draft } = await supabase
-        .from("business_onboarding_drafts")
+      const [{ data: draft }, { data: platformConfig }] = await Promise.all([
+        supabase
+          .from("business_onboarding_drafts")
         .select("profile,current_step")
-        .eq("user_id", userId)
-        .maybeSingle();
+          .eq("user_id", userId)
+          .maybeSingle(),
+        supabase
+          .from("platform_config")
+          .select("currency,currency_precision")
+          .eq("id", true)
+          .single(),
+      ]);
       if (!cancelled) {
         setDraftUserId(userId);
+        if (platformConfig) {
+          setCurrency(String(platformConfig.currency));
+          setCurrencyPrecision(Number(platformConfig.currency_precision));
+        }
         if (draft) {
           setValues((draft.profile ?? {}) as unknown as Values);
           setStep(Math.min(Math.max(0, Number(draft.current_step) || 0), questions.length - 1));
@@ -178,9 +191,16 @@ function Onboarding() {
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) throw new Error("Your session has expired. Sign in again.");
       const { initial_budget, ...profile } = values;
-      const budget = initial_budget?.trim() ? Math.round(Number(initial_budget) * 100) : null;
-      if (budget !== null && (!Number.isFinite(budget) || budget < 0))
-        throw new Error("Enter a valid advertising budget.");
+      let budget: number | null = null;
+      if (initial_budget?.trim()) {
+        const precision = currencyPrecision;
+        if (precision === null || !Number.isInteger(precision) || precision < 0 || precision > 4)
+          throw new Error("The platform currency settings are unavailable. Try again later.");
+        const amount = Number(initial_budget);
+        budget = Math.round(amount * 10 ** precision);
+        if (!Number.isSafeInteger(budget) || !Number.isFinite(amount) || amount < 0)
+          throw new Error("Enter a valid advertising budget.");
+      }
       const { data, error } = await supabase
         .from("businesses")
         .insert({
