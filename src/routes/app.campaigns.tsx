@@ -468,7 +468,9 @@ function CampaignsPage() {
           </Button>
         }
       />
-      <section className="campaign-hero relative isolate overflow-hidden rounded-[1.75rem] border border-violet-200/70 bg-gradient-to-r from-violet-100 via-white to-indigo-100 px-6 py-7 shadow-[0_18px_50px_-32px_rgba(91,33,182,0.38)] dark:border-violet-400/20 dark:from-violet-950/60 dark:via-card dark:to-indigo-950/50 sm:px-8">
+      <section
+        className="campaign-hero relative isolate overflow-hidden rounded-[1.75rem] border border-violet-200/70 bg-gradient-to-r from-violet-100 via-white to-indigo-100 px-6 py-7 shadow-[0_18px_50px_-32px_rgba(91,33,182,0.38)] dark:border-violet-400/20 dark:from-violet-950/60 dark:via-card dark:to-indigo-950/50 sm:px-8"
+      >
         <div className="relative z-10 max-w-2xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-700 dark:border-violet-400/20 dark:bg-violet-950/40 dark:text-violet-200">
             <ShieldCheck className="h-3.5 w-3.5" /> Meta advertising workspace
@@ -487,7 +489,10 @@ function CampaignsPage() {
             <Rocket className="h-4 w-4" /> Create a campaign
           </a>
         </div>
-        <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block"
+        />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute right-12 top-1/2 hidden -translate-y-1/2 rotate-[-12deg] rounded-[2rem] border border-white/70 bg-white/45 p-8 text-violet-700 shadow-xl shadow-violet-900/10 backdrop-blur-md sm:block dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200"
