@@ -35,16 +35,37 @@ const starters = [
 function getBusinessImage(business: unknown): string | null {
   if (!business || typeof business !== "object") return null;
   const record = business as Record<string, unknown>;
-  for (const key of ["logo_url", "business_image_url", "image_url", "cover_image_url", "photo_url", "avatar_url"]) {
+  for (const key of [
+    "logo_url",
+    "business_logo_url",
+    "brand_logo_url",
+    "business_image_url",
+    "image_url",
+    "cover_image_url",
+    "cover_url",
+    "photo_url",
+    "profile_image_url",
+    "avatar_url",
+  ]) {
     const value = record[key];
     if (typeof value === "string" && /^https?:\/\//i.test(value)) return value;
   }
   return null;
 }
 
-function BusinessAvatar({ name, imageUrl, className = "" }: { name: string; imageUrl: string | null; className?: string }) {
+function BusinessAvatar({
+  name,
+  imageUrl,
+  className = "",
+}: {
+  name: string;
+  imageUrl: string | null;
+  className?: string;
+}) {
   return (
-    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-xl bg-violet-100 font-display font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200 ${className}`}>
+    <span
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-xl bg-violet-100 font-display font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200 ${className}`}
+    >
       {imageUrl ? (
         <img src={imageUrl} alt={`${name} business`} loading="lazy" className="h-full w-full object-cover" />
       ) : (
@@ -388,9 +409,6 @@ function AgentPage() {
             </Button>
             <Button variant="outline" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => togglePanel("suggestions")} aria-expanded={activePanel === "suggestions"}>
               <Lightbulb className="h-4 w-4" /> Suggested actions
-            </Button>
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => togglePanel("business")} aria-expanded={activePanel === "business"}>
-              <Building2 className="h-4 w-4" /> <span className="hidden sm:inline">Business</span> <ChevronDown className="h-3.5 w-3.5" />
             </Button>
             {pendingTaskId && <Button variant="outline" size="sm" onClick={() => togglePanel("task")} aria-expanded={activePanel === "task"}><CircleDot className="mr-2 h-4 w-4" /> Task progress</Button>}
             <Button variant="ghost" size="icon" aria-label="Conversation options" onClick={() => togglePanel("conversation")} aria-expanded={activePanel === "conversation"}><SlidersHorizontal className="h-4 w-4" /></Button>
