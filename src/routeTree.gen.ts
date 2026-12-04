@@ -172,6 +172,9 @@ export interface FileRoutesByTo {
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
+  '/app/intelligence': typeof AppIntelligenceRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
@@ -237,6 +240,9 @@ export interface FileRouteTypes {
     | '/app/business'
     | '/app/campaigns'
     | '/app/creatives'
+    | '/app/intelligence'
+    | '/app/opportunities'
+    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
@@ -257,6 +263,9 @@ export interface FileRouteTypes {
     | '/app/business'
     | '/app/campaigns'
     | '/app/creatives'
+    | '/app/intelligence'
+    | '/app/opportunities'
+    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
@@ -359,6 +368,27 @@ declare module '@tanstack/react-router' {
       path: '/campaigns'
       fullPath: '/app/campaigns'
       preLoaderRoute: typeof AppCampaignsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/intelligence': {
+      id: '/app/intelligence'
+      path: '/intelligence'
+      fullPath: '/app/intelligence'
+      preLoaderRoute: typeof AppIntelligenceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/opportunities': {
+      id: '/app/opportunities'
+      path: '/opportunities'
+      fullPath: '/app/opportunities'
+      preLoaderRoute: typeof AppOpportunitiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/strategy': {
+      id: '/app/strategy'
+      path: '/strategy'
+      fullPath: '/app/strategy'
+      preLoaderRoute: typeof AppStrategyRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/creatives': {
