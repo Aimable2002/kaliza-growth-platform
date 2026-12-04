@@ -28,6 +28,15 @@ function displayValue(value: unknown) {
 
 function IntelligencePage() {
   const { active, isLoading } = useActiveBusiness();
+  const currencyConfig = useQuery({
+    queryKey: ["intelligence-currency-config"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("platform_config")
+        .select("currency,currency_precision").eq("id", true).single();
+      if (error) throw new Error("Currency settings could not be loaded.");
+      return data;
+    },
+  });
   const knowledge = useQuery({
     queryKey: ["intelligence-knowledge", active?.id],
     enabled: !!active,
@@ -80,7 +89,7 @@ function IntelligencePage() {
         <div><p className="text-xs text-muted-foreground">Impressions</p><p className="num mt-1 text-2xl font-semibold">{totals.impressions.toLocaleString()}</p></div>
         <div><p className="text-xs text-muted-foreground">Clicks</p><p className="num mt-1 text-2xl font-semibold">{totals.clicks.toLocaleString()}</p></div>
         <div><p className="text-xs text-muted-foreground">Recorded results</p><p className="num mt-1 text-2xl font-semibold">{totals.results.toLocaleString()}</p></div>
-        <div><p className="text-xs text-muted-foreground">Recorded ad spend</p><p className="num mt-1 text-2xl font-semibold">{(totals.spend / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}</p><p className="mt-1 text-[11px] text-muted-foreground">Minor currency units; see campaign currency</p></div>
+        <div><p className="text-xs text-muted-foreground">Recorded ad spend</p><p className="num mt-1 text-2xl font-semibold">{(totals.spend / 10 ** (currencyConfig.data?.currency_precision ?? 2)).toLocaleString(undefined, { maximumFractionDigits: currencyConfig.data?.currency_precision ?? 2 })} {currencyConfig.data?.currency ?? ""}</p><p className="mt-1 text-[11px] text-muted-foreground">Provider-reported spend</p></div>
       </div>}
       <p className="mt-4 text-xs leading-5 text-muted-foreground">These are provider-reported advertising observations, not completed sales or proof of causation. Kaliza does not replace Superclerk's campaign reporting.</p>
     </Panel>
