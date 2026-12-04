@@ -181,6 +181,14 @@ const agentTools = [
   {
     type: "function",
     function: {
+      name: "get_shared_intelligence",
+      description: "Read premium aggregate benchmarks from Kaliza's cross-business intelligence network for this business category. Only available when the owner's active paid subscription has the shared_intelligence entitlement. Never infer missing benchmarks or expose source businesses.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "pause_campaign",
       description:
         "Pause a specific active Meta campaign. Only call when the user explicitly asks to pause it or confirms a pause decision.",
@@ -531,6 +539,50 @@ async function executeAgentTool(input: {
     embeddingRate,
     idempotencyKey,
   } = input;
+  if (name === "get_shared_intelligence") {
+    const { data: subscriptions, error: subscriptionError } = await admin
+      .from("subscriptions")
+      .select("current_period_end,subscription_plans(entitlements,active)")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .gt("current_period_end", new Date().toISOString());
+    if (subscriptionError) throw new Error("Premium intelligence access could not be verified.");
+    const entitled = (subscriptions ?? []).some((subscription) => {
+      const rawPlan = subscription.subscription_plans as unknown;
+      const plan = Array.isArray(rawPlan) ? rawPlan[0] : rawPlan;
+      if (!plan || typeof plan !== "object") return false;
+      const record = plan as { active?: boolean; entitlements?: unknown };
+      const entitlements = record.entitlements;
+      return record.active === true
+        && !!entitlements
+        && typeof entitlements === "object"
+        && !Array.isArray(entitlements)
+        && (entitlements as Record<string, unknown>)["shared_intelligence"] === true;
+    });
+    if (!entitled)
+      throw new Error("Premium shared intelligence is available only on an active paid plan with this entitlement.");
+    const { data: business, error: businessError } = await admin
+      .from("businesses")
+      .select("business_type")
+      .eq("id", businessId)
+      .eq("owner_id", userId)
+      .single();
+    if (businessError || !business?.business_type?.trim())
+      return { benchmarks: [], message: "Add a business category before looking up comparable benchmarks." };
+    const { data: benchmarks, error: benchmarkError } = await admin
+      .from("intelligence_patterns")
+      .select("business_type_key,campaign_objective,metric_key,sample_businesses,sample_campaigns,sample_days,lower_quartile,median_value,upper_quartile,period_start,period_end,refreshed_at,expires_at")
+      .eq("business_type_key", business.business_type.trim().toLowerCase())
+      .eq("published", true)
+      .gt("expires_at", new Date().toISOString())
+      .order("campaign_objective")
+      .order("metric_key");
+    if (benchmarkError) throw new Error("Shared intelligence benchmarks could not be loaded.");
+    return {
+      benchmarks: benchmarks ?? [],
+      evidenceNote: "These are aggregated provider-reported campaign observations from a minimum cohort of contributing businesses, not market-wide statistics or verified sales outcomes.",
+    };
+  }
   if (name === "list_campaigns") {
     const parsed = campaignListSchema.parse(args);
     let query = admin
