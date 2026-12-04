@@ -36,7 +36,7 @@ insert into public.business_intelligence_preferences(business_id,share_anonymize
 ('f1000000-0000-4000-8000-000000000012',true,'test-v1',now()),
 ('f1000000-0000-4000-8000-000000000013',true,'test-v1',now());
 
-do $$
+do $
 declare n integer;
 begin
   select count(*) into n
@@ -45,7 +45,37 @@ begin
   if n <> 3 then
     raise exception 'expected 3 aggregate patterns, got %', n;
   end if;
-end $$;
+end $;
+
+-- A signed-in owner can read only their own consent row; published
+-- aggregate patterns contain no source business identifiers.
+select set_config('request.jwt.claim.sub', 'f0000000-0000-4000-8000-000000000011', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+do $
+declare n integer;
+begin
+  select count(*) into n
+  from public.business_intelligence_preferences
+  where business_id in (
+    'f1000000-0000-4000-8000-000000000011',
+    'f1000000-0000-4000-8000-000000000012',
+    'f1000000-0000-4000-8000-000000000013'
+  );
+  if n <> 1 then
+    raise exception 'cross-business consent rows leaked: %', n;
+  end if;
+
+  select count(*) into n
+  from public.intelligence_patterns
+  where business_type_key='retail';
+  if n <> 3 then
+    raise exception 'published aggregate patterns were not readable: %', n;
+  end if;
+end $;
+
+reset role;
 
 -- Revoking one contributor must immediately retract aggregates that no longer
 -- meet the configured minimum cohort size.
