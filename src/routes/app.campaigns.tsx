@@ -458,14 +458,19 @@ function CampaignsPage() {
         title="Campaigns"
         description="Kaliza creates and manages campaigns on Facebook and Instagram through the central Meta account."
         actions={
-          <Button
-            variant="outline"
-            onClick={() => sync.mutate()}
-            disabled={!active || sync.isPending}
-          >
-            <RefreshCw className={sync.isPending ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"} />{" "}
-            Sync Meta results
-          </Button>
+          <>
+            <Button asChild className="rounded-full bg-violet-700 text-white hover:bg-violet-800">
+              <a href="#campaign-builder"><Rocket className="mr-2 h-4 w-4" /> New campaign</a>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => sync.mutate()}
+              disabled={!active || sync.isPending}
+            >
+              <RefreshCw className={sync.isPending ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"} />{" "}
+              Sync Meta results
+            </Button>
+          </>
         }
       />
       <section

@@ -3,17 +3,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Bot,
-  CircleDot,
   History,
   LoaderCircle,
   MessageSquarePlus,
   SendHorizontal,
   Sparkles,
+  Lightbulb,
+  Building2,
+  SlidersHorizontal,
+  Download,
+  X,
+  ChevronDown,
+  CheckCircle2,
+  CircleDot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KSymbol } from "@/components/brand/Logo";
-import { useActiveBusiness } from "@/lib/business";
+import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { runBusinessAgent } from "@/lib/agent.functions";
 
@@ -71,13 +78,14 @@ export const Route = createFileRoute("/app/agent")({
 });
 
 function AgentPage() {
-  const { active } = useActiveBusiness();
+  const { active, businesses } = useActiveBusiness();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
 
@@ -224,14 +232,28 @@ function AgentPage() {
   }
 
   function newConversation() {
+    setActivePanel(null);
     setConversationId(null);
     setPendingTaskId(null);
     setMessages([]);
     setNotice(null);
   }
 
+  function exportConversation() {
+    const text = messages.map((message) => `${message.role.toUpperCase()}\n${message.content}`).join("\n\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `kaliza-conversation-${new Date().toISOString().slice(0, 10)}.txt`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const togglePanel = (panel: typeof activePanel) => setActivePanel((current) => current === panel ? null : panel);
+
   return (
-    <div className="grid min-h-[calc(100dvh-9rem)] gap-6 xl:grid-cols-[240px_minmax(0,1fr)]">
+    <div className={`grid min-h-[calc(100dvh-9rem)] gap-4 ${activePanel ? "xl:grid-cols-[220px_minmax(0,1fr)_270px]" : "xl:grid-cols-[220px_minmax(0,1fr)]"}`}>
       <aside className="hidden space-y-5 xl:block">
         <Button variant="outline" className="w-full justify-start gap-2" onClick={newConversation}>
           <MessageSquarePlus className="h-4 w-4" /> New conversation
@@ -278,9 +300,16 @@ function AgentPage() {
               </p>
             </div>
           </div>
-          <span className="hidden items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
-            <CircleDot className="h-3 w-3" /> Business-scoped context
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="outline" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => togglePanel("suggestions")} aria-expanded={activePanel === "suggestions"}>
+              <Lightbulb className="h-4 w-4" /> Suggested actions
+            </Button>
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => togglePanel("business")} aria-expanded={activePanel === "business"}>
+              <Building2 className="h-4 w-4" /> <span className="hidden sm:inline">Business</span> <ChevronDown className="h-3.5 w-3.5" />
+            </Button>
+            {pendingTaskId && <Button variant="outline" size="sm" onClick={() => togglePanel("task")} aria-expanded={activePanel === "task"}><CircleDot className="mr-2 h-4 w-4" /> Task progress</Button>}
+            <Button variant="ghost" size="icon" aria-label="Conversation options" onClick={() => togglePanel("conversation")} aria-expanded={activePanel === "conversation"}><SlidersHorizontal className="h-4 w-4" /></Button>
+          </div>
         </header>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-8">
@@ -317,9 +346,7 @@ function AgentPage() {
                     className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60"
                   >
                     <span>{starter}</span>
-                    <span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">
-                      →
-                    </span>
+                    <span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">→</span>
                   </button>
                 ))}
               </div>
@@ -345,7 +372,7 @@ function AgentPage() {
                         : "max-w-[90%] whitespace-pre-wrap pt-1 text-sm leading-7 text-foreground"
                     }
                   >
-                    {message.content}
+                    {renderMessageContent(message.content)}
                   </div>
                 </div>
               ))}
@@ -396,6 +423,55 @@ function AgentPage() {
           </div>
         </form>
       </section>
+
+      {activePanel && (
+        <aside className="rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="font-semibold tracking-tight">{activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
+            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
+          </div>
+          {activePanel === "suggestions" && (
+            <div className="space-y-2">
+              {[
+                { title: "Create a Meta campaign", prompt: "Help me plan a Meta campaign for my business. Start by checking what you know and ask for any missing details.", detail: "Plan a campaign using my business context" },
+                { title: "Update my business profile", prompt: "Review my business knowledge and help me fill the most important missing information.", detail: "Improve the context Kaliza uses" },
+                { title: "Explore growth opportunities", prompt: "Identify practical growth opportunities for my business based on the information you have.", detail: "Find new ways to reach customers" },
+                { title: "Review campaign performance", prompt: "Review my verified Meta campaign performance and explain what I should do next.", detail: "Use confirmed campaign data only" },
+              ].map((item) => (
+                <button key={item.title} onClick={() => { setDraft(item.prompt); setActivePanel(null); }} className="flex w-full items-start gap-3 rounded-xl border border-border/70 p-3 text-left transition hover:border-violet-300 hover:bg-violet-50/70 dark:hover:bg-violet-950/30">
+                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><Sparkles className="h-4 w-4" /></span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{item.detail}</span></span>
+                </button>
+              ))}
+            </div>
+          )}
+          {activePanel === "business" && (
+            <div className="space-y-2">
+              {businesses.map((business) => (
+                <button key={business.id} onClick={() => { setActiveBusiness(business.id); setActivePanel(null); }} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${business.id === active?.id ? "border-violet-300 bg-violet-50 dark:bg-violet-950/40" : "border-border/70 hover:bg-muted/60"}`}>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><Building2 className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{business.name}</span><span className="block truncate text-xs text-muted-foreground">{business.business_type || "Business"}</span></span>
+                  {business.id === active?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
+                </button>
+              ))}
+              {!businesses.length && <p className="text-sm text-muted-foreground">No businesses are available yet.</p>}
+            </div>
+          )}
+          {activePanel === "task" && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 rounded-xl bg-violet-50 p-3 dark:bg-violet-950/30"><LoaderCircle className="h-5 w-5 animate-spin text-violet-700 dark:text-violet-300" /><div><p className="text-sm font-semibold">Kaliza is working</p><p className="text-xs text-muted-foreground">Current task status: {pendingTask.data?.status?.replaceAll("_", " ") || "checking status"}</p></div></div>
+              <p className="text-xs leading-5 text-muted-foreground">Kaliza will update this panel when the task completes or needs your attention. No completion percentage is shown unless the task service provides one.</p>
+            </div>
+          )}
+          {activePanel === "conversation" && (
+            <div className="space-y-2">
+              <button onClick={newConversation} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"><MessageSquarePlus className="h-4 w-4 text-violet-600" /> New conversation</button>
+              <button onClick={exportConversation} disabled={!messages.length} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-4 w-4 text-violet-600" /> Export conversation</button>
+              <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">Conversation history is stored against the selected business. Export downloads the messages currently loaded in this conversation.</p>
+            </div>
+          )}
+        </aside>
+      )}
     </div>
   );
 }
