@@ -296,13 +296,6 @@ function HomePage() {
             </div>
           )}
 
-            <h2 className="mt-4 text-base font-bold">No verified campaign results yet</h2>
-            <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-              Launch a Meta campaign to start collecting real performance data. Verified results will appear here when available.
-            </p>
-            <Button asChild className="mt-4 rounded-full bg-violet-700 px-5 hover:bg-violet-800">
-              <Link to="/app/campaigns"><Rocket className="h-4 w-4" /> Create a campaign <ArrowRight className="h-4 w-4" /></Link>
-            </Button>
           </div>
         </article>
 
