@@ -1,7 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Megaphone, Pause, Play, RefreshCw, LoaderCircle, AlertTriangle, Wallet, BarChart3, Rocket, ShieldCheck } from "lucide-react";
+import {
+  Megaphone,
+  Pause,
+  Play,
+  RefreshCw,
+  LoaderCircle,
+  AlertTriangle,
+  Wallet,
+  BarChart3,
+  Rocket,
+  ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -466,14 +477,21 @@ function CampaignsPage() {
             Turn your next campaign into a smarter customer-acquisition move.
           </h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-300">
-            Create and protect Facebook and Instagram campaigns, then bring confirmed performance back into Kaliza.
+            Create and protect Facebook and Instagram campaigns, then bring confirmed performance
+            back into Kaliza.
           </p>
-          <a href="#campaign-builder" className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-violet-700 px-5 text-sm font-semibold text-white shadow-lg shadow-violet-700/20 transition hover:bg-violet-800">
+          <a
+            href="#campaign-builder"
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-violet-700 px-5 text-sm font-semibold text-white shadow-lg shadow-violet-700/20 transition hover:bg-violet-800"
+          >
             <Rocket className="h-4 w-4" /> Create a campaign
           </a>
         </div>
         <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block" />
-        <div aria-hidden="true" className="pointer-events-none absolute right-12 top-1/2 hidden -translate-y-1/2 rotate-[-12deg] rounded-[2rem] border border-white/70 bg-white/45 p-8 text-violet-700 shadow-xl shadow-violet-900/10 backdrop-blur-md sm:block dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-12 top-1/2 hidden -translate-y-1/2 rotate-[-12deg] rounded-[2rem] border border-white/70 bg-white/45 p-8 text-violet-700 shadow-xl shadow-violet-900/10 backdrop-blur-md sm:block dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200"
+        >
           <Megaphone className="h-20 w-20" strokeWidth={1.2} />
         </div>
       </section>
@@ -505,7 +523,38 @@ function CampaignsPage() {
               icon={Rocket}
             />
           </div>
-          <div id="campaign-builder" className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)]">
+          <Tabs
+            defaultValue="active"
+            className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20"
+          >
+            <TabsList>
+              <TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger>
+              <TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger>
+              <TabsTrigger value="history">History ({historyRows.length})</TabsTrigger>
+            </TabsList>
+            <TabsContent value="active">
+              {renderRows(
+                activeRows,
+                "No active campaigns",
+                "A campaign appears here after Meta confirms the campaign, ad set, creative and ad are all created and activated.",
+              )}
+            </TabsContent>
+            <TabsContent value="paused">
+              {renderRows(
+                pausedRows,
+                "No paused campaigns",
+                "Campaigns paused by you, low balance, or a withdrawal request appear here with their reason.",
+              )}
+            </TabsContent>
+            <TabsContent value="history">
+              {renderRows(
+                historyRows,
+                "No campaign history",
+                "Completed and failed campaign records remain available here.",
+              )}
+            </TabsContent>
+          </Tabs>
+                    <div id="campaign-builder" className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)]">
           <Panel className="border-violet-200/70 shadow-[0_14px_40px_-30px_rgba(76,29,149,0.45)] dark:border-violet-400/20">
             <div className="mb-5">
               <h2 className="text-lg font-semibold">Launch a traffic campaign</h2>
@@ -838,7 +887,6 @@ function CampaignsPage() {
             </div>
           </Panel>
           </div>
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(300px,0.82fr)_minmax(0,1.18fr)]">
           <Panel className="border-violet-200/70 dark:border-violet-400/20">
             <div className="mb-4">
               <h2 className="text-lg font-semibold">Optimization activity</h2>
@@ -882,34 +930,7 @@ function CampaignsPage() {
             )}
           </Panel>
 
-          <Tabs defaultValue="active" className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20">
-            <TabsList>
-              <TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger>
-              <TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger>
-              <TabsTrigger value="history">History ({historyRows.length})</TabsTrigger>
-            </TabsList>
-            <TabsContent value="active">
-              {renderRows(
-                activeRows,
-                "No active campaigns",
-                "A campaign appears here after Meta confirms the campaign, ad set, creative and ad are all created and activated.",
-              )}
-            </TabsContent>
-            <TabsContent value="paused">
-              {renderRows(
-                pausedRows,
-                "No paused campaigns",
-                "Campaigns paused by you, low balance, or a withdrawal request appear here with their reason.",
-              )}
-            </TabsContent>
-            <TabsContent value="history">
-              {renderRows(
-                historyRows,
-                "No campaign history",
-                "Completed and failed campaign records remain available here.",
-              )}
-            </TabsContent>
-          </Tabs>
+
           </div>
         </>
       )}
