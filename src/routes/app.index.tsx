@@ -95,7 +95,8 @@ function HomePage() {
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-violet-300/35 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-[28%] h-64 w-64 rounded-full bg-fuchsia-300/25 blur-3xl" />
         <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <div className="relative z-10 max-w-3xl pr-14 sm:pr-24 lg:pr-0">
+          <div className="relative z-10 max-w-3xl">
+            <div className="max-w-[74%] sm:max-w-[78%] lg:max-w-none">
             <span className="inline-flex items-center gap-2 rounded-full border border-violet-200/80 bg-white/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-800 dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-200">
               <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
             </span>
@@ -106,6 +107,7 @@ function HomePage() {
               Your growth partner is ready to help you find customers, make better marketing
               decisions and move your business forward.
             </p>
+            </div>
             <Link
               to="/app/agent"
               className="mt-6 flex min-h-[58px] items-center gap-3 rounded-full border border-violet-200 bg-white/90 px-4 py-2.5 text-sm text-slate-500 shadow-[0_5px_20px_-12px_rgba(76,29,149,0.45)] transition hover:border-violet-400 hover:shadow-md dark:border-violet-300/20 dark:bg-slate-950/60 dark:text-slate-300"
