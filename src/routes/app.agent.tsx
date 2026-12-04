@@ -32,6 +32,28 @@ const starters = [
   "What should I focus on first to grow this business?",
 ];
 
+function getBusinessImage(business: unknown): string | null {
+  if (!business || typeof business !== "object") return null;
+  const record = business as Record<string, unknown>;
+  for (const key of ["logo_url", "business_image_url", "image_url", "cover_image_url", "photo_url", "avatar_url"]) {
+    const value = record[key];
+    if (typeof value === "string" && /^https?:\/\//i.test(value)) return value;
+  }
+  return null;
+}
+
+function BusinessAvatar({ name, imageUrl, className = "" }: { name: string; imageUrl: string | null; className?: string }) {
+  return (
+    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-xl bg-violet-100 font-display font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200 ${className}`}>
+      {imageUrl ? (
+        <img src={imageUrl} alt={`${name} business`} loading="lazy" className="h-full w-full object-cover" />
+      ) : (
+        <span aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "B"}</span>
+      )}
+    </span>
+  );
+}
+
 function renderMessageContent(content: string) {
   const nodes: ReactNode[] = [];
   const pattern = /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
@@ -299,9 +321,11 @@ function AgentPage() {
 
   const togglePanel = (panel: typeof activePanel) => setActivePanel((current) => current === panel ? null : panel);
 
+  const activeBusinessImage = active ? getBusinessImage(active) : null;
+
   return (
-    <div className={`grid min-h-[calc(100dvh-9rem)] gap-4 ${activePanel ? "xl:grid-cols-[220px_minmax(0,1fr)_270px]" : "xl:grid-cols-[220px_minmax(0,1fr)]"}`}>
-      <aside className="hidden space-y-5 xl:block">
+    <div className={`agent-workspace grid h-full min-h-0 gap-3 overflow-hidden ${activePanel ? "xl:grid-cols-[220px_minmax(0,1fr)_270px]" : "xl:grid-cols-[220px_minmax(0,1fr)]"}`}>
+      <aside className="hidden min-h-0 space-y-5 overflow-y-auto overscroll-contain xl:block">
         <Button variant="outline" className="w-full justify-start gap-2" onClick={newConversation}>
           <MessageSquarePlus className="h-4 w-4" /> New conversation
         </Button>
@@ -334,18 +358,26 @@ function AgentPage() {
         </div>
       </aside>
 
-      <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
+      <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
         <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center">
-              <KalizaRobot compact className="h-12 w-12 drop-shadow-sm" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-semibold tracking-tight">Kaliza</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {active ? `Growth manager · ${active.name}` : "Select a business to begin"}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => togglePanel("business")}
+              aria-expanded={activePanel === "business"}
+              className="flex min-w-0 items-center gap-3 rounded-xl text-left transition hover:bg-violet-50/70 dark:hover:bg-violet-950/30"
+            >
+              {active ? (
+                <BusinessAvatar name={active.name} imageUrl={activeBusinessImage} className="h-11 w-11" />
+              ) : (
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700"><Building2 className="h-5 w-5" /></span>
+              )}
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-bold tracking-tight">{active?.name ?? "Select a business"}</span>
+                <span className="block truncate text-xs text-muted-foreground">{active?.business_type || "Business workspace"} · Growth manager</span>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" size="icon" className="xl:hidden" aria-label="Recent conversations" onClick={() => togglePanel("history")} aria-expanded={activePanel === "history"}>
@@ -365,7 +397,7 @@ function AgentPage() {
           </div>
         </header>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="agent-chat-scroll min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-8">
           {!active ? (
             <div className="mx-auto max-w-md py-16 text-center">
               <Bot className="mx-auto h-8 w-8 text-muted-foreground" />
@@ -490,7 +522,7 @@ function AgentPage() {
             className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[2px] xl:hidden"
             onClick={() => setActivePanel(null)}
           />
-          <aside className="max-xl:fixed max-xl:inset-x-3 max-xl:bottom-20 max-xl:z-40 max-xl:max-h-[70dvh] max-xl:overflow-y-auto rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
+          <aside className="max-xl:fixed max-xl:inset-x-3 max-xl:bottom-20 max-xl:z-40 max-xl:max-h-[70dvh] max-xl:overflow-y-auto min-h-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="font-semibold tracking-tight">{activePanel === "history" ? "Recent conversations" : activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
@@ -534,7 +566,7 @@ function AgentPage() {
             <div className="space-y-2">
               {businesses.map((business) => (
                 <button key={business.id} onClick={() => { setActiveBusiness(business.id); setActivePanel(null); }} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${business.id === active?.id ? "border-violet-300 bg-violet-50 dark:bg-violet-950/40" : "border-border/70 hover:bg-muted/60"}`}>
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><Building2 className="h-4 w-4" /></span>
+                  <BusinessAvatar name={business.name} imageUrl={getBusinessImage(business)} className="h-10 w-10" />
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{business.name}</span><span className="block truncate text-xs text-muted-foreground">{business.business_type || "Business"}</span></span>
                   {business.id === active?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
                 </button>
