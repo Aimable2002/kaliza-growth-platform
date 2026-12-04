@@ -498,11 +498,8 @@ function CampaignsPage() {
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block"
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-12 top-1/2 hidden -translate-y-1/2 rotate-[-12deg] rounded-[2rem] border border-white/70 bg-white/45 p-8 text-violet-700 shadow-xl shadow-violet-900/10 backdrop-blur-md sm:block dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200"
-        >
-          <Megaphone className="h-20 w-20" strokeWidth={1.2} />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-2 -bottom-8 hidden h-64 w-64 items-center justify-center sm:flex">
+          <KalizaRobot className="h-64 w-60 drop-shadow-[0_18px_22px_rgba(76,29,149,0.2)]" />
         </div>
       </section>
       {!active ? (
@@ -944,3 +941,4 @@ function CampaignsPage() {
     </div>
   );
 }
+import { KalizaRobot } from "@/components/brand/KalizaRobot";
