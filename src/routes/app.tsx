@@ -134,26 +134,6 @@ function AdminNav() {
   );
 }
 
-function SignOutButton() {
-  const navigate = useNavigate();
-  const { queryClient } = useRouteContext({ from: "/app" });
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Log out"
-      onClick={async () => {
-        await queryClient.cancelQueries();
-        queryClient.clear();
-        await supabase.auth.signOut();
-        navigate({ to: "/login", replace: true });
-      }}
-    >
-      <LogOut />
-    </Button>
-  );
-}
-
 function SidebarSignOutButton() {
   const navigate = useNavigate();
   const { queryClient } = useRouteContext({ from: "/app" });
@@ -299,7 +279,6 @@ function AppLayout() {
                 <Settings />
               </Link>
             </Button>
-            <SignOutButton />
           </div>
         </header>
         <main className="kaliza-main mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-8 md:py-9 xl:px-12">
