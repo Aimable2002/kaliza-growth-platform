@@ -16,18 +16,18 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/app.index'
-import { Route as AppIntelligenceRouteImport } from './routes/app.intelligence'
-import { Route as AppOpportunitiesRouteImport } from './routes/app.opportunities'
-import { Route as AppStrategyRouteImport } from './routes/app.strategy'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAgentRouteImport } from './routes/app.agent'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
 import { Route as AppBusinessRouteImport } from './routes/app.business'
 import { Route as AppCampaignsRouteImport } from './routes/app.campaigns'
 import { Route as AppCreativesRouteImport } from './routes/app.creatives'
+import { Route as AppIntelligenceRouteImport } from './routes/app.intelligence'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
+import { Route as AppOpportunitiesRouteImport } from './routes/app.opportunities'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
+import { Route as AppStrategyRouteImport } from './routes/app.strategy'
 import { Route as AppWalletRouteImport } from './routes/app.wallet'
 import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api.webhooks.flutterwave'
 
@@ -60,21 +60,6 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AppIntelligenceRoute = AppIntelligenceRouteImport.update({
-  id: '/intelligence',
-  path: '/intelligence',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppOpportunitiesRoute = AppOpportunitiesRouteImport.update({
-  id: '/opportunities',
-  path: '/opportunities',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppStrategyRoute = AppStrategyRouteImport.update({
-  id: '/strategy',
-  path: '/strategy',
-  getParentRoute: () => AppRoute,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
@@ -111,6 +96,11 @@ const AppCreativesRoute = AppCreativesRouteImport.update({
   path: '/creatives',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIntelligenceRoute = AppIntelligenceRouteImport.update({
+  id: '/intelligence',
+  path: '/intelligence',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -121,9 +111,19 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOpportunitiesRoute = AppOpportunitiesRouteImport.update({
+  id: '/opportunities',
+  path: '/opportunities',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStrategyRoute = AppStrategyRouteImport.update({
+  id: '/strategy',
+  path: '/strategy',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWalletRoute = AppWalletRouteImport.update({
@@ -151,11 +151,11 @@ export interface FileRoutesByFullPath {
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
   '/app/intelligence': typeof AppIntelligenceRoute
-  '/app/opportunities': typeof AppOpportunitiesRoute
-  '/app/strategy': typeof AppStrategyRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/wallet': typeof AppWalletRoute
   '/app/': typeof AppIndexRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
@@ -173,11 +173,11 @@ export interface FileRoutesByTo {
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
   '/app/intelligence': typeof AppIntelligenceRoute
-  '/app/opportunities': typeof AppOpportunitiesRoute
-  '/app/strategy': typeof AppStrategyRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/wallet': typeof AppWalletRoute
   '/app': typeof AppIndexRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
@@ -196,9 +196,12 @@ export interface FileRoutesById {
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
+  '/app/intelligence': typeof AppIntelligenceRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/wallet': typeof AppWalletRoute
   '/app/': typeof AppIndexRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
@@ -219,11 +222,11 @@ export interface FileRouteTypes {
     | '/app/campaigns'
     | '/app/creatives'
     | '/app/intelligence'
-    | '/app/opportunities'
-    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
+    | '/app/opportunities'
     | '/app/settings'
+    | '/app/strategy'
     | '/app/wallet'
     | '/app/'
     | '/api/webhooks/flutterwave'
@@ -241,11 +244,11 @@ export interface FileRouteTypes {
     | '/app/campaigns'
     | '/app/creatives'
     | '/app/intelligence'
-    | '/app/opportunities'
-    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
+    | '/app/opportunities'
     | '/app/settings'
+    | '/app/strategy'
     | '/app/wallet'
     | '/app'
     | '/api/webhooks/flutterwave'
@@ -264,11 +267,11 @@ export interface FileRouteTypes {
     | '/app/campaigns'
     | '/app/creatives'
     | '/app/intelligence'
-    | '/app/opportunities'
-    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
+    | '/app/opportunities'
     | '/app/settings'
+    | '/app/strategy'
     | '/app/wallet'
     | '/app/'
     | '/api/webhooks/flutterwave'
@@ -370,32 +373,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampaignsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/intelligence': {
-      id: '/app/intelligence'
-      path: '/intelligence'
-      fullPath: '/app/intelligence'
-      preLoaderRoute: typeof AppIntelligenceRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/opportunities': {
-      id: '/app/opportunities'
-      path: '/opportunities'
-      fullPath: '/app/opportunities'
-      preLoaderRoute: typeof AppOpportunitiesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/strategy': {
-      id: '/app/strategy'
-      path: '/strategy'
-      fullPath: '/app/strategy'
-      preLoaderRoute: typeof AppStrategyRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/creatives': {
       id: '/app/creatives'
       path: '/creatives'
       fullPath: '/app/creatives'
       preLoaderRoute: typeof AppCreativesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/intelligence': {
+      id: '/app/intelligence'
+      path: '/intelligence'
+      fullPath: '/app/intelligence'
+      preLoaderRoute: typeof AppIntelligenceRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/notifications': {
@@ -412,11 +401,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/opportunities': {
+      id: '/app/opportunities'
+      path: '/opportunities'
+      fullPath: '/app/opportunities'
+      preLoaderRoute: typeof AppOpportunitiesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/settings': {
       id: '/app/settings'
       path: '/settings'
       fullPath: '/app/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/strategy': {
+      id: '/app/strategy'
+      path: '/strategy'
+      fullPath: '/app/strategy'
+      preLoaderRoute: typeof AppStrategyRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/wallet': {
@@ -444,11 +447,11 @@ interface AppRouteChildren {
   AppCampaignsRoute: typeof AppCampaignsRoute
   AppCreativesRoute: typeof AppCreativesRoute
   AppIntelligenceRoute: typeof AppIntelligenceRoute
-  AppOpportunitiesRoute: typeof AppOpportunitiesRoute
-  AppStrategyRoute: typeof AppStrategyRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
+  AppOpportunitiesRoute: typeof AppOpportunitiesRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppStrategyRoute: typeof AppStrategyRoute
   AppWalletRoute: typeof AppWalletRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -461,11 +464,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppCampaignsRoute: AppCampaignsRoute,
   AppCreativesRoute: AppCreativesRoute,
   AppIntelligenceRoute: AppIntelligenceRoute,
-  AppOpportunitiesRoute: AppOpportunitiesRoute,
-  AppStrategyRoute: AppStrategyRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppOnboardingRoute: AppOnboardingRoute,
+  AppOpportunitiesRoute: AppOpportunitiesRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppStrategyRoute: AppStrategyRoute,
   AppWalletRoute: AppWalletRoute,
   AppIndexRoute: AppIndexRoute,
 }
