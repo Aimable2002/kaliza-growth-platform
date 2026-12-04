@@ -48,7 +48,6 @@ function metricFormat(key: string, value: number) {
 }
 
 function IntelligencePage() {
-  const qc = useQueryClient();
   const { active, isLoading } = useActiveBusiness();
   const currencyConfig = useQuery({
     queryKey: ["intelligence-currency-config"],
