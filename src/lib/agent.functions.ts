@@ -14,6 +14,17 @@ import { formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
 import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
 
+const manageConversationSchema = z.object({
+  accessToken: z.string().min(20),
+  businessId: z.string().uuid(),
+  conversationId: z.string().uuid(),
+  action: z.enum(["rename", "delete"]),
+  title: z.string().trim().min(1).max(120).optional(),
+}).refine((value) => value.action !== "rename" || !!value.title, {
+  message: "A conversation title is required.",
+  path: ["title"],
+});
+
 const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().trim().min(1).max(12000),
@@ -2233,4 +2244,54 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       actions: toolCallsLog,
       needsAttention: overrun,
     };
+  });
+
+
+export const manageAgentConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => manageConversationSchema.parse(input))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: business, error: businessError } = await admin
+      .from("businesses")
+      .select("id")
+      .eq("id", data.businessId)
+      .eq("owner_id", user.id)
+      .maybeSingle();
+    if (businessError || !business)
+      throw new Error("This business is not available to your account.");
+
+    const { data: conversation, error: conversationError } = await admin
+      .from("business_conversations")
+      .select("id")
+      .eq("id", data.conversationId)
+      .eq("business_id", data.businessId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (conversationError || !conversation)
+      throw new Error("This conversation is not available.");
+
+    if (data.action === "rename") {
+      const title = data.title?.trim();
+      if (!title) throw new Error("A conversation title is required.");
+      const { data: updated, error } = await admin
+        .from("business_conversations")
+        .update({ title })
+        .eq("id", data.conversationId)
+        .eq("business_id", data.businessId)
+        .eq("user_id", user.id)
+        .select("id,title")
+        .single();
+      if (error || !updated) throw new Error("The conversation title could not be updated.");
+      return { action: "renamed" as const, conversation: updated };
+    }
+
+    const { error } = await admin
+      .from("business_conversations")
+      .delete()
+      .eq("id", data.conversationId)
+      .eq("business_id", data.businessId)
+      .eq("user_id", user.id);
+    if (error) throw new Error("The conversation could not be deleted.");
+    return { action: "deleted" as const, conversationId: data.conversationId };
   });

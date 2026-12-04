@@ -1,5 +1,7 @@
 import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { listBusinessCampaigns } from "@/lib/campaigns.functions";
+import { supabase } from "@/lib/supabase";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -15,6 +17,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/app/kit";
 import { useActiveBusiness, walletQuery } from "@/lib/business";
+
+type HomeCampaign = {
+  currency: string;
+  campaign_performance?: Array<{
+    date: string;
+    impressions: number;
+    clicks: number;
+    spend_minor: number;
+  }>;
+};
 import { formatMoney } from "@/lib/finance";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KalizaRobot } from "@/components/brand/KalizaRobot";
@@ -34,6 +46,17 @@ function HomePage() {
   const firstName = user.name.trim().split(/\s+/)[0] || user.email.split("@")[0] || "there";
   const { active, isLoading, error } = useActiveBusiness();
   const wallet = useQuery({ ...walletQuery(active?.id ?? ""), enabled: !!active });
+  const campaigns = useQuery({
+    queryKey: ["business-campaigns", active?.id],
+    enabled: !!active,
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session || !active) throw new Error("Sign in and select a business.");
+      return (await listBusinessCampaigns({
+        data: { accessToken: session.session.access_token, businessId: active.id },
+      })) as HomeCampaign[];
+    },
+  });
 
   if (isLoading)
     return (
@@ -90,6 +113,18 @@ function HomePage() {
   ];
   const coverage = coverageItems.filter((value) => !!value?.trim()).length;
   const businessType = active.business_type?.trim() || "Business profile";
+  const performanceRows = (campaigns.data ?? []).flatMap((campaign) =>
+    (campaign.campaign_performance ?? []).map((row) => ({ ...row, currency: campaign.currency })),
+  );
+  const performanceCurrency = performanceRows[0]?.currency ?? "USD";
+  const sameCurrencyRows = performanceRows.filter((row) => row.currency === performanceCurrency);
+  const totalImpressions = sameCurrencyRows.reduce((sum, row) => sum + Number(row.impressions), 0);
+  const totalClicks = sameCurrencyRows.reduce((sum, row) => sum + Number(row.clicks), 0);
+  const totalSpendMinor = sameCurrencyRows.reduce((sum, row) => sum + Number(row.spend_minor), 0);
+  const dailySpend = Array.from(
+    sameCurrencyRows.reduce((map, row) => map.set(row.date, (map.get(row.date) ?? 0) + Number(row.spend_minor)), new Map<string, number>()),
+  ).sort(([a], [b]) => a.localeCompare(b)).slice(-7);
+  const maxDailySpend = Math.max(1, ...dailySpend.map(([, value]) => value));
 
   return (
     <div className="space-y-6">
@@ -216,18 +251,51 @@ function HomePage() {
               <Link to="/app/campaigns">View campaigns <ArrowRight className="h-4 w-4" /></Link>
             </Button>
           </div>
-          <div className="mt-5 flex min-h-52 flex-col items-center justify-center rounded-xl bg-gradient-to-b from-violet-50/70 to-transparent px-4 py-7 text-center dark:from-violet-950/20">
-            <div className="grid h-20 w-20 place-items-center rounded-full bg-violet-100 text-violet-600 dark:bg-violet-950 dark:text-violet-300">
-              <BarChart3 className="h-10 w-10" />
+          {campaigns.isLoading ? (
+            <div className="mt-5 flex min-h-52 items-center justify-center rounded-xl bg-violet-50/60 text-sm text-muted-foreground dark:bg-violet-950/20">
+              Loading verified Meta performance…
             </div>
-            <h2 className="mt-4 text-base font-bold">No verified campaign results yet</h2>
-            <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-              Launch a Meta campaign to start collecting real performance data. Verified results will appear here when available.
-            </p>
-            <Button asChild className="mt-4 rounded-full bg-violet-700 px-5 hover:bg-violet-800">
-              <Link to="/app/campaigns"><Rocket className="h-4 w-4" /> Create a campaign <ArrowRight className="h-4 w-4" /></Link>
-            </Button>
-          </div>
+          ) : campaigns.isError ? (
+            <div role="alert" className="mt-5 flex min-h-52 flex-col items-center justify-center rounded-xl bg-violet-50/60 px-4 text-center dark:bg-violet-950/20">
+              <p className="text-sm font-semibold">Campaign performance could not be loaded</p>
+              <p className="mt-1 text-xs text-muted-foreground">No sample figures are shown in place of your campaign data.</p>
+            </div>
+          ) : sameCurrencyRows.length ? (
+            <div className="mt-5 rounded-xl bg-gradient-to-b from-violet-50/70 to-transparent p-4 dark:from-violet-950/20">
+              <div className="grid grid-cols-3 gap-3">
+                <div><p className="text-[11px] text-muted-foreground">Impressions</p><p className="mt-1 text-xl font-bold tabular-nums">{totalImpressions.toLocaleString()}</p></div>
+                <div><p className="text-[11px] text-muted-foreground">Clicks</p><p className="mt-1 text-xl font-bold tabular-nums">{totalClicks.toLocaleString()}</p></div>
+                <div><p className="text-[11px] text-muted-foreground">Spend reported</p><p className="mt-1 text-lg font-bold tabular-nums">{formatMoney(totalSpendMinor, performanceCurrency)}</p></div>
+              </div>
+              {dailySpend.length > 0 && (
+                <div className="mt-5">
+                  <div className="flex h-24 items-end gap-2" role="img" aria-label="Daily confirmed Meta campaign spend for the latest reported dates">
+                    {dailySpend.map(([date, value]) => (
+                      <div key={date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                        <div className="w-full max-w-10 rounded-t-md bg-gradient-to-t from-violet-700 to-violet-400" style={{ height: String(Math.max(4, (value / maxDailySpend) * 100)) + "%" }} />
+                        <span className="text-[9px] text-muted-foreground">{new Date(date + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-center text-[11px] text-muted-foreground">Spend by reported date · confirmed Meta data</p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-5 flex min-h-52 flex-col items-center justify-center rounded-xl bg-gradient-to-b from-violet-50/70 to-transparent px-4 py-7 text-center dark:from-violet-950/20">
+              <div className="grid h-20 w-20 place-items-center rounded-full bg-violet-100 text-violet-600 dark:bg-violet-950 dark:text-violet-300">
+                <BarChart3 className="h-10 w-10" />
+              </div>
+              <h2 className="mt-4 text-base font-bold">No verified campaign results yet</h2>
+              <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+                Launch a Meta campaign to start collecting real performance data. Verified results will appear here when available.
+              </p>
+              <Button asChild className="mt-4 rounded-full bg-violet-700 px-5 hover:bg-violet-800">
+                <Link to="/app/campaigns"><Rocket className="h-4 w-4" /> Create a campaign <ArrowRight className="h-4 w-4" /></Link>
+              </Button>
+            </div>
+          )}
+
         </article>
 
         <article className="rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/80 via-white to-fuchsia-50/70 p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20 dark:from-violet-950/30 dark:via-card dark:to-fuchsia-950/20 sm:p-6">
