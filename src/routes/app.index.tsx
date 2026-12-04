@@ -95,7 +95,7 @@ function HomePage() {
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-violet-300/35 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-[28%] h-64 w-64 rounded-full bg-fuchsia-300/25 blur-3xl" />
         <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <div className="max-w-3xl">
+          <div className="relative z-10 max-w-3xl pr-14 sm:pr-24 lg:pr-0">
             <span className="inline-flex items-center gap-2 rounded-full border border-violet-200/80 bg-white/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-800 dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-200">
               <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
             </span>
@@ -111,7 +111,7 @@ function HomePage() {
               className="mt-6 flex min-h-[58px] items-center gap-3 rounded-full border border-violet-200 bg-white/90 px-4 py-2.5 text-sm text-slate-500 shadow-[0_5px_20px_-12px_rgba(76,29,149,0.45)] transition hover:border-violet-400 hover:shadow-md dark:border-violet-300/20 dark:bg-slate-950/60 dark:text-slate-300"
             >
               <Sparkles className="h-5 w-5 shrink-0 text-violet-600" />
-              <span className="min-w-0 flex-1 truncate">Ask Kaliza anything about your business…</span>
+              <span className="min-w-0 flex-1 truncate">Ask Kaliza anything… e.g. “Create a Meta campaign for my café”</span>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-700 text-white shadow-sm">
                 <ArrowRight className="h-5 w-5" />
               </span>
@@ -130,6 +130,9 @@ function HomePage() {
                 <CheckCircle2 className="h-4 w-4 text-violet-600" /> Check performance
               </Link>
             </div>
+          </div>
+          <div aria-hidden="true" className="pointer-events-none absolute right-1 top-2 h-36 w-32 sm:right-4 sm:top-4 sm:h-44 sm:w-40 lg:hidden">
+            <KalizaRobot className="h-full w-full drop-shadow-[0_12px_18px_rgba(76,29,149,0.18)]" />
           </div>
           <div className="relative hidden h-[230px] items-center justify-center lg:flex">
             <div aria-hidden="true" className="absolute h-48 w-48 rounded-full border border-white/80 bg-white/35 shadow-[inset_0_0_45px_rgba(139,92,246,0.14)]" />
