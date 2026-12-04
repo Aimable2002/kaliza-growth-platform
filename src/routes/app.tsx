@@ -6,10 +6,11 @@ import {
   useNavigate,
   useRouteContext,
 } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { LogOut, Search, Rocket, ChevronDown, MoreHorizontal, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { getMyNotifications, markNotificationRead } from "@/lib/notifications.functions";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { Plus } from "lucide-react";
 import {
@@ -159,6 +160,27 @@ function AppLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const navigate = useNavigate();
   const { queryClient, user } = useRouteContext({ from: "/app" });
+  const notifications = useQuery({
+    queryKey: ["my-notifications"],
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return getMyNotifications({ data: { accessToken: session.session.access_token } });
+    },
+    refetchInterval: 60000,
+  });
+  const markRead = useMutation({
+    mutationFn: async (notificationId: string) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return markNotificationRead({
+        data: { accessToken: session.session.access_token, notificationId },
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-notifications"] }),
+  });
+  const notificationItems = notifications.data ?? [];
+  const unreadNotifications = notificationItems.filter((item) => !item.read_at && item.channel === "in_app").length;
   const searchItems = [
     { label: "Home", description: "Business growth overview", to: "/app" },
     { label: "Agent", description: "Talk to your AI growth manager", to: "/app/agent" },
@@ -245,7 +267,41 @@ function AppLayout() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Button asChild className="hidden h-10 rounded-full bg-violet-700 px-4 text-xs font-semibold text-white hover:bg-violet-800 sm:inline-flex"><Link to="/app/campaigns"><Rocket className="mr-2 h-4 w-4" /> New campaign</Link></Button>
-            <Button asChild variant="ghost" size="icon" aria-label="Notifications" className="relative rounded-xl"><Link to="/app/notifications"><Bell /></Link></Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label={`Notifications, ${unreadNotifications} unread`} className="relative grid h-10 w-10 place-items-center rounded-xl text-foreground transition hover:bg-violet-50 dark:hover:bg-violet-950/30">
+                  <Bell className="h-5 w-5" />
+                  {unreadNotifications > 0 && <span className="absolute right-1 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))] p-2">
+                <div className="flex items-center justify-between gap-3 px-2 py-2">
+                  <DropdownMenuLabel className="p-0">Notifications</DropdownMenuLabel>
+                  {unreadNotifications > 0 && <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{unreadNotifications} unread</span>}
+                </div>
+                <DropdownMenuSeparator />
+                {notifications.isLoading ? (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">Loading notifications…</p>
+                ) : notifications.isError ? (
+                  <p role="alert" className="px-3 py-4 text-sm text-destructive">Notifications could not be loaded.</p>
+                ) : notificationItems.length ? (
+                  notificationItems.slice(0, 5).map((item) => (
+                    <div key={item.id} className={`rounded-xl px-3 py-2.5 ${!item.read_at && item.channel === "in_app" ? "bg-violet-50/80 dark:bg-violet-950/30" : ""}`}>
+                      <p className="text-sm font-semibold">{item.title}</p>
+                      <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{item.body}</p>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-muted-foreground">{new Date(item.created_at).toLocaleString()}</span>
+                        {!item.read_at && item.channel === "in_app" && <button type="button" onClick={() => markRead.mutate(item.id)} disabled={markRead.isPending} className="text-[11px] font-semibold text-violet-700 hover:underline disabled:opacity-50 dark:text-violet-300">Mark read</button>}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">You’re all caught up.</p>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild><Link to="/app/notifications">View all notifications</Link></DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button aria-label="Open profile menu" className="flex h-10 items-center gap-2 rounded-full border border-violet-200/70 bg-violet-50/70 px-2.5 text-sm font-semibold text-violet-900 hover:bg-violet-100 dark:border-violet-400/20 dark:bg-violet-950/30 dark:text-violet-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-violet-200 text-xs font-bold dark:bg-violet-800">{(user.email || "U").slice(0, 1).toUpperCase()}</span><ChevronDown className="h-3.5 w-3.5" /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
