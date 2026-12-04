@@ -476,7 +476,7 @@ function CampaignsPage() {
       <section
         className="campaign-hero relative isolate overflow-hidden rounded-[1.75rem] border border-violet-200/70 bg-gradient-to-r from-violet-100 via-white to-indigo-100 px-6 py-7 shadow-[0_18px_50px_-32px_rgba(91,33,182,0.38)] dark:border-violet-400/20 dark:from-violet-950/60 dark:via-card dark:to-indigo-950/50 sm:px-8"
       >
-        <div className="relative z-10 max-w-2xl">
+        <div className="relative z-10 max-w-2xl pr-16 sm:pr-0">
           <span className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-700 dark:border-violet-400/20 dark:bg-violet-950/40 dark:text-violet-200">
             <ShieldCheck className="h-3.5 w-3.5" /> Meta advertising workspace
           </span>
@@ -498,8 +498,8 @@ function CampaignsPage() {
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block"
         />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-2 -bottom-8 hidden h-64 w-64 items-center justify-center sm:flex">
-          <KalizaRobot className="h-64 w-60 drop-shadow-[0_18px_22px_rgba(76,29,149,0.2)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute right-0 top-1 flex h-28 w-24 items-center justify-center sm:-right-2 sm:-bottom-8 sm:top-auto sm:h-64 sm:w-64">
+          <KalizaRobot className="h-full w-full drop-shadow-[0_18px_22px_rgba(76,29,149,0.2)]" />
         </div>
       </section>
       {!active ? (
