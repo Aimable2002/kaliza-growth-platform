@@ -37,9 +37,11 @@ export default defineConfig({
   },
   vite: {
     define: {
-      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(process.env["VITE_SUPABASE_URL"] ?? ""),
+      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(process.env["VITE_SUPABASE_URL"] || process.env["KALIZA_SUPABASE_URL"] || ""),
       "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(
-        process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ?? "",
+        process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+          process.env["KALIZA_SUPABASE_PUBLISHABLE_KEY"] ||
+          "",
       ),
     },
   },

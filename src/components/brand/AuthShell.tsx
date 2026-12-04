@@ -1,7 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/lib/supabase";
+import { registerAccount } from "@/lib/auth.functions";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +12,7 @@ import { Label } from "@/components/ui/label";
 export function AuthShell({ mode }: { mode: "login" | "register" }) {
   const isRegister = mode === "register";
   const navigate = useNavigate();
+  const register = useServerFn(registerAccount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -26,30 +29,19 @@ export function AuthShell({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     try {
       if (isRegister) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: String(f.get("name") ?? "").trim() },
-            emailRedirectTo: `${window.location.origin}/app`,
-          },
+        const result = await register({
+          data: { fullName: String(f.get("name") ?? "").trim(), email, password },
         });
-        if (signUpError) {
-          const duplicate = /already|registered|exists/i.test(signUpError.message);
-          setError(
-            duplicate
-              ? "An account with this email may already exist. Try logging in or resetting your password."
-              : "We couldn't create your account. Check your details and try again.",
-          );
+        if (!result.ok) {
+          setError(result.error);
           return;
         }
-        if (data.session) {
-          navigate({ to: "/app", replace: true });
+        const { error: loginError } = await supabase.auth.signInWithPassword({ email, password });
+        if (loginError) {
+          setNotice("Your account has been created. Please log in.");
           return;
         }
-        setNotice(
-          "Your account has been created. Check your email for the confirmation link, then log in.",
-        );
+        navigate({ to: "/app", replace: true });
         return;
       }
       const { error: err } = await supabase.auth.signInWithPassword({ email, password });
