@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -30,6 +30,8 @@ export const Route = createFileRoute("/app/")({
 });
 
 function HomePage() {
+  const { user } = useRouteContext({ from: "/app" });
+  const firstName = user.name.trim().split(/\\s+/)[0] || user.email.split("@")[0] || "there";
   const { active, isLoading, error } = useActiveBusiness();
   const wallet = useQuery({ ...walletQuery(active?.id ?? ""), enabled: !!active });
 
@@ -100,7 +102,10 @@ function HomePage() {
             <span className="inline-flex items-center gap-2 rounded-full border border-violet-200/80 bg-white/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-800 dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-200">
               <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
             </span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-[#17133d] dark:text-white sm:text-[2.55rem]">
+            <p className="mt-4 text-xl font-bold tracking-tight text-[#17133d] dark:text-white sm:text-2xl">
+              Hello {firstName}! <span aria-hidden="true">👋</span>
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#17133d] dark:text-white sm:text-[2.55rem]">
               What would you like Kaliza to do today?
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#514b78] dark:text-slate-300 sm:text-base">
