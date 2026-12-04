@@ -530,37 +530,7 @@ function CampaignsPage() {
               icon={Rocket}
             />
           </div>
-          <Tabs
-            defaultValue="active"
-            className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20"
-          >
-            <TabsList>
-              <TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger>
-              <TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger>
-              <TabsTrigger value="history">History ({historyRows.length})</TabsTrigger>
-            </TabsList>
-            <TabsContent value="active">
-              {renderRows(
-                activeRows,
-                "No active campaigns",
-                "A campaign appears here after Meta confirms the campaign, ad set, creative and ad are all created and activated.",
-              )}
-            </TabsContent>
-            <TabsContent value="paused">
-              {renderRows(
-                pausedRows,
-                "No paused campaigns",
-                "Campaigns paused by you, low balance, or a withdrawal request appear here with their reason.",
-              )}
-            </TabsContent>
-            <TabsContent value="history">
-              {renderRows(
-                historyRows,
-                "No campaign history",
-                "Completed and failed campaign records remain available here.",
-              )}
-            </TabsContent>
-          </Tabs>
+
                     <div id="campaign-builder" className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)]">
           <Panel className="border-violet-200/70 shadow-[0_14px_40px_-30px_rgba(76,29,149,0.45)] dark:border-violet-400/20">
             <div className="mb-5">
@@ -894,6 +864,7 @@ function CampaignsPage() {
             </div>
           </Panel>
           </div>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <Panel className="border-violet-200/70 dark:border-violet-400/20">
             <div className="mb-4">
               <h2 className="text-lg font-semibold">Optimization activity</h2>
@@ -936,6 +907,38 @@ function CampaignsPage() {
               />
             )}
           </Panel>
+          <Tabs
+            defaultValue="active"
+            className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20"
+          >
+            <TabsList>
+              <TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger>
+              <TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger>
+              <TabsTrigger value="history">History ({historyRows.length})</TabsTrigger>
+            </TabsList>
+            <TabsContent value="active">
+              {renderRows(
+                activeRows,
+                "No active campaigns",
+                "A campaign appears here after Meta confirms the campaign, ad set, creative and ad are all created and activated.",
+              )}
+            </TabsContent>
+            <TabsContent value="paused">
+              {renderRows(
+                pausedRows,
+                "No paused campaigns",
+                "Campaigns paused by you, low balance, or a withdrawal request appear here with their reason.",
+              )}
+            </TabsContent>
+            <TabsContent value="history">
+              {renderRows(
+                historyRows,
+                "No campaign history",
+                "Completed and failed campaign records remain available here.",
+              )}
+            </TabsContent>
+          </Tabs>
+          </div>
         </>
       )}
     </div>
