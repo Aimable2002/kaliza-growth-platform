@@ -173,9 +173,11 @@ function HomePage() {
             Advertising funds
           </div>
           <p className="relative mt-5 font-display text-3xl font-bold tracking-tight tabular-nums">{balance}</p>
-          <p className="relative mt-1 text-sm text-muted-foreground">Available net allocation for campaigns</p>
+          <p className="relative mt-1 text-sm text-muted-foreground">
+            {wallet.isLoading ? "Loading campaign funds…" : wallet.isError ? "Campaign funds could not be loaded" : wallet.data?.summary.remainingMinor ? "Available to fund Meta campaigns" : "Add funds to run Meta campaigns"}
+          </p>
           <Link to="/app/wallet" className="relative mt-4 inline-flex items-center gap-1 rounded-full border border-violet-300 bg-white/80 px-4 py-2 text-xs font-semibold text-violet-800 hover:bg-white dark:border-violet-400/30 dark:bg-violet-950/40 dark:text-violet-200">
-            Manage funds <ArrowRight className="h-4 w-4" />
+            {wallet.data?.summary.remainingMinor ? "Manage funds" : "Deposit funds"} <ArrowRight className="h-4 w-4" />
           </Link>
           {wallet.isError && <p role="alert" className="relative mt-2 text-xs text-destructive">Wallet information could not be loaded.</p>}
         </article>
