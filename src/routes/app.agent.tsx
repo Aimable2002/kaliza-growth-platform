@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { KalizaRobot } from "@/components/brand/KalizaRobot";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
-import { runBusinessAgent } from "@/lib/agent.functions";
+import { manageAgentConversation, runBusinessAgent } from "@/lib/agent.functions";
 
 type Message = { role: "user" | "assistant"; content: string };
 const starters = [
@@ -89,6 +89,9 @@ function AgentPage() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | "history" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
@@ -177,6 +180,39 @@ function AgentPage() {
     setMessages([]);
     setNotice(null);
   }, [active?.id]);
+
+  const manageConversation = useMutation({
+    mutationFn: async (input: { action: "rename" | "delete"; title?: string }) => {
+      if (!active || !conversationId) throw new Error("Choose a conversation first.");
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return manageAgentConversation({
+        data: {
+          accessToken: session.session.access_token,
+          businessId: active.id,
+          conversationId,
+          action: input.action,
+          title: input.title,
+        },
+      });
+    },
+    onSuccess: async (result) => {
+      await qc.invalidateQueries({ queryKey: ["agent-conversations", active?.id] });
+      if (result.action === "deleted") {
+        setConversationId(null);
+        setMessages([]);
+        setHasResolvedInitialConversation(true);
+        setActivePanel(null);
+        setConfirmDelete(false);
+        setNotice("Conversation deleted.");
+      } else {
+        setIsRenaming(false);
+        setRenameTitle("");
+        setNotice("Conversation renamed.");
+      }
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Conversation update failed."),
+  });
 
   const send = useMutation({
     mutationFn: async (text: string) => {
@@ -511,8 +547,63 @@ function AgentPage() {
           {activePanel === "conversation" && (
             <div className="space-y-2">
               <button onClick={newConversation} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"><MessageSquarePlus className="h-4 w-4 text-violet-600" /> New conversation</button>
-              <button onClick={exportConversation} disabled={!messages.length} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-4 w-4 text-violet-600" /> Export conversation</button>
-              <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">Conversation history is stored against the selected business. Export downloads the messages currently loaded in this conversation.</p>
+              {conversationId && (
+                <>
+                  {isRenaming ? (
+                    <form
+                      className="space-y-2 rounded-xl border border-border/70 p-3"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        manageConversation.mutate({ action: "rename", title: renameTitle });
+                      }}
+                    >
+                      <label htmlFor="conversation-title" className="text-xs font-semibold text-muted-foreground">Conversation title</label>
+                      <input
+                        id="conversation-title"
+                        value={renameTitle}
+                        onChange={(event) => setRenameTitle(event.target.value)}
+                        maxLength={120}
+                        required
+                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setIsRenaming(false)}>Cancel</Button>
+                        <Button type="submit" size="sm" disabled={!renameTitle.trim() || manageConversation.isPending}>Save title</Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setRenameTitle(conversations.data?.find((item) => item.id === conversationId)?.title ?? "");
+                        setIsRenaming(true);
+                        setConfirmDelete(false);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"
+                    >
+                      <SlidersHorizontal className="h-4 w-4 text-violet-600" /> Rename conversation
+                    </button>
+                  )}
+                  <button onClick={exportConversation} disabled={!messages.length} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-4 w-4 text-violet-600" /> Export conversation</button>
+                  {confirmDelete ? (
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+                      <p className="text-sm font-semibold">Delete this conversation?</p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">Its saved messages will also be deleted. This cannot be undone.</p>
+                      <div className="mt-3 flex justify-end gap-2">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+                        <Button type="button" variant="destructive" size="sm" disabled={manageConversation.isPending} onClick={() => manageConversation.mutate({ action: "delete" })}>Delete</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => { setConfirmDelete(true); setIsRenaming(false); }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-destructive hover:bg-destructive/5"
+                    >
+                      <X className="h-4 w-4" /> Delete conversation
+                    </button>
+                  )}
+                </>
+              )}
+              <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">Actions update the selected business's saved conversation. Export downloads the messages currently loaded in this conversation.</p>
             </div>
           )}
         </aside>
