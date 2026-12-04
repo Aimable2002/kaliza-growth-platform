@@ -169,7 +169,7 @@ function AppLayout() {
     { label: "Advertising wallet", description: "Manage campaign funds", to: "/app/wallet" },
     { label: "Notifications", description: "Recent account activity", to: "/app/notifications" },
     { label: "Settings", description: "Manage your account", to: "/app/settings" },
-  ];
+  ] as const;
   const matchingSearchItems = searchItems.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(searchText.toLowerCase()));
   return (
     <div className="kaliza-shell min-h-screen bg-background lg:grid lg:grid-cols-[276px_minmax(0,1fr)]">
@@ -244,7 +244,7 @@ function AppLayout() {
             </div>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button asChild className="hidden h-10 rounded-full bg-violet-700 px-4 text-xs font-semibold text-white hover:bg-violet-800 sm:inline-flex"><Link to="/app/campaigns#campaign-builder"><Rocket className="mr-2 h-4 w-4" /> New campaign</Link></Button>
+            <Button asChild className="hidden h-10 rounded-full bg-violet-700 px-4 text-xs font-semibold text-white hover:bg-violet-800 sm:inline-flex"><Link to="/app/campaigns"><Rocket className="mr-2 h-4 w-4" /> New campaign</Link></Button>
             <Button asChild variant="ghost" size="icon" aria-label="Notifications" className="relative rounded-xl"><Link to="/app/notifications"><Bell /></Link></Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button aria-label="Open profile menu" className="flex h-10 items-center gap-2 rounded-full border border-violet-200/70 bg-violet-50/70 px-2.5 text-sm font-semibold text-violet-900 hover:bg-violet-100 dark:border-violet-400/20 dark:bg-violet-950/30 dark:text-violet-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-violet-200 text-xs font-bold dark:bg-violet-800">{(user.email || "U").slice(0, 1).toUpperCase()}</span><ChevronDown className="h-3.5 w-3.5" /></button></DropdownMenuTrigger>
