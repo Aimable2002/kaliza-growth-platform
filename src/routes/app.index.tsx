@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  Bot,
   BriefcaseBusiness,
   CheckCircle2,
   Lightbulb,
@@ -18,6 +17,7 @@ import { EmptyState } from "@/components/app/kit";
 import { useActiveBusiness, walletQuery } from "@/lib/business";
 import { formatMoney } from "@/lib/finance";
 import { Skeleton } from "@/components/ui/skeleton";
+import { KalizaRobot } from "@/components/brand/KalizaRobot";
 
 export const Route = createFileRoute("/app/")({
   head: () => ({
@@ -131,15 +131,9 @@ function HomePage() {
               </Link>
             </div>
           </div>
-          <div aria-hidden="true" className="hidden lg:flex lg:justify-center">
-            <div className="relative grid h-44 w-44 place-items-center rounded-full border border-white/80 bg-white/45 shadow-[inset_0_0_45px_rgba(139,92,246,0.14)]">
-              <div className="absolute inset-4 rounded-full border border-violet-300/50" />
-              <div className="grid h-28 w-28 place-items-center rounded-[2rem] bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-[0_18px_35px_-16px_rgba(91,33,182,0.8)]">
-                <Bot className="h-16 w-16 stroke-[1.4]" />
-              </div>
-              <Sparkles className="absolute right-2 top-5 h-7 w-7 text-violet-600" />
-              <Sparkles className="absolute bottom-5 left-2 h-5 w-5 text-fuchsia-500" />
-            </div>
+          <div className="relative hidden h-[230px] items-center justify-center lg:flex">
+            <div aria-hidden="true" className="absolute h-48 w-48 rounded-full border border-white/80 bg-white/35 shadow-[inset_0_0_45px_rgba(139,92,246,0.14)]" />
+            <KalizaRobot className="relative z-10 h-[230px] w-[220px] drop-shadow-[0_18px_22px_rgba(76,29,149,0.18)]" />
           </div>
         </div>
       </section>
