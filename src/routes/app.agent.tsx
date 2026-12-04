@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { KSymbol } from "@/components/brand/Logo";
+import { KalizaRobot } from "@/components/brand/KalizaRobot";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { runBusinessAgent } from "@/lib/agent.functions";
@@ -290,8 +290,8 @@ function AgentPage() {
       <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
         <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-midnight">
-              <KSymbol tone="dark" className="h-5 w-5" />
+            <span className="grid h-12 w-12 shrink-0 place-items-center">
+              <KalizaRobot compact className="h-12 w-12 drop-shadow-sm" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold tracking-tight">Kaliza</p>
@@ -323,8 +323,8 @@ function AgentPage() {
             </div>
           ) : messages.length === 0 ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center py-12 text-center sm:py-20">
-              <span className="grid h-14 w-14 place-items-center rounded-[1.25rem] bg-accent text-accent-foreground">
-                <Sparkles className="h-6 w-6" />
+              <span className="grid h-24 w-24 place-items-center">
+                <KalizaRobot className="h-24 w-24 drop-shadow-[0_12px_18px_rgba(76,29,149,0.16)]" />
               </span>
               <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 Your growth workspace
@@ -361,8 +361,8 @@ function AgentPage() {
                   }
                 >
                   {message.role === "assistant" && (
-                    <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight">
-                      <KSymbol tone="dark" className="h-4 w-4" />
+                    <span className="mt-1 grid h-10 w-10 shrink-0 place-items-center">
+                      <KalizaRobot compact className="h-10 w-10" />
                     </span>
                   )}
                   <div
