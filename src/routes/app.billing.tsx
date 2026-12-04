@@ -308,7 +308,7 @@ function BillingPage() {
                     {activePlan?.included_credits ?? 0} credits per cycle
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
+                    {Number(activePlan?.price_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Current period ends{" "}
@@ -360,7 +360,7 @@ function BillingPage() {
                       {plan.included_credits} AI credits · {plan.billing_period} recurring
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
+                      {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
                     </p>
                     <Button
                       onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id })}
