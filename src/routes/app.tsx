@@ -54,6 +54,7 @@ const nav = [
   { to: "/app/agent", label: "Agent", icon: Bot, exact: false },
   { to: "/app/campaigns", label: "Campaigns", icon: Megaphone, exact: false },
   { to: "/app/business", label: "Business", icon: Building2, exact: false },
+  { to: "/app/intelligence", label: "Insights", icon: BrainCircuit, exact: false },
 ] as const;
 
 function BusinessSwitcher() {
@@ -182,7 +183,6 @@ function AppLayout() {
           ))}
           <p className="mb-3 mt-6 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Intelligence</p>
           {[
-            { to: "/app/intelligence", label: "Business intelligence", icon: BrainCircuit },
             { to: "/app/opportunities", label: "Opportunities", icon: Lightbulb },
             { to: "/app/strategy", label: "Strategy center", icon: Compass },
           ].map(({ to, label, icon: Icon }) => (
@@ -297,7 +297,7 @@ function AppLayout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
         {nav.map(({ to, label, icon: Icon, exact }) => (
           <Link
             key={to}
