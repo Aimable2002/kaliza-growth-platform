@@ -929,9 +929,6 @@ function CampaignsPage() {
               />
             )}
           </Panel>
-
-
-          </div>
         </>
       )}
     </div>
