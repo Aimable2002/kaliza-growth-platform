@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Bot,
-  CircleDot,
   History,
   LoaderCircle,
   MessageSquarePlus,
