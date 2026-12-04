@@ -39,6 +39,9 @@ const allMigrations = [
   "0032_cross_business_intelligence.sql",
   "0033_intelligence_source_refresh_triggers.sql",
   "0034_intelligence_opportunity_evidence.sql",
+  "0038_universal_contribution_paid_intelligence_access.sql",
+  "0039_private_shared_intelligence_entitlement_lookup.sql",
+  "0040_free_plan_cannot_access_shared_intelligence.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
