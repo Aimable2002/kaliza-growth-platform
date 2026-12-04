@@ -881,7 +881,6 @@ function CampaignsPage() {
               />
             )}
           </Panel>
-          </div>
 
           <Tabs defaultValue="active" className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20">
             <TabsList>
