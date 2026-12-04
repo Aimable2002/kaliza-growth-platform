@@ -31,7 +31,7 @@ export const Route = createFileRoute("/app/")({
 
 function HomePage() {
   const { user } = useRouteContext({ from: "/app" });
-  const firstName = user.name.trim().split(/\\s+/)[0] || user.email.split("@")[0] || "there";
+  const firstName = user.name.trim().split(/\s+/)[0] || user.email.split("@")[0] || "there";
   const { active, isLoading, error } = useActiveBusiness();
   const wallet = useQuery({ ...walletQuery(active?.id ?? ""), enabled: !!active });
 
