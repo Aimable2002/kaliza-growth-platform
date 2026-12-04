@@ -356,6 +356,10 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "db/migrations/0039_private_shared_intelligence_entitlement_lookup.sql"),
       "utf8",
     );
+    const paidOnly = readFileSync(
+      resolve(process.cwd(), "db/migrations/0040_free_plan_cannot_access_shared_intelligence.sql"),
+      "utf8",
+    );
     const intelligence = readFileSync(resolve(process.cwd(), "src/routes/app.intelligence.tsx"), "utf8");
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     const billing = readFileSync(resolve(process.cwd(), "src/lib/admin-billing.functions.ts"), "utf8");
@@ -366,6 +370,7 @@ describe("operations migration contract", () => {
     expect(privateGate).toContain("security definer");
     expect(privateGate).toContain("auth.uid() is not null");
     expect(privateGate).toContain("set search_path = ''");
+    expect(paidOnly).toContain("sp.price_minor > 0");
     expect(intelligence).toContain('rpc("kaliza_has_shared_intelligence_access")');
     expect(intelligence).toContain("Universal contribution, premium access");
     expect(intelligence).toContain("Premium network intelligence is locked");
