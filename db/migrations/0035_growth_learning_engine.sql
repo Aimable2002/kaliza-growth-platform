@@ -14,7 +14,7 @@ alter table public.platform_config
 create table if not exists public.growth_opportunities (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
-  created_by uuid not null references auth.users(id) on delete restrict,
+  created_by uuid not null references auth.users(id) on delete cascade,
   title text not null check (char_length(title) between 3 and 160),
   summary text not null default '' check (char_length(summary) <= 2000),
   hypothesis text not null check (char_length(hypothesis) between 3 and 3000),
@@ -34,6 +34,8 @@ create table if not exists public.growth_opportunities (
 );
 create index if not exists growth_opportunities_business_status_idx
   on public.growth_opportunities (business_id, status, priority desc, updated_at desc);
+create index if not exists growth_opportunities_created_by_idx
+  on public.growth_opportunities (created_by);
 alter table public.growth_opportunities enable row level security;
 grant select, insert, update, delete on public.growth_opportunities to authenticated;
 grant all on public.growth_opportunities to service_role;
@@ -62,7 +64,7 @@ create table if not exists public.growth_experiments (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
   opportunity_id uuid,
-  created_by uuid not null references auth.users(id) on delete restrict,
+  created_by uuid not null references auth.users(id) on delete cascade,
   title text not null check (char_length(title) between 3 and 160),
   hypothesis text not null check (char_length(hypothesis) between 3 and 3000),
   experiment_type text not null default 'marketing_test' check (char_length(experiment_type) between 2 and 80),
@@ -92,6 +94,11 @@ create index if not exists growth_experiments_business_status_idx
   on public.growth_experiments (business_id, status, updated_at desc);
 create index if not exists growth_experiments_learning_idx
   on public.growth_experiments (business_id, experiment_type, evidence_source, status);
+create index if not exists growth_experiments_created_by_idx
+  on public.growth_experiments (created_by);
+create index if not exists growth_experiments_opportunity_business_idx
+  on public.growth_experiments (opportunity_id, business_id)
+  where opportunity_id is not null;
 alter table public.growth_experiments enable row level security;
 grant select, insert, update, delete on public.growth_experiments to authenticated;
 grant all on public.growth_experiments to service_role;

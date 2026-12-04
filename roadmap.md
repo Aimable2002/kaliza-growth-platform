@@ -49,7 +49,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Current connected-project state
 
-- Supabase project is active and its database/schema operations are healthy; migrations 0032–0035 are applied.
+- Supabase project is active and its database/schema operations are healthy; migrations 0032–0036 are applied.
 - Superclerk/Meta API connection is configured, but there are no campaigns or historical campaign observations yet. Campaign analytics and campaign-derived success patterns correctly remain empty.
 - The cross-business benchmark publisher is disabled by default. It requires explicit business opt-in, an administrator enablement and a successful Superclerk health check. With no campaigns, there are currently no eligible campaign benchmarks to publish.
 - Platform feature switches are currently off for the agent, payments, Meta execution and notifications.
