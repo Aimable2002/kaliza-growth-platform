@@ -15,6 +15,7 @@ import {
   createAiCreditPackage,
   createSubscriptionPlan,
   setBillingItemActive,
+  setSubscriptionPlanSharedIntelligence,
 } from "@/lib/admin-billing.functions";
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import {
@@ -140,6 +141,7 @@ function AdminPage() {
   const [planPrice, setPlanPrice] = useState("");
   const [planCredits, setPlanCredits] = useState("100");
   const [planPeriod, setPlanPeriod] = useState<"monthly" | "yearly">("monthly");
+  const [planSharedIntelligence, setPlanSharedIntelligence] = useState(true);
   const [imageModel, setImageModel] = useState("");
   const [videoModel, setVideoModel] = useState("");
   const [videoDuration, setVideoDuration] = useState("5");
@@ -346,7 +348,7 @@ function AdminPage() {
         supabase
           .from("subscription_plans")
           .select(
-            "id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,active",
+            "id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active",
           )
           .order("sort_order"),
         supabase
@@ -377,6 +379,7 @@ function AdminPage() {
           currencyPrecision: config.data.currency_precision,
           billingPeriod: planPeriod,
           includedCredits: credits,
+          sharedIntelligence: planSharedIntelligence,
         },
       });
     },
@@ -384,12 +387,30 @@ function AdminPage() {
       setPlanCode("");
       setPlanName("");
       setPlanPrice("");
+      setPlanSharedIntelligence(true);
       setNotice("Subscription plan created in Kaliza.");
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
       setErrorText(error instanceof Error ? error.message : "Subscription plan creation failed."),
   });
+
+  const updatePlanIntelligence = useMutation({
+    mutationFn: async (input: { id: string; enabled: boolean }) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return setSubscriptionPlanSharedIntelligence({
+        data: { accessToken: session.session.access_token, ...input },
+      });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
+      setNotice("Subscription plan intelligence entitlement updated.");
+    },
+    onError: (error) =>
+      setErrorText(error instanceof Error ? error.message : "Plan entitlement update failed."),
+  });
+
   const createPackage = useMutation({
     mutationFn: async () => {
       const { data: session } = await supabase.auth.getSession();
@@ -1459,12 +1480,12 @@ function AdminPage() {
             <div>
               <h2 className="text-xl font-semibold">Cross-business intelligence network</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Only businesses that explicitly opt in contribute campaign-rate observations. Shared output is aggregate-only and is published after the minimum cohort threshold is met.
+                All eligible businesses contribute campaign-rate observations under the service data policy, regardless of plan. Shared output is aggregate-only and is published only after the minimum contributor threshold is met.
               </p>
             </div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-2">
-                <Label htmlFor="intelligence-min-businesses">Minimum consenting businesses</Label>
+                <Label htmlFor="intelligence-min-businesses">Minimum contributing businesses</Label>
                 <Input id="intelligence-min-businesses" type="number" min="3" max="1000" value={intelligenceMinBusinesses} onChange={(e) => setIntelligenceMinBusinesses(e.target.value)} />
               </div>
               <div className="space-y-2">
@@ -2077,6 +2098,54 @@ function AdminPage() {
             No administrator actions have been recorded.
           </p>
         )}
+      </section>
+
+
+      <section className="space-y-5 border-t border-border/70 pt-7">
+        <div>
+          <h2 className="text-xl font-semibold">Subscription plan intelligence access</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Every plan contributes eligible business data. This entitlement controls who can read premium shared intelligence. Access is checked against the active subscription on the server and in database row-level security.
+          </p>
+        </div>
+        {billingItems.isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading subscription plans…</p>
+        ) : billingItems.isError ? (
+          <p role="alert" className="text-sm text-destructive">Subscription plans could not be loaded.</p>
+        ) : (billingItems.data?.plans ?? []).length ? (
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {(billingItems.data?.plans ?? []).map((plan) => (
+              <label key={plan.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <span>
+                  <span className="block font-medium">{plan.name} <span className="font-normal text-muted-foreground">({plan.code})</span></span>
+                  <span className="text-xs text-muted-foreground">{plan.billing_period} · {plan.included_credits} credits</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Premium shared intelligence</span>
+                  <input
+                    type="checkbox"
+                    checked={plan.entitlements?.shared_intelligence === true}
+                    disabled={updatePlanIntelligence.isPending}
+                    onChange={(event) => updatePlanIntelligence.mutate({ id: plan.id, enabled: event.target.checked })}
+                    className="h-4 w-4 accent-primary"
+                    aria-label={`Premium shared intelligence for ${plan.name}`}
+                  />
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No subscription plans have been created yet.</p>
+        )}
+        <div className="grid gap-3 rounded-xl border border-border/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1"><Label htmlFor="plan-code">Plan code</Label><Input id="plan-code" value={planCode} onChange={(event) => setPlanCode(event.target.value)} placeholder="growth" /></div>
+          <div className="space-y-1"><Label htmlFor="plan-name">Plan name</Label><Input id="plan-name" value={planName} onChange={(event) => setPlanName(event.target.value)} placeholder="Growth" /></div>
+          <div className="space-y-1"><Label htmlFor="plan-price">Price ({config.data.currency})</Label><Input id="plan-price" type="number" min="0.01" step="0.01" value={planPrice} onChange={(event) => setPlanPrice(event.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor="plan-credits">Included AI credits</Label><Input id="plan-credits" type="number" min="0" step="1" value={planCredits} onChange={(event) => setPlanCredits(event.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor="plan-period">Billing period</Label><select id="plan-period" value={planPeriod} onChange={(event) => setPlanPeriod(event.target.value as "monthly" | "yearly")} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={planSharedIntelligence} onChange={(event) => setPlanSharedIntelligence(event.target.checked)} className="h-4 w-4 accent-primary" /> Grant premium shared intelligence</label>
+          <div className="flex items-end"><Button onClick={() => createPlan.mutate()} disabled={createPlan.isPending || !planCode.trim() || !planName.trim() || !planPrice.trim()}>{createPlan.isPending ? "Creating…" : "Create subscription plan"}</Button></div>
+        </div>
       </section>
 
       {errorText && (
