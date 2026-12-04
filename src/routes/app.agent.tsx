@@ -86,7 +86,7 @@ function AgentPage() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | null>(null);
+  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | "history" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
 
@@ -301,7 +301,13 @@ function AgentPage() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="Recent conversations" onClick={() => togglePanel("history")} aria-expanded={activePanel === "history"}>
+              <History className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="New conversation" onClick={newConversation}>
+              <MessageSquarePlus className="h-4 w-4" />
+            </Button>
             <Button variant="outline" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => togglePanel("suggestions")} aria-expanded={activePanel === "suggestions"}>
               <Lightbulb className="h-4 w-4" /> Suggested actions
             </Button>
@@ -428,9 +434,29 @@ function AgentPage() {
       {activePanel && (
         <aside className="rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="font-semibold tracking-tight">{activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
+            <h2 className="font-semibold tracking-tight">{activePanel === "history" ? "Recent conversations" : activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
           </div>
+          {activePanel === "history" && (
+            <div className="space-y-2">
+              <Button className="w-full justify-start gap-2" onClick={newConversation}>
+                <MessageSquarePlus className="h-4 w-4" /> New conversation
+              </Button>
+              {conversations.data?.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => { setNotice(null); setConversationId(item.id); setActivePanel(null); }}
+                  className={`w-full rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+                >
+                  <span className="block truncate font-semibold">{item.title}</span>
+                  <span className="mt-1 block text-[11px] opacity-65">{new Date(item.updated_at).toLocaleString()}</span>
+                </button>
+              ))}
+              {!conversations.isLoading && !conversations.data?.length && (
+                <p className="px-2 py-3 text-sm text-muted-foreground">Your conversations will appear here.</p>
+              )}
+            </div>
+          )}
           {activePanel === "suggestions" && (
             <div className="space-y-2">
               {[
