@@ -8,7 +8,9 @@ alter table public.platform_config
   add column if not exists intelligence_min_campaign_days integer not null default 7
     check (intelligence_min_campaign_days >= 1 and intelligence_min_campaign_days <= 365),
   add column if not exists intelligence_lookback_days integer not null default 90
-    check (intelligence_lookback_days between 7 and 730);
+    check (intelligence_lookback_days between 7 and 730),
+  add column if not exists intelligence_pattern_ttl_days integer not null default 30
+    check (intelligence_pattern_ttl_days between 1 and 180);
 
 create table if not exists public.business_intelligence_preferences (
   business_id uuid primary key references public.businesses(id) on delete cascade,
@@ -68,6 +70,7 @@ create table if not exists public.intelligence_patterns (
   period_end date not null,
   published boolean not null default false,
   refreshed_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days'),
   created_at timestamptz not null default now(),
   unique (business_type_key, campaign_objective, metric_key),
   check (period_start <= period_end)
@@ -80,7 +83,7 @@ grant select on public.intelligence_patterns to authenticated;
 grant all on public.intelligence_patterns to service_role;
 create policy "authenticated users read published aggregate patterns"
   on public.intelligence_patterns for select to authenticated
-  using (published = true);
+  using (published = true and expires_at > now());
 
 create or replace function public.refresh_intelligence_patterns()
 returns integer
@@ -93,11 +96,13 @@ declare
   v_min_businesses integer;
   v_min_days integer;
   v_lookback integer;
+  v_ttl integer;
   v_rows integer := 0;
 begin
   select intelligence_enabled, intelligence_min_businesses,
-         intelligence_min_campaign_days, intelligence_lookback_days
-    into v_enabled, v_min_businesses, v_min_days, v_lookback
+         intelligence_min_campaign_days, intelligence_lookback_days,
+         intelligence_pattern_ttl_days
+    into v_enabled, v_min_businesses, v_min_days, v_lookback, v_ttl
   from public.platform_config
   where id = true;
 
@@ -174,13 +179,13 @@ begin
     business_type_key, campaign_objective, metric_key,
     sample_businesses, sample_campaigns, sample_days,
     lower_quartile, median_value, upper_quartile,
-    period_start, period_end, published, refreshed_at
+    period_start, period_end, published, refreshed_at, expires_at
   )
   select
     business_type_key, campaign_objective, metric_key,
     sample_businesses, sample_campaigns, sample_days,
     lower_quartile, median_value, upper_quartile,
-    current_date - v_lookback, current_date, true, now()
+    current_date - v_lookback, current_date, true, now(), now() + make_interval(days => v_ttl)
   from aggregates
   on conflict (business_type_key, campaign_objective, metric_key)
   do update set
@@ -193,7 +198,8 @@ begin
     period_start = excluded.period_start,
     period_end = excluded.period_end,
     published = true,
-    refreshed_at = now();
+    refreshed_at = now(),
+    expires_at = now() + make_interval(days => v_ttl);
 
   get diagnostics v_rows = row_count;
   return v_rows;
@@ -230,6 +236,6 @@ create trigger refresh_intelligence_after_campaign_metrics
 drop trigger if exists refresh_intelligence_after_config_change on public.platform_config;
 create trigger refresh_intelligence_after_config_change
   after update of intelligence_enabled, intelligence_min_businesses,
-    intelligence_min_campaign_days, intelligence_lookback_days
+    intelligence_min_campaign_days, intelligence_lookback_days, intelligence_pattern_ttl_days
   on public.platform_config
   for each statement execute function public.refresh_intelligence_patterns_after_source_change();
