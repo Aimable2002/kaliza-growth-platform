@@ -45,7 +45,7 @@ begin
   if n <> 3 then
     raise exception 'expected 3 aggregate patterns, got %', n;
   end if;
-end $;
+end $test$;
 
 -- A signed-in owner can read only their own consent row; published
 -- aggregate patterns contain no source business identifiers.
@@ -73,7 +73,7 @@ begin
   if n <> 3 then
     raise exception 'published aggregate patterns were not readable: %', n;
   end if;
-end $;
+end $test$;
 
 reset role;
 
