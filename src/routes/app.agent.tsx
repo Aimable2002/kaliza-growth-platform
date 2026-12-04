@@ -84,6 +84,7 @@ function AgentPage() {
   const { active, businesses } = useActiveBusiness();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [hasResolvedInitialConversation, setHasResolvedInitialConversation] = useState(false);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -141,6 +142,11 @@ function AgentPage() {
     if (conversationId && storedMessages.data) setMessages(storedMessages.data);
     if (!conversationId) setMessages([]);
   }, [conversationId, storedMessages.data]);
+  useEffect(() => {
+    if (!active || !conversations.isSuccess || hasResolvedInitialConversation) return;
+    setConversationId(conversations.data[0]?.id ?? null);
+    setHasResolvedInitialConversation(true);
+  }, [active?.id, conversations.data, conversations.isSuccess, hasResolvedInitialConversation]);
 
   useEffect(() => {
     const task = pendingTask.data;
@@ -166,6 +172,7 @@ function AgentPage() {
 
   useEffect(() => {
     setConversationId(null);
+    setHasResolvedInitialConversation(false);
     setPendingTaskId(null);
     setMessages([]);
     setNotice(null);
@@ -237,6 +244,7 @@ function AgentPage() {
   function newConversation() {
     setActivePanel(null);
     setConversationId(null);
+    setHasResolvedInitialConversation(true);
     setPendingTaskId(null);
     setMessages([]);
     setNotice(null);
