@@ -12,10 +12,26 @@ insert into public.businesses(id,owner_id,name,business_type) values
 ('f4000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Learning B','retail');
 
 insert into public.growth_opportunities (
-  id,business_id,created_by,title,hypothesis,evidence_type,evidence_summary
+  id,business_id,created_by,title,hypothesis,evidence_type,evidence_summary,idempotency_key
 ) values
-('f5000000-0000-4000-8000-000000000011','f4000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Clarify offer','A clearer offer may improve qualified enquiries.','business_context','The offer is not yet described.'),
-('f5000000-0000-4000-8000-000000000012','f4000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Review audience','A clearer audience may improve message relevance.','business_context','The target customer is not yet confirmed.');
+('f5000000-0000-4000-8000-000000000011','f4000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Clarify offer','A clearer offer may improve qualified enquiries.','business_context','The offer is not yet described.','test-opportunity-a'),
+('f5000000-0000-4000-8000-000000000012','f4000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Review audience','A clearer audience may improve message relevance.','business_context','The target customer is not yet confirmed.','test-opportunity-b');
+
+do $test$
+begin
+  begin
+    insert into public.growth_opportunities (
+      business_id,created_by,title,hypothesis,idempotency_key
+    ) values (
+      'f4000000-0000-4000-8000-000000000011',
+      'f3000000-0000-4000-8000-000000000011',
+      'Duplicate request','A duplicate should be rejected.','test-opportunity-a'
+    );
+    raise exception 'duplicate opportunity idempotency key was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end $test$;
 
 update public.platform_config
 set learning_min_completed_experiments=3,
