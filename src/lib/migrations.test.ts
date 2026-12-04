@@ -346,4 +346,25 @@ describe("operations migration contract", () => {
     expect(worker).toContain("processBusinessAgentRequest");
     expect(agent).toContain("/.netlify/functions/kaliza-agent-task");
   });
+
+  it("enforces universal contribution and paid-only shared intelligence", () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0038_universal_contribution_paid_intelligence_access.sql"),
+      "utf8",
+    );
+    const intelligence = readFileSync(resolve(process.cwd(), "src/routes/app.intelligence.tsx"), "utf8");
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const billing = readFileSync(resolve(process.cwd(), "src/lib/admin-billing.functions.ts"), "utf8");
+    expect(migration).toContain("kaliza_has_shared_intelligence_access");
+    expect(migration).toContain("paid entitled users read published aggregate patterns");
+    expect(migration).not.toContain("join public.business_intelligence_preferences");
+    expect(migration).toContain("revoke all on public.business_intelligence_preferences from anon, authenticated");
+    expect(intelligence).toContain('rpc("kaliza_has_shared_intelligence_access")');
+    expect(intelligence).toContain("Universal contribution, premium access");
+    expect(intelligence).toContain("Premium network intelligence is locked");
+    expect(agent).toContain('name: "get_shared_intelligence"');
+    expect(agent).toContain('["shared_intelligence"] === true');
+    expect(billing).toContain("entitlements: { shared_intelligence: data.sharedIntelligence }");
+  });
+
 });
