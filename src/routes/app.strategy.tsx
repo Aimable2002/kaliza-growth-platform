@@ -67,6 +67,17 @@ function StrategyPage() {
       return (data ?? []) as Opportunity[];
     },
   });
+  const providerEvidence = useQuery({
+    queryKey: ["strategy-provider-evidence", active?.id],
+    enabled: !!active,
+    queryFn: async () => {
+      const { count, error } = await supabase.from("campaign_performance")
+        .select("campaign_id", { count: "exact", head: true })
+        .eq("business_id", active!.id);
+      if (error) throw new Error("Provider evidence availability could not be checked.");
+      return count ?? 0;
+    },
+  });
   const experiments = useQuery({
     queryKey: ["growth-experiments", active?.id],
     enabled: !!active,
@@ -125,6 +136,17 @@ function StrategyPage() {
     onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Experiment could not be saved."); },
   });
 
+  const startExperiment = useMutation({
+    mutationFn: async (id: string) => {
+      if (!active) throw new Error("Select a business first.");
+      const { error } = await supabase.from("growth_experiments").update({
+        status: "running", started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq("id", id).eq("business_id", active.id).eq("status", "planned");
+      if (error) throw new Error("Experiment could not be started.");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["growth-experiments", active?.id] }),
+  });
+
   const completeExperiment = useMutation({
     mutationFn: async () => {
       if (!active || !completionId) throw new Error("Choose an experiment to record.");
@@ -140,7 +162,7 @@ function StrategyPage() {
       if (error) throw new Error("Experiment outcome could not be recorded.");
     },
     onSuccess: async () => {
-      setEvidenceSummary(""); setNotice("Outcome recorded. Eligible evidence has been included in this business's private learning."); setErrorText(null);
+      setEvidenceSummary(""); setCompletionId(""); setNotice("Outcome recorded. Eligible evidence has been included in this business's private learning."); setErrorText(null);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["growth-experiments", active?.id] }),
         qc.invalidateQueries({ queryKey: ["business-learning-patterns", active?.id] }),
@@ -223,7 +245,7 @@ function StrategyPage() {
           <select id="experiment-source" value={evidenceSource} onChange={(event) => setEvidenceSource(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
             <option value="owner_reported">Owner reported</option>
             <option value="manual_observation">Manual observation</option>
-            <option value="provider_observation">Provider observation</option>
+            <option value="provider_observation" disabled={!providerEvidence.data}>Provider observation{providerEvidence.data ? "" : " (available after first synced campaign)"}</option>
             <option value="external_research">External research (not a measured outcome)</option>
           </select>
         </div>
@@ -244,9 +266,10 @@ function StrategyPage() {
 
     {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
     {errorText && <p role="alert" className="text-sm text-destructive">{errorText}</p>}
+    {startExperiment.isError && <p role="alert" className="text-sm text-destructive">{startExperiment.error.message}</p>}
 
     <Panel title="Experiment history">
-      {experiments.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : experiments.isError ? <p role="alert" className="text-sm text-destructive">Experiments could not be loaded.</p> : experimentRows.length === 0 ? <EmptyState icon={Beaker} title="No experiments planned yet" description="Start with one small, measurable test. Kaliza will keep its hypothesis, intervention, outcome and evidence together." /> : <div className="divide-y divide-border">{experimentRows.map((item) => <article key={item.id} className="py-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{item.title}</p><p className="mt-1 text-sm text-muted-foreground">{item.hypothesis}</p><p className="mt-2 text-xs text-muted-foreground">{item.experiment_type.replaceAll("_", " ")} · {item.success_metric || "No success metric specified"}</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-muted-foreground">{item.status.replaceAll("_", " ")}</span></div>{item.status === "completed" && <div className="mt-3 rounded-lg bg-muted/50 p-3"><p className="text-sm font-medium">{outcomeLabels[item.outcome ?? "inconclusive"]} · {sourceLabels[item.evidence_source] ?? item.evidence_source}</p><p className="mt-1 text-sm text-muted-foreground">{item.evidence_summary}</p><p className="mt-2 text-xs text-muted-foreground">Confidence {Math.round(Number(item.confidence) * 100)}% · {item.completed_at ? new Date(item.completed_at).toLocaleDateString() : "Date unavailable"}</p></div>}</article>)}</div>}
+      {experiments.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : experiments.isError ? <p role="alert" className="text-sm text-destructive">Experiments could not be loaded.</p> : experimentRows.length === 0 ? <EmptyState icon={Beaker} title="No experiments planned yet" description="Start with one small, measurable test. Kaliza will keep its hypothesis, intervention, outcome and evidence together." /> : <div className="divide-y divide-border">{experimentRows.map((item) => <article key={item.id} className="py-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{item.title}</p><p className="mt-1 text-sm text-muted-foreground">{item.hypothesis}</p><p className="mt-2 text-xs text-muted-foreground">{item.experiment_type.replaceAll("_", " ")} · {item.success_metric || "No success metric specified"}</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-muted-foreground">{item.status.replaceAll("_", " ")}</span></div>{item.status === "planned" && <Button className="mt-3" size="sm" variant="outline" disabled={startExperiment.isPending} onClick={() => startExperiment.mutate(item.id)}>Start test</Button>}{item.status === "completed" && <div className="mt-3 rounded-lg bg-muted/50 p-3"><p className="text-sm font-medium">{outcomeLabels[item.outcome ?? "inconclusive"]} · {sourceLabels[item.evidence_source] ?? item.evidence_source}</p><p className="mt-1 text-sm text-muted-foreground">{item.evidence_summary}</p><p className="mt-2 text-xs text-muted-foreground">Confidence {Math.round(Number(item.confidence) * 100)}% · {item.completed_at ? new Date(item.completed_at).toLocaleDateString() : "Date unavailable"}</p></div>}</article>)}</div>}
     </Panel>
 
     <Panel title="What this business has learned">
