@@ -46,7 +46,12 @@ export const Route = createFileRoute("/app")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/login" });
-    return { user: { email: data.user.email ?? "" } };
+    const metadata = data.user.user_metadata ?? {};
+    const name =
+      (typeof metadata["full_name"] === "string" && metadata["full_name"].trim()) ||
+      (typeof metadata["name"] === "string" && metadata["name"].trim()) ||
+      "";
+    return { user: { email: data.user.email ?? "", name } };
   },
   component: AppLayout,
 });
