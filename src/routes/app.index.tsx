@@ -296,7 +296,6 @@ function HomePage() {
             </div>
           )}
 
-          </div>
         </article>
 
         <article className="rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/80 via-white to-fuchsia-50/70 p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20 dark:from-violet-950/30 dark:via-card dark:to-fuchsia-950/20 sm:p-6">
