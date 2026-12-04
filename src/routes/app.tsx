@@ -7,7 +7,8 @@ import {
   useRouteContext,
 } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { useState } from "react";
+import { LogOut, Search, Rocket, ChevronDown, MoreHorizontal, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { Plus } from "lucide-react";
@@ -154,6 +155,22 @@ function SidebarSignOutButton() {
 }
 
 function AppLayout() {
+  const [searchText, setSearchText] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const navigate = useNavigate();
+  const { queryClient, user } = useRouteContext({ from: "/app" });
+  const searchItems = [
+    { label: "Home", description: "Business growth overview", to: "/app" },
+    { label: "Agent", description: "Talk to your AI growth manager", to: "/app/agent" },
+    { label: "Campaigns", description: "Create and manage Meta campaigns", to: "/app/campaigns" },
+    { label: "Business", description: "Business profile and knowledge", to: "/app/business" },
+    { label: "Opportunities", description: "Explore growth opportunities", to: "/app/opportunities" },
+    { label: "Strategy center", description: "Review your growth strategy", to: "/app/strategy" },
+    { label: "Advertising wallet", description: "Manage campaign funds", to: "/app/wallet" },
+    { label: "Notifications", description: "Recent account activity", to: "/app/notifications" },
+    { label: "Settings", description: "Manage your account", to: "/app/settings" },
+  ];
+  const matchingSearchItems = searchItems.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(searchText.toLowerCase()));
   return (
     <div className="kaliza-shell min-h-screen bg-background lg:grid lg:grid-cols-[276px_minmax(0,1fr)]">
       <aside className="kaliza-sidebar sticky top-0 hidden h-screen flex-col px-5 py-6 text-sidebar-foreground lg:flex">
@@ -214,71 +231,31 @@ function AppLayout() {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col pb-20 lg:pb-0">
-        <header className="kaliza-topbar sticky top-0 z-30 flex h-[76px] items-center justify-between gap-4 border-b border-border/70 bg-background/90 px-5 backdrop-blur-xl md:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link to="/" className="lg:hidden">
-              <Logo />
-            </Link>
-            <div className="hidden lg:block">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                Business growth workspace
-              </p>
-              <MarketingStatus />
+        <header className="kaliza-topbar sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-4 border-b border-border/70 bg-background/90 px-4 backdrop-blur-xl md:px-8">
+          <div className="relative min-w-0 flex-1 lg:max-w-[620px]">
+            <div className="flex h-11 items-center gap-3 rounded-full border border-violet-200/70 bg-violet-50/80 px-4 shadow-sm focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-200/60 dark:border-violet-400/20 dark:bg-violet-950/25">
+              <Search className="h-4 w-4 shrink-0 text-violet-700 dark:text-violet-300" />
+              <input value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") setSearchOpen(false); if (event.key === "Enter" && matchingSearchItems[0]) { void navigate({ to: matchingSearchItems[0].to }); setSearchOpen(false); } }} placeholder="Search anything in Kaliza..." aria-label="Search Kaliza" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+              {searchText && <button onClick={() => setSearchText("")} aria-label="Clear search" className="text-xs text-muted-foreground">Clear</button>}
             </div>
+            {searchOpen && searchText.trim() && <div className="absolute left-0 right-0 top-14 z-50 overflow-hidden rounded-2xl border border-violet-200 bg-card p-2 shadow-xl dark:border-violet-400/20">
+              <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Search suggestions</p>
+              {matchingSearchItems.length ? matchingSearchItems.slice(0, 6).map((item) => <Link key={item.to} to={item.to} onClick={() => { setSearchOpen(false); setSearchText(""); }} className="block rounded-xl px-3 py-2.5 hover:bg-violet-50 dark:hover:bg-violet-950/40"><span className="block text-sm font-semibold">{item.label}</span><span className="block text-xs text-muted-foreground">{item.description}</span></Link>) : <p className="px-3 py-3 text-sm text-muted-foreground">No matching Kaliza pages.</p>}
+            </div>}
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              asChild
-              variant="outline"
-              className="hidden h-10 rounded-xl border-border/80 bg-card px-4 text-xs sm:inline-flex"
-            >
-              <Link to="/app/agent">
-                <Bot className="mr-2 h-4 w-4" /> Ask Kaliza
-              </Link>
-            </Button>
-            <Button asChild variant="ghost" size="icon" aria-label="Wallet" className="rounded-xl">
-              <Link to="/app/wallet">
-                <Wallet />
-              </Link>
-            </Button>
-            <Button asChild variant="ghost" size="icon" aria-label="Billing" className="rounded-xl">
-              <Link to="/app/billing">
-                <CreditCard />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Creative library"
-              className="rounded-xl"
-            >
-              <Link to="/app/creatives">
-                <Image />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Notifications"
-              className="rounded-xl"
-            >
-              <Link to="/app/notifications">
-                <Bell />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Settings"
-              className="rounded-xl"
-            >
-              <Link to="/app/settings">
-                <Settings />
-              </Link>
-            </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button asChild className="hidden h-10 rounded-full bg-violet-700 px-4 text-xs font-semibold text-white hover:bg-violet-800 sm:inline-flex"><Link to="/app/campaigns#campaign-builder"><Rocket className="mr-2 h-4 w-4" /> New campaign</Link></Button>
+            <Button asChild variant="ghost" size="icon" aria-label="Notifications" className="relative rounded-xl"><Link to="/app/notifications"><Bell /></Link></Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><button aria-label="Open profile menu" className="flex h-10 items-center gap-2 rounded-full border border-violet-200/70 bg-violet-50/70 px-2.5 text-sm font-semibold text-violet-900 hover:bg-violet-100 dark:border-violet-400/20 dark:bg-violet-950/30 dark:text-violet-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-violet-200 text-xs font-bold dark:bg-violet-800">{(user.email || "U").slice(0, 1).toUpperCase()}</span><ChevronDown className="h-3.5 w-3.5" /></button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>{user.email || "Your account"}</DropdownMenuLabel><DropdownMenuSeparator />
+                <DropdownMenuItem asChild><Link to="/app/settings"><UserRound className="mr-2 h-4 w-4" /> My account</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link to="/app/billing"><CreditCard className="mr-2 h-4 w-4" /> Billing and AI credits</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link to="/app/settings"><Settings className="mr-2 h-4 w-4" /> Settings</Link></DropdownMenuItem><DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={async () => { await queryClient.cancelQueries(); queryClient.clear(); await supabase.auth.signOut(); await navigate({ to: "/login", replace: true }); }} className="text-destructive"><LogOut className="mr-2 h-4 w-4" /> Log out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <main className="kaliza-main mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-8 md:py-9 xl:px-12">
@@ -287,17 +264,11 @@ function AppLayout() {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
-        {nav.map(({ to, label, icon: Icon, exact }) => (
-          <Link
-            key={to}
-            to={to}
-            activeOptions={{ exact }}
-            className="flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium text-muted-foreground transition-colors data-[status=active]:bg-accent/70 data-[status=active]:font-semibold data-[status=active]:text-accent-foreground [&[data-status=active]_svg]:text-accent-foreground"
-          >
-            <Icon className="h-[19px] w-[19px]" />
-            {label}
-          </Link>
-        ))}
+        {nav.filter(({ to }) => ["/app", "/app/agent", "/app/campaigns", "/app/business"].includes(to)).map(({ to, label, icon: Icon, exact }) => <Link key={to} to={to} activeOptions={{ exact }} className="flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium text-muted-foreground transition-colors data-[status=active]:bg-accent/70 data-[status=active]:font-semibold data-[status=active]:text-accent-foreground [&[data-status=active]_svg]:text-accent-foreground"><Icon className="h-[19px] w-[19px]" />{label}</Link>)}
+        <DropdownMenu><DropdownMenuTrigger asChild><button className="flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium text-muted-foreground"><MoreHorizontal className="h-[19px] w-[19px]" />More</button></DropdownMenuTrigger><DropdownMenuContent align="end" side="top" className="mb-2 w-56">
+          <DropdownMenuItem asChild><Link to="/app/intelligence">Insights</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/opportunities">Opportunities</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/strategy">Strategy center</Link></DropdownMenuItem><DropdownMenuSeparator />
+          <DropdownMenuItem asChild><Link to="/app/wallet">Advertising wallet</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/billing">Billing and AI credits</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/creatives">Creative library</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/notifications">Notifications</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/app/settings">Settings</Link></DropdownMenuItem>
+        </DropdownMenuContent></DropdownMenu>
       </nav>
     </div>
   );
