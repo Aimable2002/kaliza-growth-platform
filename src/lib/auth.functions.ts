@@ -22,11 +22,11 @@ export const registerAccount = createServerFn({ method: "POST" })
       email: data.email,
       password: data.password,
       email_confirm: true,
-      user_metadata: {
-        full_name: data.fullName,
-        terms_accepted: true,
-        terms_version: data.termsVersion,
-        terms_accepted_at: acceptedAt,
+      user_metadata: { full_name: data.fullName },
+      app_metadata: {
+        legal_terms_accepted: true,
+        legal_terms_version: data.termsVersion,
+        legal_terms_accepted_at: acceptedAt,
         data_policy_version: data.dataPolicyVersion,
         data_policy_acknowledged_at: acceptedAt,
       },
