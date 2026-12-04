@@ -38,7 +38,7 @@ export function AuthShell({ mode }: { mode: "login" | "register" }) {
             fullName: String(f.get("name") ?? "").trim(),
             email,
             password,
-            acceptedTerms,
+            acceptedTerms: true,
             termsVersion: TERMS_VERSION,
             dataPolicyVersion: DATA_POLICY_VERSION,
           },
