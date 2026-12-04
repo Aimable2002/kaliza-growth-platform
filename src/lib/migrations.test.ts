@@ -36,6 +36,9 @@ const allMigrations = [
   "0029_withdrawal_action_validation.sql",
   "0030_withdrawal_request_idempotency_fix.sql",
   "0031_flutterwave_v4_only.sql",
+  "0032_cross_business_intelligence.sql",
+  "0033_intelligence_source_refresh_triggers.sql",
+  "0034_intelligence_opportunity_evidence.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
