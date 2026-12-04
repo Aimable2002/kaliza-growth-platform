@@ -15,6 +15,7 @@ import {
   X,
   ChevronDown,
   CheckCircle2,
+  CircleDot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,7 +85,7 @@ function AgentPage() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "more" | null>(null);
+  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
 
@@ -306,9 +307,8 @@ function AgentPage() {
             <Button variant="outline" size="sm" className="gap-2" onClick={() => togglePanel("business")} aria-expanded={activePanel === "business"}>
               <Building2 className="h-4 w-4" /> <span className="hidden sm:inline">Business</span> <ChevronDown className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Conversation options" onClick={() => togglePanel("conversation")} aria-expanded={activePanel === "conversation"}>
-              <SlidersHorizontal className="h-4 w-4" />
-            </Button>
+            {pendingTaskId && <Button variant="outline" size="sm" onClick={() => togglePanel("task")} aria-expanded={activePanel === "task"}><CircleDot className="mr-2 h-4 w-4" /> Task progress</Button>}
+            <Button variant="ghost" size="icon" aria-label="Conversation options" onClick={() => togglePanel("conversation")} aria-expanded={activePanel === "conversation"}><SlidersHorizontal className="h-4 w-4" /></Button>
           </div>
         </header>
 
@@ -372,7 +372,7 @@ function AgentPage() {
                         : "max-w-[90%] whitespace-pre-wrap pt-1 text-sm leading-7 text-foreground"
                     }
                   >
-                    {message.content}
+                    {renderMessageContent(message.content)}
                   </div>
                 </div>
               ))}
@@ -427,7 +427,7 @@ function AgentPage() {
       {activePanel && (
         <aside className="rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="font-semibold tracking-tight">{activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "More options"}</h2>
+            <h2 className="font-semibold tracking-tight">{activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
           </div>
           {activePanel === "suggestions" && (
@@ -455,6 +455,12 @@ function AgentPage() {
                 </button>
               ))}
               {!businesses.length && <p className="text-sm text-muted-foreground">No businesses are available yet.</p>}
+            </div>
+          )}
+          {activePanel === "task" && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 rounded-xl bg-violet-50 p-3 dark:bg-violet-950/30"><LoaderCircle className="h-5 w-5 animate-spin text-violet-700 dark:text-violet-300" /><div><p className="text-sm font-semibold">Kaliza is working</p><p className="text-xs text-muted-foreground">Current task status: {pendingTask.data?.status?.replaceAll("_", " ") || "checking status"}</p></div></div>
+              <p className="text-xs leading-5 text-muted-foreground">Kaliza will update this panel when the task completes or needs your attention. No completion percentage is shown unless the task service provides one.</p>
             </div>
           )}
           {activePanel === "conversation" && (
