@@ -12,6 +12,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Business memory implementation: business_id-scoped retrieval, facts, conversations and artifacts; provenance and review states are persisted.
 - [x] Design system and responsive app shell: Kaliza brand tokens, typography, custom workspace hierarchy, business switcher, desktop sidebar and mobile bottom navigation.
 - [x] Main product workflows: Home, Campaigns, Business knowledge, Wallet, Billing, Settings, Notifications and Admin control centre are implemented.
+- [x] Initial intelligence workspace screens: Business Intelligence, Opportunities and Strategy Center; screens use tenant-scoped stored knowledge and existing campaign observations, and distinguish measured evidence from hypotheses.
 - [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy. Withdrawal retries preserve terminal states and uncertain pauses preserve the campaign's prior state.
 - [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
