@@ -319,6 +319,9 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
         meta_execution_enabled: data.meta_execution_enabled,
         notifications_enabled: data.notifications_enabled,
         marketing_fee_rate: data.marketing_fee_rate,
+        learning_min_completed_experiments: data.learning_min_completed_experiments,
+        learning_min_confidence: data.learning_min_confidence,
+        learning_pattern_ttl_days: data.learning_pattern_ttl_days,
       },
     });
     return { ok: true as const };
