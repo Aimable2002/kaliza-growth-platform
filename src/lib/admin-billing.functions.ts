@@ -19,6 +19,7 @@ const planSchema = auth.extend({
   currencyPrecision: z.number().int().min(0).max(8),
   billingPeriod: z.enum(["monthly", "yearly"]),
   includedCredits: z.number().int().min(0),
+  sharedIntelligence: z.boolean().default(true),
 });
 const packageSchema = auth.extend({
   code: z
@@ -74,6 +75,7 @@ export const createSubscriptionPlan = createServerFn({ method: "POST" })
         currency_precision: data.currencyPrecision,
         billing_period: data.billingPeriod,
         included_credits: data.includedCredits,
+        entitlements: { shared_intelligence: data.sharedIntelligence },
         active: true,
       })
       .select("id,code,name")
@@ -87,6 +89,45 @@ export const createSubscriptionPlan = createServerFn({ method: "POST" })
       details: { code: plan.code, billing_period: data.billingPeriod },
     });
     return plan;
+  });
+
+
+const sharedIntelligenceSchema = auth.extend({
+  id: z.string().uuid(),
+  enabled: z.boolean(),
+});
+
+export const setSubscriptionPlanSharedIntelligence = createServerFn({ method: "POST" })
+  .inputValidator((v) => sharedIntelligenceSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: plan, error: readError } = await admin
+      .from("subscription_plans")
+      .select("id,code,price_minor,entitlements")
+      .eq("id", data.id)
+      .single();
+    if (readError || !plan) throw new Error("Subscription plan could not be loaded.");
+    if (data.enabled && Number(plan.price_minor) <= 0)
+      throw new Error("Premium shared intelligence can only be enabled for a paid plan.");
+    const existing = plan.entitlements && typeof plan.entitlements === "object" && !Array.isArray(plan.entitlements)
+      ? plan.entitlements as Record<string, unknown>
+      : {};
+    const { error } = await admin
+      .from("subscription_plans")
+      .update({
+        entitlements: { ...existing, shared_intelligence: data.enabled },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id);
+    if (error) throw new Error("Plan intelligence access could not be updated.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "subscription_plan_shared_intelligence_changed",
+      entity_type: "subscription_plan",
+      entity_id: data.id,
+      details: { code: plan.code, shared_intelligence: data.enabled },
+    });
+    return { ok: true as const };
   });
 
 export const createAiCreditPackage = createServerFn({ method: "POST" })

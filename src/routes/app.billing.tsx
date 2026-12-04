@@ -45,7 +45,7 @@ function BillingPage() {
         supabase
           .from("subscription_plans")
           .select(
-            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits",
+            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements",
           )
           .eq("active", true)
           .order("sort_order"),
@@ -63,7 +63,7 @@ function BillingPage() {
         supabase
           .from("subscriptions")
           .select(
-            "id,plan_id,status,current_period_start,current_period_end,created_at,subscription_plans(name,price_minor,currency,billing_period,included_credits)",
+            "id,plan_id,status,current_period_start,current_period_end,created_at,subscription_plans(name,price_minor,currency,billing_period,included_credits,entitlements)",
           )
           .in("status", ["active", "past_due"])
           .order("created_at", { ascending: false })
@@ -240,6 +240,7 @@ function BillingPage() {
     currency?: string;
     billing_period?: string;
     included_credits?: number;
+    entitlements?: { shared_intelligence?: boolean };
   } | null;
   return (
     <div className="space-y-8">
@@ -307,6 +308,9 @@ function BillingPage() {
                     {activePlan?.included_credits ?? 0} credits per cycle
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
+                    {Number(activePlan?.price_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Current period ends{" "}
                     {subscription.current_period_end
                       ? new Date(subscription.current_period_end).toLocaleDateString()
@@ -354,6 +358,9 @@ function BillingPage() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {plan.included_credits} AI credits · {plan.billing_period} recurring
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
                     </p>
                     <Button
                       onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id })}
