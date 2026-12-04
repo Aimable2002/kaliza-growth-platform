@@ -40,13 +40,31 @@ set learning_min_completed_experiments=3,
 where id=true;
 
 insert into public.growth_experiments (
-  business_id,opportunity_id,created_by,title,hypothesis,experiment_type,status,outcome,
+  business_id,opportunity_id,idempotency_key,created_by,title,hypothesis,experiment_type,status,outcome,
   evidence_source,evidence_summary,confidence,started_at,completed_at
 ) values
-('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 1','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.8,now()-interval '10 days',now()),
-('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 2','A clearer offer may improve enquiries.','offer_test','completed','mixed','owner_reported','Owner recorded mixed response.',0.8,now()-interval '8 days',now()),
-('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 3','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.9,now()-interval '5 days',now()),
-('f4000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Other test','A different business may see a result.','offer_test','completed','success','owner_reported','Other owner result.',0.9,now()-interval '5 days',now());
+('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','test-experiment-a1','f3000000-0000-4000-8000-000000000011','Offer test 1','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.8,now()-interval '10 days',now()),
+('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','test-experiment-a2','f3000000-0000-4000-8000-000000000011','Offer test 2','A clearer offer may improve enquiries.','offer_test','completed','mixed','owner_reported','Owner recorded mixed response.',0.8,now()-interval '8 days',now()),
+('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','test-experiment-a3','f3000000-0000-4000-8000-000000000011','Offer test 3','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.9,now()-interval '5 days',now()),
+('f4000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000012','test-experiment-b1','f3000000-0000-4000-8000-000000000012','Other test','A different business may see a result.','offer_test','completed','success','owner_reported','Other owner result.',0.9,now()-interval '5 days',now());
+
+do $test$
+begin
+  begin
+    insert into public.growth_experiments (
+      business_id,opportunity_id,idempotency_key,created_by,title,hypothesis
+    ) values (
+      'f4000000-0000-4000-8000-000000000011',
+      'f5000000-0000-4000-8000-000000000011',
+      'test-experiment-a1',
+      'f3000000-0000-4000-8000-000000000011',
+      'Duplicate experiment','A duplicate should be rejected.'
+    );
+    raise exception 'duplicate experiment idempotency key was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end $test$;
 
 do $test$
 declare n integer;
