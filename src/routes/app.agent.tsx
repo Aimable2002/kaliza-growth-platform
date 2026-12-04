@@ -80,7 +80,7 @@ export const Route = createFileRoute("/app/agent")({
 
 function AgentPage() {
   const { user } = useRouteContext({ from: "/app" });
-  const firstName = user.name.trim().split(/\\s+/)[0] || user.email.split("@")[0] || "there";
+  const firstName = user.name.trim().split(/\s+/)[0] || user.email.split("@")[0] || "there";
   const { active, businesses } = useActiveBusiness();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -331,7 +331,8 @@ function AgentPage() {
               </p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="mx-auto flex max-w-2xl flex-col items-center gap-3 py-12 text-center sm:flex-row sm:items-start sm:py-20 sm:text-left">
+            <div className="mx-auto max-w-2xl py-12 sm:py-20">
+              <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
               <span className="grid h-24 w-24 shrink-0 place-items-center">
                 <KalizaRobot className="h-24 w-24 drop-shadow-[0_12px_18px_rgba(76,29,149,0.16)]" />
               </span>
