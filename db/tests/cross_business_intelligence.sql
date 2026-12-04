@@ -36,7 +36,7 @@ insert into public.business_intelligence_preferences(business_id,share_anonymize
 ('f1000000-0000-4000-8000-000000000012',true,'test-v1',now()),
 ('f1000000-0000-4000-8000-000000000013',true,'test-v1',now());
 
-do $
+do $test$
 declare n integer;
 begin
   select count(*) into n
@@ -53,7 +53,7 @@ select set_config('request.jwt.claim.sub', 'f0000000-0000-4000-8000-000000000011
 select set_config('request.jwt.claim.role', 'authenticated', true);
 set local role authenticated;
 
-do $
+do $test$
 declare n integer;
 begin
   select count(*) into n
