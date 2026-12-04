@@ -14,10 +14,11 @@ insert into public.businesses(id,owner_id,name,business_type) values
 ('f1000000-0000-4000-8000-000000000013','f0000000-0000-4000-8000-000000000013','Intel C','retail');
 
 insert into public.subscription_plans(id,code,name,price_minor,currency,billing_period,included_credits,entitlements,active) values
-('f6000000-0000-4000-8000-000000000011','intel-free-test','Intel Free Test',0,'USD','monthly',0,'{}'::jsonb,true),
+('f6000000-0000-4000-8000-000000000011','intel-free-test','Intel Free Test',0,'USD','monthly',0,'{"shared_intelligence":true}'::jsonb,true),
 ('f6000000-0000-4000-8000-000000000012','intel-paid-test','Intel Paid Test',1000,'USD','monthly',100,'{"shared_intelligence":true}'::jsonb,true);
 
 insert into public.subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values
+('f0000000-0000-4000-8000-000000000011','f6000000-0000-4000-8000-000000000011','active',now(),now()+interval '1 month'),
 ('f0000000-0000-4000-8000-000000000012','f6000000-0000-4000-8000-000000000012','active',now(),now()+interval '1 month');
 
 update public.platform_config
