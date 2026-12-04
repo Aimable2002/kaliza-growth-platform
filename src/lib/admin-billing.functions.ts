@@ -103,10 +103,12 @@ export const setSubscriptionPlanSharedIntelligence = createServerFn({ method: "P
     const { admin, user } = await requireAdmin(data.accessToken);
     const { data: plan, error: readError } = await admin
       .from("subscription_plans")
-      .select("id,code,entitlements")
+      .select("id,code,price_minor,entitlements")
       .eq("id", data.id)
       .single();
     if (readError || !plan) throw new Error("Subscription plan could not be loaded.");
+    if (data.enabled && Number(plan.price_minor) <= 0)
+      throw new Error("Premium shared intelligence can only be enabled for a paid plan.");
     const existing = plan.entitlements && typeof plan.entitlements === "object" && !Array.isArray(plan.entitlements)
       ? plan.entitlements as Record<string, unknown>
       : {};
