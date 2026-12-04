@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -16,6 +16,7 @@ import {
   ChevronDown,
   CheckCircle2,
   CircleDot,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -454,6 +455,9 @@ function AgentPage() {
                   {business.id === active?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
                 </button>
               ))}
+              <Link to="/app/onboarding" className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-violet-300 px-3 py-3 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 dark:border-violet-400/30 dark:text-violet-200 dark:hover:bg-violet-950/30">
+                <Plus className="h-4 w-4" /> Add a business
+              </Link>
               {!businesses.length && <p className="text-sm text-muted-foreground">No businesses are available yet.</p>}
             </div>
           )}
