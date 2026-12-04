@@ -234,6 +234,11 @@ const platformConfigSchema = tokenSchema.extend({
   payments_enabled: z.boolean(),
   meta_execution_enabled: z.boolean(),
   notifications_enabled: z.boolean(),
+  intelligence_enabled: z.boolean(),
+  intelligence_min_businesses: z.number().int().min(3).max(1000),
+  intelligence_min_campaign_days: z.number().int().min(1).max(365),
+  intelligence_lookback_days: z.number().int().min(7).max(730),
+  intelligence_pattern_ttl_days: z.number().int().min(1).max(180),
 });
 export const savePlatformConfig = createServerFn({ method: "POST" })
   .inputValidator((v) => platformConfigSchema.parse(v))
@@ -269,6 +274,17 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
       throw new Error(
         "Notifications cannot be enabled until the Bird environment switch is enabled.",
       );
+    if (data.intelligence_enabled) {
+      if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true" || !process.env["SUPERCLERK_API_KEY"])
+        throw new Error("Cross-business intelligence cannot be enabled until the Superclerk environment gate and API key are configured.");
+      const { data: superclerkHealth, error: healthError } = await admin
+        .from("integration_health")
+        .select("status,last_success_at")
+        .eq("provider", "superclerk")
+        .maybeSingle();
+      if (healthError || superclerkHealth?.status !== "healthy" || !superclerkHealth.last_success_at)
+        throw new Error("Cross-business intelligence requires a successful live Superclerk health check before publishing.");
+    }
     const { error: bucketError } = await admin.storage.updateBucket("business-artifacts", {
       public: false,
       fileSizeLimit: data.business_artifact_max_size_bytes,
@@ -317,4 +333,20 @@ export const getAdminPlatformConfig = createServerFn({ method: "POST" })
       .single();
     if (error || !config) throw new Error("Platform configuration could not be loaded.");
     return config;
+  });
+
+
+export const refreshIntelligencePatterns = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: refreshed, error } = await admin.rpc("refresh_intelligence_patterns");
+    if (error) throw new Error("Aggregate intelligence refresh failed.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "intelligence_patterns_refreshed",
+      entity_type: "intelligence_patterns",
+      details: { refreshed_patterns: Number(refreshed ?? 0) },
+    });
+    return { refreshed: Number(refreshed ?? 0) };
   });

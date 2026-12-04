@@ -23,6 +23,7 @@ import {
   listAdminUsers,
   updateAdminUserRole,
   savePlatformConfig,
+  refreshIntelligencePatterns,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -91,6 +92,11 @@ type Config = {
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
   notifications_enabled: boolean;
+  intelligence_enabled: boolean;
+  intelligence_min_businesses: number;
+  intelligence_min_campaign_days: number;
+  intelligence_lookback_days: number;
+  intelligence_pattern_ttl_days: number;
   campaign_default_duration_days: number;
   campaign_optimizer_default_lookback_days: number;
   campaign_optimizer_default_min_clicks: number;
@@ -462,6 +468,11 @@ function AdminPage() {
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
+  const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
+  const [intelligenceMinDays, setIntelligenceMinDays] = useState("7");
+  const [intelligenceLookback, setIntelligenceLookback] = useState("90");
+  const [intelligenceTtl, setIntelligenceTtl] = useState("30");
   useEffect(() => {
     if (!config.data) return;
     const c = config.data;
@@ -520,7 +531,29 @@ function AdminPage() {
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
     setNotificationsEnabled(c.notifications_enabled);
+    setIntelligenceEnabled(c.intelligence_enabled);
+    setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
+    setIntelligenceMinDays(String(c.intelligence_min_campaign_days));
+    setIntelligenceLookback(String(c.intelligence_lookback_days));
+    setIntelligenceTtl(String(c.intelligence_pattern_ttl_days));
   }, [config.data]);
+
+  const refreshPatterns = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return refreshIntelligencePatterns({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: async (result) => {
+      setNotice(`Refreshed ${result.refreshed} aggregate intelligence patterns.`);
+      setErrorText(null);
+      await qc.invalidateQueries({ queryKey: ["intelligence-cohort-patterns"] });
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
+    },
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -554,6 +587,10 @@ function AdminPage() {
         optCooldown = Number(optimizerCooldown),
         optResults = Number(optimizerMinResults);
       const artifactMax = Number(artifactMaxCredits);
+      const intelligenceBusinesses = Number(intelligenceMinBusinesses);
+      const intelligenceDays = Number(intelligenceMinDays);
+      const intelligenceWindow = Number(intelligenceLookback);
+      const intelligenceExpiry = Number(intelligenceTtl);
       const days = Number(campaignDays),
         metaUnit = Number(metaFactor),
         imageMax = Number(imageMaxCredits),
@@ -648,6 +685,13 @@ function AdminPage() {
       )
         throw new Error("Campaign optimizer defaults are invalid.");
       if (
+        !Number.isInteger(intelligenceBusinesses) || intelligenceBusinesses < 3 || intelligenceBusinesses > 1000 ||
+        !Number.isInteger(intelligenceDays) || intelligenceDays < 1 || intelligenceDays > 365 ||
+        !Number.isInteger(intelligenceWindow) || intelligenceWindow < 7 || intelligenceWindow > 730 ||
+        !Number.isInteger(intelligenceExpiry) || intelligenceExpiry < 1 || intelligenceExpiry > 180
+      )
+        throw new Error("Cross-business intelligence thresholds are invalid.");
+      if (
         !Number.isInteger(imageMax) ||
         imageMax < 1 ||
         !Number.isInteger(videoMax) ||
@@ -739,6 +783,11 @@ function AdminPage() {
           payments_enabled: paymentsEnabled,
           meta_execution_enabled: metaEnabled,
           notifications_enabled: notificationsEnabled,
+          intelligence_enabled: intelligenceEnabled,
+          intelligence_min_businesses: intelligenceBusinesses,
+          intelligence_min_campaign_days: intelligenceDays,
+          intelligence_lookback_days: intelligenceWindow,
+          intelligence_pattern_ttl_days: intelligenceExpiry,
         },
       });
     },
@@ -1383,6 +1432,46 @@ function AdminPage() {
                 className="h-4 w-4 accent-primary"
               />
             </label>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Cross-business intelligence network</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Only businesses that explicitly opt in contribute campaign-rate observations. Shared output is aggregate-only and is published after the minimum cohort threshold is met.
+              </p>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-2">
+                <Label htmlFor="intelligence-min-businesses">Minimum consenting businesses</Label>
+                <Input id="intelligence-min-businesses" type="number" min="3" max="1000" value={intelligenceMinBusinesses} onChange={(e) => setIntelligenceMinBusinesses(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="intelligence-min-days">Minimum campaign days per business</Label>
+                <Input id="intelligence-min-days" type="number" min="1" max="365" value={intelligenceMinDays} onChange={(e) => setIntelligenceMinDays(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="intelligence-lookback">Evidence lookback (days)</Label>
+                <Input id="intelligence-lookback" type="number" min="7" max="730" value={intelligenceLookback} onChange={(e) => setIntelligenceLookback(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="intelligence-ttl">Benchmark expiry (days)</Label>
+                <Input id="intelligence-ttl" type="number" min="1" max="180" value={intelligenceTtl} onChange={(e) => setIntelligenceTtl(e.target.value)} />
+              </div>
+            </div>
+            <label className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
+              <span>
+                <span className="block font-medium">Enable aggregate intelligence publishing</span>
+                <span className="text-xs text-muted-foreground">Requires the Superclerk environment gate and API key. Businesses remain excluded until they individually opt in.</span>
+              </span>
+              <input type="checkbox" checked={intelligenceEnabled} onChange={(e) => setIntelligenceEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="outline" size="sm" disabled={refreshPatterns.isPending || !intelligenceEnabled} onClick={() => refreshPatterns.mutate()}>
+                {refreshPatterns.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Refresh aggregate patterns
+              </Button>
+              <p className="text-xs text-muted-foreground">Source data stays tenant-scoped; this job publishes only cohort distributions.</p>
+            </div>
           </section>
 
           <section className="space-y-4 border-t border-border/70 pt-7">

@@ -13,6 +13,12 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Design system and responsive app shell: Kaliza brand tokens, typography, custom workspace hierarchy, business switcher, desktop sidebar and mobile bottom navigation.
 - [x] Main product workflows: Home, Campaigns, Business knowledge, Wallet, Billing, Settings, Notifications and Admin control centre are implemented.
 - [x] Initial intelligence workspace screens: Business Intelligence, Opportunities and Strategy Center; screens use tenant-scoped stored knowledge and existing campaign observations, and distinguish measured evidence from hypotheses.
+- [x] Privacy-preserving cross-business intelligence foundation: explicit per-business opt-in, immediate revocation, aggregate-only cohort distributions, minimum contributor and observation thresholds, expiring benchmarks, and service-role-only refresh.
+- [x] Admin controls for intelligence publishing, cohort thresholds, lookback window, benchmark expiry, and manual refresh; publishing remains gated by Superclerk server configuration.
+- [x] Business Intelligence UI shows opt-in status and only published category-level benchmarks; raw campaign rows, business identity, and absolute spend are not exposed through shared results.
+- [x] Live Supabase migrations 0032–0034 applied and verified; source changes, business classification changes, campaign objective changes and consent revocation refresh the aggregate cohort engine.
+- [x] Controlled transaction regression test confirms aggregate metrics publish at the configured cohort threshold, only the signed-in owner can read their own consent row, published benchmarks remain aggregate-only, and revoking consent retracts under-threshold patterns immediately.
+- [x] Opportunities compare each business's own campaign rates with eligible anonymized cohort distributions, only after the configured per-business evidence-day threshold is met; results are framed as investigation prompts, not causal conclusions.
 - [x] Campaign safety: campaign budget reservation, pause/resume, spend reconciliation, withdrawal freeze, minimum-balance enforcement, and automatic resume restricted to campaigns paused by the low-balance policy. Withdrawal retries preserve terminal states and uncertain pauses preserve the campaign's prior state.
 - [x] Finance and credits: gross/fee/net advertising deposit ledger, Flutterwave payment verification flow, AI daily allowance, subscription and purchased credits, reservation and settlement.
 - [x] Admin configuration and audit: dynamic platform configuration, billing plans/packages, user roles, withdrawal and payment reconciliation, audit events.
@@ -33,6 +39,7 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Run two-business RLS integration checks for conversations, business knowledge, uploaded artifacts and wallet access; preserve the reproducible rollback-safe test in `db/tests/tenant_isolation.sql`.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
 - [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
+- [ ] Run a live read-only Superclerk audience/geographic breakdown capability probe. The current integration-health state records Superclerk as disabled because the Meta execution feature switch is off; no live provider capability is claimed by the new intelligence engine.
 - [ ] Verify Flutterwave checkout, signed webhook, duplicate delivery, top-up settlement, subscription renewal and cancellation.
 - [ ] Verify Bird OTP delivery, SMS notifications and preference handling.
 - [ ] Verify Netlify scheduled maintenance and background task functions against the live deployment.
@@ -41,7 +48,8 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Current connected-project state
 
-- Supabase project is active and its database/schema operations are healthy.
+- Supabase project is active and its database/schema operations are healthy; migration 0032 is applied.
+- The new cross-business benchmark publisher is disabled by default. It requires explicit business opt-in and an administrator enablement after Superclerk configuration is verified.
 - Platform feature switches are currently off for the agent, payments, Meta execution and notifications.
 - Integration health records currently show Supabase healthy; Superclerk, Flutterwave and Bird disabled; OpenRouter not yet verified.
 - No manual deployment or live provider action was executed from this session; any automatic deployment is controlled by the existing hosting pipeline.
