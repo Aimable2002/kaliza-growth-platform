@@ -483,7 +483,14 @@ function AgentPage() {
       </section>
 
       {activePanel && (
-        <aside className="rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
+        <>
+          <button
+            type="button"
+            aria-label="Close panel"
+            className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[2px] xl:hidden"
+            onClick={() => setActivePanel(null)}
+          />
+          <aside className="max-xl:fixed max-xl:inset-x-3 max-xl:bottom-20 max-xl:z-40 max-xl:max-h-[70dvh] max-xl:overflow-y-auto rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="font-semibold tracking-tight">{activePanel === "history" ? "Recent conversations" : activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
@@ -606,7 +613,8 @@ function AgentPage() {
               <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">Actions update the selected business's saved conversation. Export downloads the messages currently loaded in this conversation.</p>
             </div>
           )}
-        </aside>
+          </aside>
+        </>
       )}
     </div>
   );
