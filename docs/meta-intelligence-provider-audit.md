@@ -97,3 +97,18 @@ Do not request or store individual ad-interaction identities. The intended intel
 - Shared intelligence is generated only from eligible, consented, privacy-reviewed aggregates.
 - Paid business data remains private by default; free-plan contribution requires clear, scoped and legally reviewed terms.
 - Recommendations must distinguish direct category evidence from cross-category hypotheses and must not claim causation or guaranteed sales.
+
+
+## Kaliza intelligence pipeline status (2026-12-04)
+
+Migrations 0032–0034 now add an opt-in, privacy-preserving cohort layer over existing campaign performance rows:
+
+- Each business starts excluded. Its owner must explicitly opt in before its campaign-rate observations can contribute.
+- Only category/objective-level distributions are published: click-through rate, click-to-result rate and average frequency.
+- Publication requires the administrator-configured minimum number of consenting businesses and minimum daily evidence per contributing business.
+- Shared rows contain no business IDs, campaign IDs/names, customer identities or absolute spend.
+- Consent revocation refreshes the aggregate immediately; patterns below the minimum cohort threshold are unpublished.
+- Benchmarks expire according to an administrator-configured TTL.
+- Opportunities may compare a business's own objective-level metrics with the anonymized cohort's lower quartile only after the business meets the same minimum evidence-day threshold.
+
+This does **not** verify or ingest age, gender, country or region breakdowns. The live read-only Superclerk probe remains a separate required step. At the latest connected-project check, Superclerk health was recorded as disabled because the Meta execution environment switch was off; the intelligence publishing switch therefore remains off by default. Do not enable publishing until Superclerk's live health check succeeds and the provider capability matrix is confirmed.
