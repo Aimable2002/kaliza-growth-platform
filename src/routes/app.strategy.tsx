@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowRight, Beaker, Bot, CheckCircle2, Compass, FlaskConical, Lightbulb, ShieldCheck } from "lucide-react";
+import { ArrowRight, Beaker, CheckCircle2, Compass, FlaskConical, Lightbulb, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
