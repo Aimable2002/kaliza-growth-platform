@@ -2272,9 +2272,11 @@ export const manageAgentConversation = createServerFn({ method: "POST" })
       throw new Error("This conversation is not available.");
 
     if (data.action === "rename") {
+      const title = data.title?.trim();
+      if (!title) throw new Error("A conversation title is required.");
       const { data: updated, error } = await admin
         .from("business_conversations")
-        .update({ title: data.title })
+        .update({ title })
         .eq("id", data.conversationId)
         .eq("business_id", data.businessId)
         .eq("user_id", user.id)
