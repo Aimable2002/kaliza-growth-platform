@@ -30,7 +30,7 @@ insert into public.growth_experiments (
 ('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 1','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.8,now()-interval '10 days',now()),
 ('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 2','A clearer offer may improve enquiries.','offer_test','completed','mixed','owner_reported','Owner recorded mixed response.',0.8,now()-interval '8 days',now()),
 ('f4000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000011','f3000000-0000-4000-8000-000000000011','Offer test 3','A clearer offer may improve enquiries.','offer_test','completed','success','owner_reported','Owner recorded more qualified enquiries.',0.9,now()-interval '5 days',now()),
-('f4000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Other test','A different business may see a result.','offer_test','completed','success','owner_reported','Other owner's result.',0.9,now()-interval '5 days',now());
+('f4000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000012','f3000000-0000-4000-8000-000000000012','Other test','A different business may see a result.','offer_test','completed','success','owner_reported','Other owner result.',0.9,now()-interval '5 days',now());
 
 do $test$
 declare n integer;
