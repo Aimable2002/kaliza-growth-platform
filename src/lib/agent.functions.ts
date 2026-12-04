@@ -542,7 +542,7 @@ async function executeAgentTool(input: {
   if (name === "get_shared_intelligence") {
     const { data: subscriptions, error: subscriptionError } = await admin
       .from("subscriptions")
-      .select("current_period_end,subscription_plans(entitlements,active)")
+      .select("current_period_end,subscription_plans(entitlements,active,price_minor)")
       .eq("user_id", userId)
       .eq("status", "active")
       .gt("current_period_end", new Date().toISOString());
@@ -551,9 +551,10 @@ async function executeAgentTool(input: {
       const rawPlan = subscription.subscription_plans as unknown;
       const plan = Array.isArray(rawPlan) ? rawPlan[0] : rawPlan;
       if (!plan || typeof plan !== "object") return false;
-      const record = plan as { active?: boolean; entitlements?: unknown };
+      const record = plan as { active?: boolean; price_minor?: number; entitlements?: unknown };
       const entitlements = record.entitlements;
       return record.active === true
+        && Number(record.price_minor ?? 0) > 0
         && !!entitlements
         && typeof entitlements === "object"
         && !Array.isArray(entitlements)
