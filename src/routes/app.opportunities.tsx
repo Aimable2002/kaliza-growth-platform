@@ -92,7 +92,7 @@ function OpportunitiesPage() {
     return [{
       id: pattern.id,
       title: pattern.metric_key.replaceAll("_", " ") + " is below the cohort lower quartile",
-      detail: pattern.campaign_objective.replaceAll("_", " ") + " · " + group.days.size + " observed days · cohort of " + pattern.sample_businesses + " consenting businesses",
+      detail: pattern.campaign_objective.replaceAll("_", " ") + " · " + group.days.size + " observed days · cohort of " + pattern.sample_businesses + " consenting businesses · " + pattern.period_start + " to " + pattern.period_end,
       explanation: "This business records " + current + "; the lower quartile of the anonymized consenting-business cohort is " + floor + ". Review the campaign setup and evidence before deciding whether to test a change. This comparison does not establish cause or predict sales.",
       type: "cohort",
     }];
@@ -106,15 +106,15 @@ function OpportunitiesPage() {
 
   return <div className="space-y-8">
     <PageHeader title="Opportunities" description={`Signals worth investigating for ${active.name}. Every item is tied to evidence or an explicit knowledge gap.`} actions={<Button asChild variant="outline"><Link to="/app/intelligence">View intelligence</Link></Button>} />
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Signals to investigate" value={String(signals.length)} hint="Observed in current business data" icon={Search} />
       <StatCard label="Knowledge reviews" value={String(reviewItems.length)} hint="Assumptions, stale or conflicting facts" icon={AlertCircle} />
       <StatCard label="Campaign evidence rows" value={String(rows.length)} hint="Daily provider observations" icon={Megaphone} />
       <StatCard label="Cohort comparisons" value={String(cohortSignals.length)} hint="Only when evidence thresholds are met" icon={Users} />
     </div>
     <Panel title="Evidence-backed signals">
-      {campaigns.isLoading || knowledge.isLoading ? <div className="h-28 animate-pulse rounded-xl bg-muted" /> : campaigns.isError || knowledge.isError || cohortPatterns.isError ? <p role="alert" className="text-sm text-destructive">Opportunity evidence could not be loaded. Try refreshing.</p> : signals.length === 0 ? <EmptyState icon={CheckCircle2} title="No actionable signals detected yet" description="Kaliza has not found any of the currently measurable data-quality or campaign signals. As verified campaign evidence and business knowledge accumulate, this list will update." /> : <div className="space-y-3">{signals.map((signal) => <article key={signal.id} className="rounded-xl border border-border p-4"><div className="flex items-start gap-3"><span className="mt-0.5 rounded-lg bg-muted p-2">{signal.type === "ad" ? <Megaphone className="h-4 w-4" /> : signal.type === "cohort" ? <Users className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="font-semibold">{signal.title}</p><p className="mt-1 text-xs text-muted-foreground">{signal.detail}</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{signal.explanation}</p></div></div></article>)}</div>}
-      <p className="mt-4 text-xs leading-5 text-muted-foreground">These are investigation prompts derived from recorded observations, not proof of cause, missed sales, or guaranteed growth. Cross-business market opportunities will appear only after the required provider capability and privacy checks are complete.</p>
+      {campaigns.isLoading || knowledge.isLoading || cohortPatterns.isLoading ? <div className="h-28 animate-pulse rounded-xl bg-muted" /> : campaigns.isError || knowledge.isError || cohortPatterns.isError ? <p role="alert" className="text-sm text-destructive">Opportunity evidence could not be loaded. Try refreshing.</p> : signals.length === 0 ? <EmptyState icon={CheckCircle2} title="No actionable signals detected yet" description="Kaliza has not found any of the currently measurable data-quality or campaign signals. As verified campaign evidence and business knowledge accumulate, this list will update." /> : <div className="space-y-3">{signals.map((signal) => <article key={signal.id} className="rounded-xl border border-border p-4"><div className="flex items-start gap-3"><span className="mt-0.5 rounded-lg bg-muted p-2">{signal.type === "ad" ? <Megaphone className="h-4 w-4" /> : signal.type === "cohort" ? <Users className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="font-semibold">{signal.title}</p><p className="mt-1 text-xs text-muted-foreground">{signal.detail}</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{signal.explanation}</p></div></div></article>)}</div>}
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">These are investigation prompts derived from recorded observations, not proof of cause, missed sales, or guaranteed growth. Broader market-opportunity discovery remains gated on additional verified provider evidence and privacy checks.</p>
     </Panel>
     <div className="flex flex-wrap gap-2"><Button asChild><Link to="/app/agent">Discuss these signals with Kaliza <ArrowRight className="h-4 w-4" /></Link></Button><Button asChild variant="outline"><Link to="/app/campaigns">Review campaigns</Link></Button></div>
   </div>;
