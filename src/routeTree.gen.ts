@@ -16,6 +16,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppIntelligenceRouteImport } from './routes/app.intelligence'
+import { Route as AppOpportunitiesRouteImport } from './routes/app.opportunities'
+import { Route as AppStrategyRouteImport } from './routes/app.strategy'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAgentRouteImport } from './routes/app.agent'
 import { Route as AppBillingRouteImport } from './routes/app.billing'
@@ -57,6 +60,21 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppIntelligenceRoute = AppIntelligenceRouteImport.update({
+  id: '/intelligence',
+  path: '/intelligence',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOpportunitiesRoute = AppOpportunitiesRouteImport.update({
+  id: '/opportunities',
+  path: '/opportunities',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStrategyRoute = AppStrategyRouteImport.update({
+  id: '/strategy',
+  path: '/strategy',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
@@ -132,6 +150,9 @@ export interface FileRoutesByFullPath {
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
+  '/app/intelligence': typeof AppIntelligenceRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
@@ -151,6 +172,9 @@ export interface FileRoutesByTo {
   '/app/business': typeof AppBusinessRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/creatives': typeof AppCreativesRoute
+  '/app/intelligence': typeof AppIntelligenceRoute
+  '/app/opportunities': typeof AppOpportunitiesRoute
+  '/app/strategy': typeof AppStrategyRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/settings': typeof AppSettingsRoute
@@ -194,6 +218,9 @@ export interface FileRouteTypes {
     | '/app/business'
     | '/app/campaigns'
     | '/app/creatives'
+    | '/app/intelligence'
+    | '/app/opportunities'
+    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
@@ -213,6 +240,9 @@ export interface FileRouteTypes {
     | '/app/business'
     | '/app/campaigns'
     | '/app/creatives'
+    | '/app/intelligence'
+    | '/app/opportunities'
+    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
@@ -233,6 +263,9 @@ export interface FileRouteTypes {
     | '/app/business'
     | '/app/campaigns'
     | '/app/creatives'
+    | '/app/intelligence'
+    | '/app/opportunities'
+    | '/app/strategy'
     | '/app/notifications'
     | '/app/onboarding'
     | '/app/settings'
@@ -337,6 +370,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampaignsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/intelligence': {
+      id: '/app/intelligence'
+      path: '/intelligence'
+      fullPath: '/app/intelligence'
+      preLoaderRoute: typeof AppIntelligenceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/opportunities': {
+      id: '/app/opportunities'
+      path: '/opportunities'
+      fullPath: '/app/opportunities'
+      preLoaderRoute: typeof AppOpportunitiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/strategy': {
+      id: '/app/strategy'
+      path: '/strategy'
+      fullPath: '/app/strategy'
+      preLoaderRoute: typeof AppStrategyRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/creatives': {
       id: '/app/creatives'
       path: '/creatives'
@@ -389,6 +443,9 @@ interface AppRouteChildren {
   AppBusinessRoute: typeof AppBusinessRoute
   AppCampaignsRoute: typeof AppCampaignsRoute
   AppCreativesRoute: typeof AppCreativesRoute
+  AppIntelligenceRoute: typeof AppIntelligenceRoute
+  AppOpportunitiesRoute: typeof AppOpportunitiesRoute
+  AppStrategyRoute: typeof AppStrategyRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -403,6 +460,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppBusinessRoute: AppBusinessRoute,
   AppCampaignsRoute: AppCampaignsRoute,
   AppCreativesRoute: AppCreativesRoute,
+  AppIntelligenceRoute: AppIntelligenceRoute,
+  AppOpportunitiesRoute: AppOpportunitiesRoute,
+  AppStrategyRoute: AppStrategyRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppSettingsRoute: AppSettingsRoute,

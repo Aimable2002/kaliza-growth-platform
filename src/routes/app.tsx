@@ -23,6 +23,9 @@ import {
   Wallet,
   CreditCard,
   Image,
+  BrainCircuit,
+  Lightbulb,
+  Compass,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -51,6 +54,7 @@ const nav = [
   { to: "/app/agent", label: "Agent", icon: Bot, exact: false },
   { to: "/app/campaigns", label: "Campaigns", icon: Megaphone, exact: false },
   { to: "/app/business", label: "Business", icon: Building2, exact: false },
+  { to: "/app/intelligence", label: "Insights", icon: BrainCircuit, exact: false },
 ] as const;
 
 function BusinessSwitcher() {
@@ -177,6 +181,15 @@ function AppLayout() {
               <Icon className="h-[17px] w-[17px] opacity-80" /> {label}
             </Link>
           ))}
+          <p className="mb-3 mt-6 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">Intelligence</p>
+          {[
+            { to: "/app/opportunities", label: "Opportunities", icon: Lightbulb },
+            { to: "/app/strategy", label: "Strategy center", icon: Compass },
+          ].map(({ to, label, icon: Icon }) => (
+            <Link key={to} to={to} className="kaliza-nav-link group flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-medium text-sidebar-foreground/75 transition-all hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-mint data-[status=active]:font-semibold data-[status=active]:text-midnight [&[data-status=active]_svg]:text-midnight">
+              <Icon className="h-[17px] w-[17px] opacity-80" /> {label}
+            </Link>
+          ))}
         </nav>
         <div className="mt-auto space-y-1 border-t border-sidebar-border pt-5">
           <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">
@@ -284,7 +297,7 @@ function AppLayout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border/80 bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-8px_30px_rgba(16,28,44,0.06)] backdrop-blur-xl lg:hidden">
         {nav.map(({ to, label, icon: Icon, exact }) => (
           <Link
             key={to}
