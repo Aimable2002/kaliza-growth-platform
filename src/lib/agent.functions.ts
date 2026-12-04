@@ -84,6 +84,32 @@ const saveKnowledgeSchema = z.object({
 const campaignListSchema = z.object({
   status: z.enum(["all", "active", "paused", "completed", "failed"]).default("all"),
 });
+
+const saveGrowthOpportunitySchema = z.object({
+  title: z.string().trim().min(3).max(160),
+  summary: z.string().trim().max(2000).default(""),
+  hypothesis: z.string().trim().min(3).max(3000),
+  recommendedAction: z.string().trim().max(3000).default(""),
+  category: z.string().trim().min(2).max(80).default("growth"),
+  priority: z.number().int().min(1).max(5).default(3),
+  confidence: z.number().min(0).max(1).default(0.5),
+  evidenceType: z.enum(["business_context","owner_input","hypothesis"]).default("hypothesis"),
+  evidenceSummary: z.string().trim().max(3000).default(""),
+});
+const createGrowthExperimentSchema = z.object({
+  opportunityId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(3).max(160),
+  hypothesis: z.string().trim().min(3).max(3000),
+  experimentType: z.string().trim().min(2).max(80).default("marketing_test"),
+  intervention: z.string().trim().max(3000).default(""),
+  successMetric: z.string().trim().max(300).default(""),
+});
+const recordGrowthOutcomeSchema = z.object({
+  experimentId: z.string().uuid(),
+  outcome: z.enum(["success","mixed","no_effect","negative","inconclusive"]),
+  evidenceSummary: z.string().trim().min(8).max(3000),
+  confidence: z.number().min(0).max(1).default(0.7),
+});
 const pauseSchema = z.object({ campaignId: z.string().uuid() });
 const resumeSchema = z.object({ campaignId: z.string().uuid() });
 const imageSchema = z.object({
@@ -182,6 +208,62 @@ const agentTools = [
           confidence: { type: "number", minimum: 0, maximum: 1 },
         },
         required: ["category", "key", "value", "factStatus"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "save_growth_opportunity",
+      description: "Save a specific growth opportunity or hypothesis to this business's private workspace. Use only when the owner asks to save or track it, or explicitly accepts saving it. Keep evidence and hypotheses clearly distinguished; never claim an untested idea is proven.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string" }, summary: { type: "string" },
+          hypothesis: { type: "string" }, recommendedAction: { type: "string" },
+          category: { type: "string" }, priority: { type: "integer", minimum: 1, maximum: 5 },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+          evidenceType: { type: "string", enum: ["business_context","owner_input","hypothesis"] },
+          evidenceSummary: { type: "string" },
+        },
+        required: ["title","hypothesis"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_growth_experiment",
+      description: "Create a private, planned growth experiment for this business. Use only when the owner asks to create or save a test plan. Creating an experiment does not launch an ad or spend money. Keep its initial evidence source as hypothesis.",
+      parameters: {
+        type: "object",
+        properties: {
+          opportunityId: { type: "string", format: "uuid" },
+          title: { type: "string" }, hypothesis: { type: "string" },
+          experimentType: { type: "string" }, intervention: { type: "string" },
+          successMetric: { type: "string" },
+        },
+        required: ["title","hypothesis"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "record_growth_experiment_outcome",
+      description: "Record an outcome the owner explicitly reports for an existing experiment in this business. Use owner_reported evidence only. Never invent an outcome, turn a hypothesis into a result, or label owner-reported information as provider-verified.",
+      parameters: {
+        type: "object",
+        properties: {
+          experimentId: { type: "string", format: "uuid" },
+          outcome: { type: "string", enum: ["success","mixed","no_effect","negative","inconclusive"] },
+          evidenceSummary: { type: "string" },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+        },
+        required: ["experimentId","outcome","evidenceSummary"],
         additionalProperties: false,
       },
     },
@@ -433,6 +515,7 @@ async function executeAgentTool(input: {
   currency: string;
   embeddingModel: string;
   embeddingRate: number;
+  idempotencyKey: string;
 }): Promise<Record<string, unknown>> {
   const {
     name,
@@ -446,6 +529,7 @@ async function executeAgentTool(input: {
     currency,
     embeddingModel,
     embeddingRate,
+    idempotencyKey,
   } = input;
   if (name === "list_campaigns") {
     const parsed = campaignListSchema.parse(args);
@@ -637,6 +721,84 @@ async function executeAgentTool(input: {
       ...(usage ? { _usage: usage } : {}),
       ...(embeddingOutcomeUnknown ? { _needsAttention: true } : {}),
     };
+  }
+  if (name === "save_growth_opportunity") {
+    const parsed = saveGrowthOpportunitySchema.parse(args);
+    const { data: existing } = await admin.from("growth_opportunities")
+      .select("id,title,status").eq("idempotency_key", idempotencyKey).maybeSingle();
+    if (existing) return { saved: true, replayed: true, opportunityId: existing.id, title: existing.title, status: existing.status };
+    const { data: saved, error } = await admin.from("growth_opportunities").insert({
+      business_id: businessId, created_by: userId, idempotency_key: idempotencyKey,
+      title: parsed.title, summary: parsed.summary, hypothesis: parsed.hypothesis,
+      recommended_action: parsed.recommendedAction, category: parsed.category,
+      priority: parsed.priority, confidence: parsed.confidence,
+      evidence_type: parsed.evidenceType, evidence_summary: parsed.evidenceSummary,
+      evidence: { source: "agent", task_id: taskId },
+    }).select("id,title,status").single();
+    if (error || !saved) {
+      if (error?.code === "23505") {
+        const { data: replay } = await admin.from("growth_opportunities").select("id,title,status")
+          .eq("idempotency_key", idempotencyKey).maybeSingle();
+        if (replay) return { saved: true, replayed: true, opportunityId: replay.id, title: replay.title, status: replay.status };
+      }
+      throw new Error("The growth opportunity could not be saved.");
+    }
+    return { saved: true, replayed: false, opportunityId: saved.id, title: saved.title, status: saved.status };
+  }
+  if (name === "create_growth_experiment") {
+    const parsed = createGrowthExperimentSchema.parse(args);
+    if (parsed.opportunityId) {
+      const { data: opportunity } = await admin.from("growth_opportunities")
+        .select("id,status").eq("id", parsed.opportunityId).eq("business_id", businessId).maybeSingle();
+      if (!opportunity || opportunity.status === "dismissed")
+        throw new Error("The linked opportunity is not available in this business.");
+    }
+    const { data: existing } = await admin.from("growth_experiments")
+      .select("id,title,status").eq("idempotency_key", idempotencyKey).maybeSingle();
+    if (existing) return { saved: true, replayed: true, experimentId: existing.id, title: existing.title, status: existing.status };
+    const { data: saved, error } = await admin.from("growth_experiments").insert({
+      business_id: businessId, created_by: userId, idempotency_key: idempotencyKey,
+      opportunity_id: parsed.opportunityId ?? null, title: parsed.title,
+      hypothesis: parsed.hypothesis, experiment_type: parsed.experimentType.toLowerCase(),
+      intervention: parsed.intervention, success_metric: parsed.successMetric,
+      status: "planned", evidence_source: "hypothesis", confidence: 0.5,
+    }).select("id,title,status").single();
+    if (error || !saved) {
+      if (error?.code === "23505") {
+        const { data: replay } = await admin.from("growth_experiments").select("id,title,status")
+          .eq("idempotency_key", idempotencyKey).maybeSingle();
+        if (replay) return { saved: true, replayed: true, experimentId: replay.id, title: replay.title, status: replay.status };
+      }
+      throw new Error("The growth experiment could not be saved.");
+    }
+    let opportunityStatusUpdated = true;
+    if (parsed.opportunityId) {
+      const { error: statusError } = await admin.from("growth_opportunities")
+        .update({ status: "testing", updated_at: new Date().toISOString() })
+        .eq("id", parsed.opportunityId).eq("business_id", businessId);
+      opportunityStatusUpdated = !statusError;
+    }
+    return { saved: true, replayed: false, experimentId: saved.id, title: saved.title, status: saved.status, opportunityStatusUpdated };
+  }
+  if (name === "record_growth_experiment_outcome") {
+    const parsed = recordGrowthOutcomeSchema.parse(args);
+    const { data: experiment } = await admin.from("growth_experiments")
+      .select("id,title,status,outcome,evidence_summary")
+      .eq("id", parsed.experimentId).eq("business_id", businessId).maybeSingle();
+    if (!experiment) throw new Error("That experiment does not belong to the selected business.");
+    if (experiment.status === "completed") {
+      if (experiment.outcome === parsed.outcome && experiment.evidence_summary === parsed.evidenceSummary)
+        return { recorded: true, replayed: true, experimentId: experiment.id, outcome: experiment.outcome, evidenceSource: "owner_reported" };
+      throw new Error("That experiment already has a recorded outcome. Review it in Strategy Center rather than overwriting its evidence.");
+    }
+    if (experiment.status === "cancelled") throw new Error("A cancelled experiment cannot receive an outcome.");
+    const { error } = await admin.from("growth_experiments").update({
+      status: "completed", outcome: parsed.outcome, evidence_source: "owner_reported",
+      evidence_summary: parsed.evidenceSummary, confidence: parsed.confidence,
+      completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("id", experiment.id).eq("business_id", businessId);
+    if (error) throw new Error("The experiment outcome could not be recorded.");
+    return { recorded: true, replayed: false, experimentId: experiment.id, title: experiment.title, outcome: parsed.outcome, evidenceSource: "owner_reported" };
   }
   if (name === "generate_business_image") {
     const parsed = imageSchema.parse(args);
@@ -999,7 +1161,16 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         message: "The agent is currently disabled by an administrator.",
       };
 
-    const [{ data: existingTask }, { data: knowledge }] = await Promise.all([
+    const contextLimit = Number(config.ai_memory_recent_facts_limit);
+    const [
+      { data: existingTask },
+      { data: knowledge },
+      { data: growthOpportunities },
+      { data: growthExperiments },
+      { data: learningPatterns },
+      { count: campaignCount },
+      { count: campaignPerformanceCount },
+    ] = await Promise.all([
       admin
         .from("agent_tasks")
         .select("id,status,result_text,conversation_id,input_message_id")
@@ -1013,7 +1184,30 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         .eq("business_id", business.id)
         .in("fact_status", ["confirmed", "assumption", "needs_confirmation"])
         .order("updated_at", { ascending: false })
-        .limit(Number(config.ai_memory_recent_facts_limit)),
+        .limit(contextLimit),
+      admin
+        .from("growth_opportunities")
+        .select("id,title,hypothesis,recommended_action,status,evidence_type,confidence")
+        .eq("business_id", business.id)
+        .not("status", "in", '("implemented","dismissed")')
+        .order("priority", { ascending: false })
+        .order("updated_at", { ascending: false })
+        .limit(contextLimit),
+      admin
+        .from("growth_experiments")
+        .select("id,title,hypothesis,experiment_type,status,outcome,evidence_source,evidence_summary,confidence")
+        .eq("business_id", business.id)
+        .order("created_at", { ascending: false })
+        .limit(contextLimit),
+      admin
+        .from("business_learning_patterns")
+        .select("experiment_type,evidence_source,sample_size,positive_count,mixed_count,negative_count,inconclusive_count,positive_rate,average_confidence")
+        .eq("business_id", business.id)
+        .gt("expires_at", new Date().toISOString())
+        .order("sample_size", { ascending: false })
+        .limit(contextLimit),
+      admin.from("campaigns").select("id", { count: "exact", head: true }).eq("business_id", business.id),
+      admin.from("campaign_performance").select("campaign_id", { count: "exact", head: true }).eq("business_id", business.id),
     ]);
     if (existingTask) {
       if (
@@ -1154,6 +1348,28 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           JSON.stringify(item.value).slice(0, 800),
       )
       .join("\n");
+    const growthWorkspaceContext = [
+      "Campaign records: " + Number(campaignCount ?? 0) +
+        "; synced performance observations: " + Number(campaignPerformanceCount ?? 0),
+      "Saved opportunities:\n" + (growthOpportunities ?? []).map((item) =>
+        "- " + item.title + " [" + item.status + "; " + item.evidence_type +
+        "; confidence " + item.confidence + "]: " + item.hypothesis +
+        (item.recommended_action ? " Next action: " + item.recommended_action : ""),
+      ).join("\n"),
+      "Experiments:\n" + (growthExperiments ?? []).map((item) =>
+        "- " + item.title + " [" + item.status + "; " + item.experiment_type +
+        (item.outcome ? "; outcome " + item.outcome : "") +
+        "; source " + item.evidence_source + "; confidence " + item.confidence + "]: " +
+        item.hypothesis + (item.evidence_summary ? " Evidence: " + item.evidence_summary : ""),
+      ).join("\n"),
+      "Repeated learning patterns:\n" + (learningPatterns ?? []).map((item) =>
+        "- " + item.experiment_type + " [" + item.evidence_source + "]: " +
+        item.sample_size + " experiments; " + item.positive_count + " positive, " +
+        item.mixed_count + " mixed, " + item.negative_count + " negative; positive share " +
+        Math.round(Number(item.positive_rate) * 100) + "%; average confidence " +
+        Math.round(Number(item.average_confidence) * 100) + "%",
+      ).join("\n"),
+    ].join("\n");
     const system =
       "You are Kaliza, the business-growth manager for the selected business. You are an agent that can inspect business data, manage Meta campaigns and maintain business knowledge—not a generic chatbot. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n" +
       "You may execute tools only within this selected business. Never use information from another business. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n" +
@@ -1170,13 +1386,20 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       "- Generate an image or video only when the owner explicitly asks for a new image, ad creative or video. After image generation, include the returned public URL. For video, say it is queued and use the job ID; do not claim completion until the job status says completed.\n" +
       "- The current builder supports standard traffic campaigns only. If the campaign falls under employment, financial services, housing, politics or another special category, do not launch it through the standard workflow.\n" +
       "- Save stable business facts only when explicitly stated or corrected by the owner. Use confirmed for direct owner statements, assumption only for clearly labelled hypotheses, and needs_confirmation for uncertain facts. Do not silently overwrite history.\n" +
-      "- Be clear about tool outcomes, including failures and pending reconciliation.\n\n" +
+      "- Be clear about tool outcomes, including failures and pending reconciliation.\n" +
+      "- Build useful pre-campaign strategies from this business's profile, knowledge and clearly labelled hypotheses; campaign history is not required to plan.\n" +
+      "- Save an opportunity only when the owner asks to save or track it, using save_growth_opportunity.\n" +
+      "- Create an experiment only when the owner asks to create or save a test plan, using create_growth_experiment. Planning an experiment never launches an ad or spends money.\n" +
+      "- Record an experiment outcome only when the owner explicitly reports what happened in an existing test, using record_growth_experiment_outcome. That tool records owner-reported evidence only.\n" +
+      "- Never describe hypotheses, profile gaps or external research as proven demand or campaign success. Never claim that clicks are sales.\n\n" +
       "ADAPTIVE BUSINESS ONBOARDING\n" +
       "When the owner is completing business setup, act as an interviewer and growth manager, not a form. Review the available business profile and business-scoped knowledge first. Identify the most useful missing information for understanding the business and its next growth opportunity. Ask exactly one concise, natural follow-up question at a time. Choose each next question dynamically from the answers already given; do not follow a fixed checklist, repeat known information, or ask low-value questions just to fill fields. Prefer concrete, high-impact questions about the offer, customers, location or coverage, pricing, differentiation, current acquisition, goals and constraints when relevant. Accept partial answers and skips without blocking progress. When the owner states or corrects a stable fact, use save_business_knowledge with factStatus confirmed; do not save guesses as facts. Briefly acknowledge the answer, then ask the next most useful question. When enough context exists to make a useful first growth plan, stop interviewing and offer the first practical next step. Keep all saved information scoped to this business.\n\n" +
       "BUSINESS PROFILE\n" +
       profileContext +
       "\n\nBUSINESS-SCOPED KNOWLEDGE\n" +
       (memoryContext || "No additional business knowledge has been recorded yet.") +
+      "\n\nGROWTH WORKSPACE AND LEARNING\n" +
+      (growthWorkspaceContext || "No saved growth opportunities, experiments or repeated learning patterns yet.") +
       "\n\nPLATFORM CURRENCY\n" +
       config.currency +
       " with " +
@@ -1702,6 +1925,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               currency: config.currency,
               embeddingModel: String(config.ai_embedding_model),
               embeddingRate,
+              idempotencyKey: eventKey,
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
             const embeddingUsage = output["_usage"] as

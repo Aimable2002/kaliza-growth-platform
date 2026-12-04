@@ -26,6 +26,7 @@ create table if not exists public.growth_opportunities (
     check (evidence_type in ('business_context','provider_observation','external_research','owner_input','hypothesis')),
   evidence_summary text not null default '' check (char_length(evidence_summary) <= 3000),
   evidence jsonb not null default '{}'::jsonb,
+  idempotency_key text check (idempotency_key is null or char_length(idempotency_key) between 1 and 200),
   status text not null default 'identified'
     check (status in ('identified','reviewing','accepted','testing','implemented','dismissed')),
   created_at timestamptz not null default now(),
@@ -36,6 +37,8 @@ create index if not exists growth_opportunities_business_status_idx
   on public.growth_opportunities (business_id, status, priority desc, updated_at desc);
 create index if not exists growth_opportunities_created_by_idx
   on public.growth_opportunities (created_by);
+create unique index if not exists growth_opportunities_idempotency_idx
+  on public.growth_opportunities (idempotency_key) where idempotency_key is not null;
 alter table public.growth_opportunities enable row level security;
 grant select, insert, update, delete on public.growth_opportunities to authenticated;
 grant all on public.growth_opportunities to service_role;
@@ -64,6 +67,7 @@ create table if not exists public.growth_experiments (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
   opportunity_id uuid,
+  idempotency_key text check (idempotency_key is null or char_length(idempotency_key) between 1 and 200),
   created_by uuid not null references auth.users(id) on delete cascade,
   title text not null check (char_length(title) between 3 and 160),
   hypothesis text not null check (char_length(hypothesis) between 3 and 3000),
@@ -99,6 +103,8 @@ create index if not exists growth_experiments_created_by_idx
 create index if not exists growth_experiments_opportunity_business_idx
   on public.growth_experiments (opportunity_id, business_id)
   where opportunity_id is not null;
+create unique index if not exists growth_experiments_idempotency_idx
+  on public.growth_experiments (idempotency_key) where idempotency_key is not null;
 alter table public.growth_experiments enable row level security;
 grant select, insert, update, delete on public.growth_experiments to authenticated;
 grant all on public.growth_experiments to service_role;
