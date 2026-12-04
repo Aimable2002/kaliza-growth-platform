@@ -2124,8 +2124,8 @@ function AdminPage() {
                   <span className="text-xs text-muted-foreground">Premium shared intelligence</span>
                   <input
                     type="checkbox"
-                    checked={plan.entitlements?.shared_intelligence === true}
-                    disabled={updatePlanIntelligence.isPending}
+                    checked={Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true}
+                    disabled={updatePlanIntelligence.isPending || Number(plan.price_minor) <= 0}
                     onChange={(event) => updatePlanIntelligence.mutate({ id: plan.id, enabled: event.target.checked })}
                     className="h-4 w-4 accent-primary"
                     aria-label={`Premium shared intelligence for ${plan.name}`}
