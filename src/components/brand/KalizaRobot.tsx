@@ -24,11 +24,8 @@ export function KalizaRobot({ compact = false, className, style, ...props }: Kal
         display: "block",
         width: "100%",
         height: "100%",
-        objectFit: "cover",
+        objectFit: "contain",
         objectPosition: compact ? "center 12%" : "center top",
-        // The IconScout preview includes a narrow creator watermark strip at the bottom.
-        // Clip only that strip for this temporary layout-fit review.
-        clipPath: "inset(0 0 6.5% 0)",
         ...style,
       }}
       {...props}
