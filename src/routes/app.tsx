@@ -134,23 +134,22 @@ function AdminNav() {
   );
 }
 
-function SignOutButton() {
+function SidebarSignOutButton() {
   const navigate = useNavigate();
   const { queryClient } = useRouteContext({ from: "/app" });
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Log out"
+    <button
+      type="button"
       onClick={async () => {
         await queryClient.cancelQueries();
         queryClient.clear();
         await supabase.auth.signOut();
         navigate({ to: "/login", replace: true });
       }}
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-sidebar-foreground/80 transition hover:bg-red-500/10 hover:text-red-300"
     >
-      <LogOut />
-    </Button>
+      <LogOut className="h-4 w-4" /> Log out
+    </button>
   );
 }
 
@@ -161,12 +160,6 @@ function AppLayout() {
         <Link to="/" className="mb-9 px-2">
           <Logo tone="dark" />
         </Link>
-        <div className="mb-7">
-          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">
-            Your workspace
-          </p>
-          <BusinessSwitcher />
-        </div>
         <nav className="space-y-1">
           <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/45">
             Grow your business
@@ -176,7 +169,7 @@ function AppLayout() {
               key={to}
               to={to}
               activeOptions={{ exact }}
-              className="kaliza-nav-link group flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-medium text-sidebar-foreground/75 transition-all hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-mint data-[status=active]:font-semibold data-[status=active]:text-midnight [&[data-status=active]_svg]:text-midnight"
+              className="kaliza-nav-link group flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-medium text-sidebar-foreground/75 transition-all hover:bg-sidebar-accent hover:text-cloud data-[status=active]:bg-violet-600 data-[status=active]:font-semibold data-[status=active]:text-white [&[data-status=active]_svg]:text-white"
             >
               <Icon className="h-[17px] w-[17px] opacity-80" /> {label}
             </Link>
@@ -211,14 +204,11 @@ function AppLayout() {
             </Link>
           ))}
           <AdminNav />
-          <div className="mt-5 flex items-center justify-between rounded-xl border border-sidebar-border bg-cloud/[0.04] px-3 py-3">
-            <div>
-              <p className="text-xs font-semibold text-cloud">Kaliza Growth</p>
-              <p className="mt-0.5 text-[10px] text-sidebar-foreground/50">
-                Your business, moving forward
-              </p>
+          <div className="mt-5 border-t border-sidebar-border pt-4">
+            <BusinessSwitcher />
+            <div className="mt-3">
+              <SidebarSignOutButton />
             </div>
-            <span className="h-2 w-2 rounded-full bg-mint shadow-[0_0_12px_var(--mint)]" />
           </div>
         </div>
       </aside>
@@ -289,7 +279,6 @@ function AppLayout() {
                 <Settings />
               </Link>
             </Button>
-            <SignOutButton />
           </div>
         </header>
         <main className="kaliza-main mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 md:px-8 md:py-9 xl:px-12">
