@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -16,10 +16,11 @@ import {
   ChevronDown,
   CheckCircle2,
   CircleDot,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { KSymbol } from "@/components/brand/Logo";
+import { KalizaRobot } from "@/components/brand/KalizaRobot";
 import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { supabase } from "@/lib/supabase";
 import { runBusinessAgent } from "@/lib/agent.functions";
@@ -85,7 +86,7 @@ function AgentPage() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | null>(null);
+  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | "history" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
 
@@ -290,8 +291,8 @@ function AgentPage() {
       <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
         <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-midnight">
-              <KSymbol tone="dark" className="h-5 w-5" />
+            <span className="grid h-12 w-12 shrink-0 place-items-center">
+              <KalizaRobot compact className="h-12 w-12 drop-shadow-sm" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold tracking-tight">Kaliza</p>
@@ -300,7 +301,13 @@ function AgentPage() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="Recent conversations" onClick={() => togglePanel("history")} aria-expanded={activePanel === "history"}>
+              <History className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="New conversation" onClick={newConversation}>
+              <MessageSquarePlus className="h-4 w-4" />
+            </Button>
             <Button variant="outline" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => togglePanel("suggestions")} aria-expanded={activePanel === "suggestions"}>
               <Lightbulb className="h-4 w-4" /> Suggested actions
             </Button>
@@ -323,8 +330,8 @@ function AgentPage() {
             </div>
           ) : messages.length === 0 ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center py-12 text-center sm:py-20">
-              <span className="grid h-14 w-14 place-items-center rounded-[1.25rem] bg-accent text-accent-foreground">
-                <Sparkles className="h-6 w-6" />
+              <span className="grid h-24 w-24 place-items-center">
+                <KalizaRobot className="h-24 w-24 drop-shadow-[0_12px_18px_rgba(76,29,149,0.16)]" />
               </span>
               <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 Your growth workspace
@@ -361,8 +368,8 @@ function AgentPage() {
                   }
                 >
                   {message.role === "assistant" && (
-                    <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-midnight">
-                      <KSymbol tone="dark" className="h-4 w-4" />
+                    <span className="mt-1 grid h-10 w-10 shrink-0 place-items-center">
+                      <KalizaRobot compact className="h-10 w-10" />
                     </span>
                   )}
                   <div
@@ -427,9 +434,29 @@ function AgentPage() {
       {activePanel && (
         <aside className="rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="font-semibold tracking-tight">{activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
+            <h2 className="font-semibold tracking-tight">{activePanel === "history" ? "Recent conversations" : activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
           </div>
+          {activePanel === "history" && (
+            <div className="space-y-2">
+              <Button className="w-full justify-start gap-2" onClick={newConversation}>
+                <MessageSquarePlus className="h-4 w-4" /> New conversation
+              </Button>
+              {conversations.data?.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => { setNotice(null); setConversationId(item.id); setActivePanel(null); }}
+                  className={`w-full rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+                >
+                  <span className="block truncate font-semibold">{item.title}</span>
+                  <span className="mt-1 block text-[11px] opacity-65">{new Date(item.updated_at).toLocaleString()}</span>
+                </button>
+              ))}
+              {!conversations.isLoading && !conversations.data?.length && (
+                <p className="px-2 py-3 text-sm text-muted-foreground">Your conversations will appear here.</p>
+              )}
+            </div>
+          )}
           {activePanel === "suggestions" && (
             <div className="space-y-2">
               {[
@@ -454,6 +481,9 @@ function AgentPage() {
                   {business.id === active?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
                 </button>
               ))}
+              <Link to="/app/onboarding" className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-violet-300 px-3 py-3 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 dark:border-violet-400/30 dark:text-violet-200 dark:hover:bg-violet-950/30">
+                <Plus className="h-4 w-4" /> Add a business
+              </Link>
               {!businesses.length && <p className="text-sm text-muted-foreground">No businesses are available yet.</p>}
             </div>
           )}
