@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -79,6 +79,8 @@ export const Route = createFileRoute("/app/agent")({
 });
 
 function AgentPage() {
+  const { user } = useRouteContext({ from: "/app" });
+  const firstName = user.name.trim().split(/\s+/)[0] || user.email.split("@")[0] || "there";
   const { active, businesses } = useActiveBusiness();
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -329,20 +331,24 @@ function AgentPage() {
               </p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="mx-auto flex max-w-2xl flex-col items-center py-12 text-center sm:py-20">
-              <span className="grid h-24 w-24 place-items-center">
+            <div className="mx-auto max-w-2xl py-12 sm:py-20">
+              <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
+              <span className="grid h-24 w-24 shrink-0 place-items-center">
                 <KalizaRobot className="h-24 w-24 drop-shadow-[0_12px_18px_rgba(76,29,149,0.16)]" />
               </span>
-              <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Your growth workspace
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                What should we grow?
-              </h1>
-              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
-                Ask about your customers, offer, marketing or next move. Kaliza uses the selected
-                business profile as its context and keeps conversations separate for each business.
-              </p>
+              <div className="min-w-0">
+                <p className="text-xl font-bold tracking-tight">Hello {firstName}! <span aria-hidden="true">👋</span></p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+                  I'm Kaliza, your AI growth manager.
+                </h1>
+                <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+                  How can I help you grow your business today? I use your selected business profile
+                  as context and keep conversations separate for each business.
+                </p>
+              </div>
+            </div>
+            <div className="mx-auto max-w-2xl">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">A good place to start</p>
               <div className="mt-8 grid w-full gap-2 sm:grid-cols-1">
                 {starters.map((starter) => (
                   <button
@@ -357,6 +363,7 @@ function AgentPage() {
                   </button>
                 ))}
               </div>
+            </div>
             </div>
           ) : (
             <div className="mx-auto max-w-3xl space-y-6">
