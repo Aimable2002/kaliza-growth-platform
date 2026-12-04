@@ -239,6 +239,9 @@ const platformConfigSchema = tokenSchema.extend({
   intelligence_min_campaign_days: z.number().int().min(1).max(365),
   intelligence_lookback_days: z.number().int().min(7).max(730),
   intelligence_pattern_ttl_days: z.number().int().min(1).max(180),
+  learning_min_completed_experiments: z.number().int().min(2).max(100),
+  learning_min_confidence: z.number().min(0.5).max(1),
+  learning_pattern_ttl_days: z.number().int().min(7).max(730),
 });
 export const savePlatformConfig = createServerFn({ method: "POST" })
   .inputValidator((v) => platformConfigSchema.parse(v))

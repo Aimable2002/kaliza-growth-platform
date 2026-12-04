@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-04  
 **Repository reviewed:** `Aimable2002/kaliza-growth-platform`  
 **Provider boundary:** Superclerk for Meta Ads; no direct Meta API integration  
-**Status:** Code inspection complete; live account capability verification still required
+**Status:** API connection configured; no campaigns or campaign history exist yet; audience-breakdown capability still requires a read-only probe
 
 ## Executive finding
 
@@ -111,4 +111,4 @@ Migrations 0032–0034 now add an opt-in, privacy-preserving cohort layer over e
 - Benchmarks expire according to an administrator-configured TTL.
 - Opportunities may compare a business's own objective-level metrics with the anonymized cohort's lower quartile only after the business meets the same minimum evidence-day threshold.
 
-This does **not** verify or ingest age, gender, country or region breakdowns. The live read-only Superclerk probe remains a separate required step. At the latest connected-project check, Superclerk health was recorded as disabled because the Meta execution environment switch was off; the intelligence publishing switch therefore remains off by default. Do not enable publishing until Superclerk's live health check succeeds and the provider capability matrix is confirmed.
+This does **not** verify or ingest age, gender, country or region breakdowns. The live read-only Superclerk probe remains a separate required step. The owner has confirmed that the Superclerk and Meta Ads API connections are established. There are no campaigns yet, so campaign-level performance data and historical audience breakdowns are not available. Keep campaign-derived benchmarks empty until real observations exist. The intelligence publishing switch remains off by default; do not enable it until the live Superclerk health check and the provider capability matrix are confirmed.
