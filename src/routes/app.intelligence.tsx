@@ -25,6 +25,12 @@ type Pattern = {
   lower_quartile: number | null; median_value: number; upper_quartile: number | null;
   period_start: string; period_end: string; refreshed_at: string; expires_at: string;
 };
+type LearningPattern = {
+  id: string; experiment_type: string; evidence_source: string; sample_size: number;
+  positive_count: number; mixed_count: number; negative_count: number; inconclusive_count: number;
+  positive_rate: number; average_confidence: number; refreshed_at: string; expires_at: string;
+};
+type ExperimentSummary = { id: string; status: string; outcome: string | null; evidence_source: string; };
 
 function displayValue(value: unknown) {
   if (typeof value === "string") return value;
@@ -98,6 +104,30 @@ function IntelligencePage() {
       return (data ?? []) as Pattern[];
     },
     staleTime: 60_000,
+  });
+  const experiments = useQuery({
+    queryKey: ["intelligence-growth-experiments", active?.id],
+    enabled: !!active,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("growth_experiments")
+        .select("id,status,outcome,evidence_source")
+        .eq("business_id", active!.id).order("created_at", { ascending: false }).limit(100);
+      if (error) throw new Error("Growth learning activity could not be loaded.");
+      return (data ?? []) as ExperimentSummary[];
+    },
+  });
+  const learningPatterns = useQuery({
+    queryKey: ["intelligence-business-learning", active?.id],
+    enabled: !!active,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("business_learning_patterns")
+        .select("id,experiment_type,evidence_source,sample_size,positive_count,mixed_count,negative_count,inconclusive_count,positive_rate,average_confidence,refreshed_at,expires_at")
+        .eq("business_id", active!.id).gt("expires_at", new Date().toISOString())
+        .order("sample_size", { ascending: false });
+      if (error) throw new Error("Business learning patterns could not be loaded.");
+      return (data ?? []) as LearningPattern[];
+    },
+    staleTime: 30_000,
   });
   const consent = useMutation({
     mutationFn: async (share: boolean) => {
@@ -184,6 +214,15 @@ function IntelligencePage() {
         </div>}
       </div>
       <p className="mt-4 text-xs leading-5 text-muted-foreground">Benchmarks describe observed distributions among consenting businesses. They are not market-wide statistics, causal explanations, or guaranteed targets. You can withdraw consent at any time.</p>
+    </Panel>
+    <Panel title="Business learning engine" action={<Button asChild variant="outline" size="sm"><Link to="/app/strategy">Manage experiments</Link></Button>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-muted/50 p-4"><p className="text-xs text-muted-foreground">Experiments recorded</p><p className="num mt-1 text-2xl font-semibold">{experiments.data?.length ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">Plans and completed tests</p></div>
+        <div className="rounded-xl bg-muted/50 p-4"><p className="text-xs text-muted-foreground">Completed outcomes</p><p className="num mt-1 text-2xl font-semibold">{experiments.data?.filter((item) => item.status === "completed").length ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">With a recorded outcome</p></div>
+        <div className="rounded-xl bg-muted/50 p-4"><p className="text-xs text-muted-foreground">Repeated patterns</p><p className="num mt-1 text-2xl font-semibold">{learningPatterns.data?.length ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">Private to this business</p></div>
+      </div>
+      {learningPatterns.isLoading ? <div className="mt-4 h-16 animate-pulse rounded-xl bg-muted" /> : learningPatterns.isError ? <p className="mt-4 text-sm text-destructive">Business learning could not be loaded.</p> : (learningPatterns.data ?? []).length === 0 ? <EmptyState icon={BrainCircuit} title="No repeated learning pattern yet" description="Kaliza can plan and record experiments now. Repeated patterns appear only after completed, evidence-backed tests meet the administrator-configured sample and confidence thresholds." /> : <div className="mt-4 divide-y divide-border">{(learningPatterns.data ?? []).map((pattern) => <div key={pattern.id} className="grid gap-2 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="font-medium">{pattern.experiment_type.replaceAll("_", " ")} · {pattern.evidence_source.replaceAll("_", " ")}</p><p className="mt-1 text-xs text-muted-foreground">{pattern.sample_size} tests · {pattern.positive_count} positive · {pattern.mixed_count} mixed · {pattern.negative_count} negative · average confidence {Math.round(Number(pattern.average_confidence) * 100)}%</p></div><p className="num text-lg font-semibold">{(Number(pattern.positive_rate) * 100).toFixed(0)}% <span className="text-xs font-normal text-muted-foreground">positive outcomes</span></p></div>)}</div>}
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">These patterns summarize repeated observations within this business. They do not establish causation and never borrow learning from another business.</p>
     </Panel>
     <Panel title="What Kaliza knows" action={<span className="text-xs text-muted-foreground">{sourceCount} source types</span>}>
       {knowledge.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : knowledge.isError ? <p className="text-sm text-destructive">Business knowledge could not be loaded.</p> : facts.length === 0 ? <EmptyState icon={Database} title="Knowledge is still being built" description="Add business details or talk with Kaliza. Confirmed information is saved to this business only." action={<Button asChild><Link to="/app/agent">Talk to Kaliza</Link></Button>} /> : <div className="divide-y divide-border">

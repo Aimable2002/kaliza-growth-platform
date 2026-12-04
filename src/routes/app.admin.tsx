@@ -97,6 +97,9 @@ type Config = {
   intelligence_min_campaign_days: number;
   intelligence_lookback_days: number;
   intelligence_pattern_ttl_days: number;
+  learning_min_completed_experiments: number;
+  learning_min_confidence: number;
+  learning_pattern_ttl_days: number;
   campaign_default_duration_days: number;
   campaign_optimizer_default_lookback_days: number;
   campaign_optimizer_default_min_clicks: number;
@@ -473,6 +476,9 @@ function AdminPage() {
   const [intelligenceMinDays, setIntelligenceMinDays] = useState("7");
   const [intelligenceLookback, setIntelligenceLookback] = useState("90");
   const [intelligenceTtl, setIntelligenceTtl] = useState("30");
+  const [learningMinExperiments, setLearningMinExperiments] = useState("3");
+  const [learningMinConfidence, setLearningMinConfidence] = useState("0.7");
+  const [learningPatternTtl, setLearningPatternTtl] = useState("90");
   useEffect(() => {
     if (!config.data) return;
     const c = config.data;
@@ -536,6 +542,9 @@ function AdminPage() {
     setIntelligenceMinDays(String(c.intelligence_min_campaign_days));
     setIntelligenceLookback(String(c.intelligence_lookback_days));
     setIntelligenceTtl(String(c.intelligence_pattern_ttl_days));
+    setLearningMinExperiments(String(c.learning_min_completed_experiments));
+    setLearningMinConfidence(String(c.learning_min_confidence));
+    setLearningPatternTtl(String(c.learning_pattern_ttl_days));
   }, [config.data]);
 
   const refreshPatterns = useMutation({
@@ -591,6 +600,9 @@ function AdminPage() {
       const intelligenceDays = Number(intelligenceMinDays);
       const intelligenceWindow = Number(intelligenceLookback);
       const intelligenceExpiry = Number(intelligenceTtl);
+      const learningSamples = Number(learningMinExperiments);
+      const learningConfidence = Number(learningMinConfidence);
+      const learningTtl = Number(learningPatternTtl);
       const days = Number(campaignDays),
         metaUnit = Number(metaFactor),
         imageMax = Number(imageMaxCredits),
@@ -692,6 +704,12 @@ function AdminPage() {
       )
         throw new Error("Cross-business intelligence thresholds are invalid.");
       if (
+        !Number.isInteger(learningSamples) || learningSamples < 2 || learningSamples > 100 ||
+        !Number.isFinite(learningConfidence) || learningConfidence < 0.5 || learningConfidence > 1 ||
+        !Number.isInteger(learningTtl) || learningTtl < 7 || learningTtl > 730
+      )
+        throw new Error("Business learning thresholds are invalid.");
+      if (
         !Number.isInteger(imageMax) ||
         imageMax < 1 ||
         !Number.isInteger(videoMax) ||
@@ -788,6 +806,9 @@ function AdminPage() {
           intelligence_min_campaign_days: intelligenceDays,
           intelligence_lookback_days: intelligenceWindow,
           intelligence_pattern_ttl_days: intelligenceExpiry,
+          learning_min_completed_experiments: learningSamples,
+          learning_min_confidence: learningConfidence,
+          learning_pattern_ttl_days: learningTtl,
         },
       });
     },
@@ -1472,6 +1493,30 @@ function AdminPage() {
               </Button>
               <p className="text-xs text-muted-foreground">Source data stays tenant-scoped; this job publishes only cohort distributions.</p>
             </div>
+          </section>
+
+          <section className="space-y-5 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Business learning engine</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Learning is private to each business. Repeated patterns appear only after enough completed experiments with sufficiently confident, recorded outcomes. Hypotheses and external research are not counted as observed results.
+              </p>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="learning-min-experiments">Minimum completed experiments</Label>
+                <Input id="learning-min-experiments" type="number" min="2" max="100" value={learningMinExperiments} onChange={(e) => setLearningMinExperiments(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="learning-min-confidence">Minimum average confidence</Label>
+                <Input id="learning-min-confidence" type="number" min="0.5" max="1" step="0.01" value={learningMinConfidence} onChange={(e) => setLearningMinConfidence(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="learning-pattern-ttl">Learning pattern expiry (days)</Label>
+                <Input id="learning-pattern-ttl" type="number" min="7" max="730" value={learningPatternTtl} onChange={(e) => setLearningPatternTtl(e.target.value)} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">These thresholds affect future business-local learning patterns. Changing them recalculates existing eligible patterns; no cross-business sharing is enabled by these settings.</p>
           </section>
 
           <section className="space-y-4 border-t border-border/70 pt-7">

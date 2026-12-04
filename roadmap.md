@@ -38,8 +38,9 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - [x] Replace the fixed onboarding questionnaire with an agent-led adaptive interview: create a business from essential details, then let the business agent ask one context-aware question at a time and save confirmed answers to that business's knowledge.
 - [x] Run two-business RLS integration checks for conversations, business knowledge, uploaded artifacts and wallet access; preserve the reproducible rollback-safe test in `db/tests/tenant_isolation.sql`.
 - [ ] Verify live OpenRouter text, image, video and embedding requests with the deployed server credentials.
-- [ ] Verify the central Superclerk/Meta connection, account currency, campaign creation, pause/resume, insights and delayed-spend reconciliation using a non-production budget.
-- [ ] Run a live read-only Superclerk audience/geographic breakdown capability probe. The current integration-health state records Superclerk as disabled because the Meta execution feature switch is off; no live provider capability is claimed by the new intelligence engine.
+- [x] Superclerk/Meta API connection is configured. No campaigns have been created yet.
+- [ ] Validate selected ad-account metadata and permissions, then test campaign creation, pause/resume, insights and delayed-spend reconciliation with a controlled non-production campaign after launch.
+- [ ] Verify which audience/geographic breakdowns the connected Superclerk account exposes. No audience-breakdown ingestion or live capability is claimed until a read-only provider probe confirms the exact fields and request compatibility.
 - [ ] Verify Flutterwave checkout, signed webhook, duplicate delivery, top-up settlement, subscription renewal and cancellation.
 - [ ] Verify Bird OTP delivery, SMS notifications and preference handling.
 - [ ] Verify Netlify scheduled maintenance and background task functions against the live deployment.
@@ -48,11 +49,12 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Current connected-project state
 
-- Supabase project is active and its database/schema operations are healthy; migration 0032 is applied.
-- The new cross-business benchmark publisher is disabled by default. It requires explicit business opt-in and an administrator enablement after Superclerk configuration is verified.
+- Supabase project is active and its database/schema operations are healthy; migrations 0032–0037 are applied.
+- Superclerk/Meta API connection is configured, but there are no campaigns or historical campaign observations yet. Campaign analytics and campaign-derived success patterns correctly remain empty.
+- The cross-business benchmark publisher is disabled by default. It requires explicit business opt-in, an administrator enablement and a successful Superclerk health check. With no campaigns, there are currently no eligible campaign benchmarks to publish.
 - Platform feature switches are currently off for the agent, payments, Meta execution and notifications.
 - Integration health records currently show Supabase healthy; Superclerk, Flutterwave and Bird disabled; OpenRouter not yet verified.
-- No manual deployment or live provider action was executed from this session; any automatic deployment is controlled by the existing hosting pipeline.
+- The business-local learning engine is available before campaigns through recorded growth experiments; it does not depend on cross-business publishing. No live campaign action was executed during this build; deployment remains controlled by the existing hosting pipeline.
 
 ## Deferred
 
