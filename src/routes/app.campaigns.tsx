@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
@@ -78,6 +78,7 @@ type Campaign = {
 function CampaignsPage() {
   const { active } = useActiveBusiness();
   const qc = useQueryClient();
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [name, setName] = useState("");
   const [budget, setBudget] = useState("");
   const [destinationUrl, setDestinationUrl] = useState("");
@@ -215,7 +216,7 @@ function CampaignsPage() {
       const { data, error } = await supabase
         .from("campaign_optimization_events")
         .select("id,campaign_id,action,reason,metrics,status,created_at")
-        .eq("business_id", active!.id)
+        .eq("business_id", active?.id ?? "")
         .order("created_at", { ascending: false })
         .limit(10);
       if (error) throw error;
@@ -447,59 +448,67 @@ function CampaignsPage() {
         })}
       </div>
     ) : (
-      <Panel>
+      <div className="py-3">
         <EmptyState icon={Megaphone} title={emptyTitle} description={emptyDescription} />
-      </Panel>
+      </div>
     );
 
   return (
-    <div className="space-y-8">
+    <div className="campaign-workspace space-y-5">
       <PageHeader
         title="Campaigns"
         description="Kaliza creates and manages campaigns on Facebook and Instagram through the central Meta account."
         actions={
           <>
-            <Button asChild className="rounded-full bg-violet-700 text-white hover:bg-violet-800">
-              <a href="#campaign-builder"><Rocket className="mr-2 h-4 w-4" /> New campaign</a>
+            <Button
+              disabled={!active}
+              onClick={() => {
+                setBuilderOpen(true);
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("campaign-builder")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                );
+              }}
+            >
+              <Rocket className="h-4 w-4" /> New campaign
             </Button>
             <Button
               variant="outline"
               onClick={() => sync.mutate()}
               disabled={!active || sync.isPending}
             >
-              <RefreshCw className={sync.isPending ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"} />{" "}
+              <RefreshCw
+                className={sync.isPending ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"}
+              />{" "}
               Sync Meta results
             </Button>
           </>
         }
       />
-      <section
-        className="campaign-hero relative isolate overflow-hidden rounded-[1.75rem] border border-violet-200/70 bg-gradient-to-r from-violet-100 via-white to-indigo-100 px-6 py-7 shadow-[0_18px_50px_-32px_rgba(91,33,182,0.38)] dark:border-violet-400/20 dark:from-violet-950/60 dark:via-card dark:to-indigo-950/50 sm:px-8"
-      >
-        <div className="relative z-10 max-w-2xl pr-16 sm:pr-0">
-          <span className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-700 dark:border-violet-400/20 dark:bg-violet-950/40 dark:text-violet-200">
+      <section className="campaign-hero relative isolate overflow-hidden rounded-[1.75rem] border border-border/70 bg-gradient-to-r from-accent via-card to-accent px-6 py-7 shadow-card dark:border-border/20 dark:from-card/60 dark:via-card dark:to-card/50 sm:px-8">
+        <div className="campaign-hero-copy relative z-10 min-w-0">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary dark:border-border/20 dark:bg-card/40 dark:text-primary">
             <ShieldCheck className="h-3.5 w-3.5" /> Meta advertising workspace
           </span>
-          <h2 className="mt-4 max-w-xl text-2xl font-extrabold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
+          <h2 className="mt-3 max-w-xl text-xl font-extrabold tracking-normal text-muted-foreground dark:text-primary-foreground sm:text-3xl">
             Turn your next campaign into a smarter customer-acquisition move.
           </h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-300">
+          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground dark:text-muted-foreground">
             Create and protect Facebook and Instagram campaigns, then bring confirmed performance
             back into Kaliza.
           </p>
-          <a
-            href="#campaign-builder"
-            className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-violet-700 px-5 text-sm font-semibold text-white shadow-lg shadow-violet-700/20 transition hover:bg-violet-800"
-          >
-            <Rocket className="h-4 w-4" /> Create a campaign
-          </a>
+          <Button asChild className="mt-4" size="sm">
+            <Link to="/app/agent">
+              <Rocket className="h-4 w-4" /> Plan with Kaliza
+            </Link>
+          </Button>
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-16 hidden h-72 w-72 rounded-full bg-violet-300/35 blur-3xl sm:block"
-        />
-        <div aria-hidden="true" className="pointer-events-none absolute right-0 top-1 flex h-28 w-24 items-center justify-center sm:-right-2 sm:-bottom-8 sm:top-auto sm:h-64 sm:w-64">
-          <KalizaRobot className="h-full w-full drop-shadow-[0_18px_22px_rgba(76,29,149,0.2)]" />
+          className="pointer-events-none absolute right-0 top-1 flex h-28 w-24 items-center justify-center sm:-right-2 sm:-bottom-8 sm:top-auto sm:h-64 sm:w-64"
+        >
+          <KalizaRobot className="h-full w-full drop-shadow-card" />
         </div>
       </section>
       {!active ? (
@@ -531,387 +540,11 @@ function CampaignsPage() {
             />
           </div>
 
-                    <div id="campaign-builder" className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)]">
-          <Panel className="border-violet-200/70 shadow-[0_14px_40px_-30px_rgba(76,29,149,0.45)] dark:border-violet-400/20">
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold">Launch a traffic campaign</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Set the total lifetime budget, audience and creative. Kaliza reserves the full
-                budget, creates the campaign, ad set, creative and ad paused, then activates only
-                after all assets are confirmed.
-              </p>
-            </div>
-            <form
-              className="grid gap-4 md:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setFormError(null);
-                setNotice(null);
-                create.mutate();
-              }}
-            >
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="campaign-name">Campaign name</Label>
-                <Input
-                  id="campaign-name"
-                  required
-                  minLength={3}
-                  maxLength={120}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Kigali weekend offer"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="campaign-budget">Total lifetime budget ({currency})</Label>
-                <Input
-                  id="campaign-budget"
-                  type="number"
-                  required
-                  min="0.01"
-                  step="0.01"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  placeholder="50"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="campaign-country">Audience country (ISO code)</Label>
-                <Input
-                  id="campaign-country"
-                  required
-                  minLength={2}
-                  maxLength={2}
-                  value={countryCode}
-                  onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="age-min">Minimum age</Label>
-                <Input
-                  id="age-min"
-                  type="number"
-                  min="18"
-                  max="65"
-                  value={ageMin}
-                  onChange={(e) => setAgeMin(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="age-max">Maximum age</Label>
-                <Input
-                  id="age-max"
-                  type="number"
-                  min="18"
-                  max="65"
-                  value={ageMax}
-                  onChange={(e) => setAgeMax(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="destination">Destination website</Label>
-                <Input
-                  id="destination"
-                  type="url"
-                  required
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  placeholder="https://example.com/offer"
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="creative-image">Public HTTPS image URL</Label>
-                <Input
-                  id="creative-image"
-                  type="url"
-                  required
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://.../campaign-image.jpg"
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="creative-headline">Ad headline (max 40 characters)</Label>
-                <Input
-                  id="creative-headline"
-                  required
-                  maxLength={40}
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                  placeholder="Your offer headline"
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="creative-message">Primary ad text</Label>
-                <textarea
-                  id="creative-message"
-                  required
-                  minLength={5}
-                  maxLength={4096}
-                  rows={4}
-                  value={primaryText}
-                  onChange={(e) => setPrimaryText(e.target.value)}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  placeholder="Explain the offer and why the right customer should act."
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="creative-cta">Call to action</Label>
-                <select
-                  id="creative-cta"
-                  value={callToAction}
-                  onChange={(e) => setCallToAction(e.target.value as typeof callToAction)}
-                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-                >
-                  <option value="LEARN_MORE">Learn more</option>
-                  <option value="SHOP_NOW">Shop now</option>
-                  <option value="SIGN_UP">Sign up</option>
-                  <option value="BOOK_NOW">Book now</option>
-                  <option value="CONTACT_US">Contact us</option>
-                  <option value="GET_QUOTE">Get quote</option>
-                  <option value="ORDER_NOW">Order now</option>
-                  <option value="BUY_NOW">Buy now</option>
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="special-category">Special ad category</Label>
-                <select
-                  id="special-category"
-                  value={specialAdCategory}
-                  onChange={(e) => setSpecialAdCategory(e.target.value as typeof specialAdCategory)}
-                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-                >
-                  <option value="NONE">None</option>
-                  <option value="EMPLOYMENT">Employment</option>
-                  <option value="FINANCIAL_PRODUCTS_SERVICES">Financial products/services</option>
-                  <option value="HOUSING">Housing</option>
-                  <option value="ISSUES_ELECTIONS_POLITICS">
-                    Social issues, elections or politics
-                  </option>
-                  <option value="ONLINE_GAMBLING_AND_GAMING">Online gambling and gaming</option>
-                </select>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
-                <p className="max-w-xl text-xs leading-5 text-muted-foreground">
-                  This builder launches standard traffic campaigns. Special-category campaigns are
-                  blocked until their dedicated compliance targeting workflow is implemented. The
-                  Meta connection and Page are configured centrally.
-                </p>
-                <Button type="submit" disabled={create.isPending || !config.data}>
-                  {create.isPending ? (
-                    <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Megaphone className="mr-2 h-4 w-4" />
-                  )}{" "}
-                  Create and launch
-                </Button>
-              </div>
-            </form>
-            {formError && (
-              <p role="alert" className="mt-4 flex items-start gap-2 text-sm text-destructive">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                {formError}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="mt-4 text-sm text-success">
-                {notice}
-              </p>
-            )}
-          </Panel>
-          {campaigns.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              Campaign data could not be loaded. Refresh to try again.
-            </p>
-          )}
-          <Panel className="border-violet-200/70 shadow-[0_14px_40px_-30px_rgba(76,29,149,0.45)] dark:border-violet-400/20">
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold">Automatic campaign protection</h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Kaliza can pause campaigns when your own performance limits are breached. It never
-                increases budgets or starts campaigns automatically. You remain in control of
-                resuming a paused campaign.
-              </p>
-            </div>
-            <div className="space-y-4">
-              <label className="flex items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={optimizerEnabled}
-                  onChange={(e) => setOptimizerEnabled(e.target.checked)}
-                />{" "}
-                Enable automatic campaign protection
-              </label>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={pauseNoResults}
-                    onChange={(e) => setPauseNoResults(e.target.checked)}
-                    className="mt-1"
-                  />{" "}
-                  Pause after enough clicks but too few results
-                </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={pauseHighFrequency}
-                    onChange={(e) => setPauseHighFrequency(e.target.checked)}
-                    className="mt-1"
-                  />{" "}
-                  Pause when audience frequency is too high
-                </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={pauseHighCost}
-                    onChange={(e) => setPauseHighCost(e.target.checked)}
-                    className="mt-1"
-                  />{" "}
-                  Pause when cost per result exceeds your limit
-                </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={pauseDailySpend}
-                    onChange={(e) => setPauseDailySpend(e.target.checked)}
-                    className="mt-1"
-                  />{" "}
-                  Pause when daily spend reaches your limit
-                </label>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="space-y-1">
-                  <Label>Performance lookback (days)</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="30"
-                    value={lookbackDays}
-                    onChange={(e) => setLookbackDays(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Minimum clicks before a rule acts</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={minClicks}
-                    onChange={(e) => setMinClicks(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Minimum results for cost rule</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={minResults}
-                    onChange={(e) => setMinResults(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Maximum frequency</Label>
-                  <Input
-                    type="number"
-                    min="1.1"
-                    step="0.1"
-                    value={maxFrequency}
-                    onChange={(e) => setMaxFrequency(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Maximum cost per result ({currency})</Label>
-                  <Input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={maxCostPerResult}
-                    onChange={(e) => setMaxCostPerResult(e.target.value)}
-                    placeholder="Disabled unless entered"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Maximum daily spend ({currency})</Label>
-                  <Input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={maxDailySpend}
-                    onChange={(e) => setMaxDailySpend(e.target.value)}
-                    placeholder="Disabled unless entered"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Cooldown between automatic pauses (hours)</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="168"
-                    value={cooldownHours}
-                    onChange={(e) => setCooldownHours(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end">
-                <Button
-                  variant="outline"
-                  onClick={() => saveOptimization.mutate()}
-                  disabled={saveOptimization.isPending || optimizationPolicy.isLoading}
-                >
-                  {saveOptimization.isPending ? "Saving rules…" : "Save protection rules"}
-                </Button>
-              </div>
-            </div>
-          </Panel>
-          </div>
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <Panel className="border-violet-200/70 dark:border-violet-400/20">
-            <div className="mb-4">
-              <h2 className="text-lg font-semibold">Optimization activity</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Automatic pauses and the performance evidence that triggered them.
-              </p>
-            </div>
-            {optimizationEvents.data?.length ? (
-              <div className="divide-y divide-border/70">
-                {optimizationEvents.data.map((event) => (
-                  <div
-                    key={event.id}
-                    className="flex flex-wrap items-start justify-between gap-3 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{event.reason.replaceAll("_", " ")}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {new Date(event.created_at).toLocaleString()} · {event.action}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      status={
-                        event.status === "succeeded"
-                          ? "active"
-                          : event.status === "failed"
-                            ? "failed"
-                            : "pending"
-                      }
-                    >
-                      {event.status}
-                    </StatusBadge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                icon={AlertTriangle}
-                title="No optimization actions yet"
-                description="When enabled rules are triggered by confirmed Meta performance data, Kaliza will record the action here."
-              />
-            )}
-          </Panel>
           <Tabs
             defaultValue="active"
-            className="min-w-0 rounded-2xl border border-violet-200/70 bg-card p-4 shadow-card dark:border-violet-400/20"
+            className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-card dark:border-border/20"
           >
-            <TabsList>
+            <TabsList className="grid w-full grid-cols-3 sm:w-auto">
               <TabsTrigger value="active">Active ({activeRows.length})</TabsTrigger>
               <TabsTrigger value="paused">Paused ({pausedRows.length})</TabsTrigger>
               <TabsTrigger value="history">History ({historyRows.length})</TabsTrigger>
@@ -938,6 +571,402 @@ function CampaignsPage() {
               )}
             </TabsContent>
           </Tabs>
+          <div className="grid min-w-0 items-start gap-5 2xl:grid-cols-2">
+            {builderOpen && (
+              <div id="campaign-builder" className="min-w-0 scroll-mt-28">
+                <Panel className="border-border/70 shadow-card dark:border-border/20">
+                  <div className="mb-5">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                      <h2 className="text-lg font-semibold">Launch a traffic campaign</h2>
+                      <Button variant="ghost" size="sm" onClick={() => setBuilderOpen(false)}>
+                        Close
+                      </Button>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Set the total lifetime budget, audience and creative. Kaliza reserves the full
+                      budget, creates the campaign, ad set, creative and ad paused, then activates
+                      only after all assets are confirmed.
+                    </p>
+                  </div>
+                  <form
+                    className="grid gap-4 md:grid-cols-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setFormError(null);
+                      setNotice(null);
+                      create.mutate();
+                    }}
+                  >
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="campaign-name">Campaign name</Label>
+                      <Input
+                        id="campaign-name"
+                        required
+                        minLength={3}
+                        maxLength={120}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Kigali weekend offer"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="campaign-budget">Total lifetime budget ({currency})</Label>
+                      <Input
+                        id="campaign-budget"
+                        type="number"
+                        required
+                        min="0.01"
+                        step="0.01"
+                        value={budget}
+                        onChange={(e) => setBudget(e.target.value)}
+                        placeholder="50"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="campaign-country">Audience country (ISO code)</Label>
+                      <Input
+                        id="campaign-country"
+                        required
+                        minLength={2}
+                        maxLength={2}
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="age-min">Minimum age</Label>
+                      <Input
+                        id="age-min"
+                        type="number"
+                        min="18"
+                        max="65"
+                        value={ageMin}
+                        onChange={(e) => setAgeMin(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="age-max">Maximum age</Label>
+                      <Input
+                        id="age-max"
+                        type="number"
+                        min="18"
+                        max="65"
+                        value={ageMax}
+                        onChange={(e) => setAgeMax(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="destination">Destination website</Label>
+                      <Input
+                        id="destination"
+                        type="url"
+                        required
+                        value={destinationUrl}
+                        onChange={(e) => setDestinationUrl(e.target.value)}
+                        placeholder="https://example.com/offer"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="creative-image">Public HTTPS image URL</Label>
+                      <Input
+                        id="creative-image"
+                        type="url"
+                        required
+                        value={imageUrl}
+                        onChange={(e) => setImageUrl(e.target.value)}
+                        placeholder="https://.../campaign-image.jpg"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="creative-headline">Ad headline (max 40 characters)</Label>
+                      <Input
+                        id="creative-headline"
+                        required
+                        maxLength={40}
+                        value={headline}
+                        onChange={(e) => setHeadline(e.target.value)}
+                        placeholder="Your offer headline"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="creative-message">Primary ad text</Label>
+                      <textarea
+                        id="creative-message"
+                        required
+                        minLength={5}
+                        maxLength={4096}
+                        rows={4}
+                        value={primaryText}
+                        onChange={(e) => setPrimaryText(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        placeholder="Explain the offer and why the right customer should act."
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="creative-cta">Call to action</Label>
+                      <select
+                        id="creative-cta"
+                        value={callToAction}
+                        onChange={(e) => setCallToAction(e.target.value as typeof callToAction)}
+                        className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                      >
+                        <option value="LEARN_MORE">Learn more</option>
+                        <option value="SHOP_NOW">Shop now</option>
+                        <option value="SIGN_UP">Sign up</option>
+                        <option value="BOOK_NOW">Book now</option>
+                        <option value="CONTACT_US">Contact us</option>
+                        <option value="GET_QUOTE">Get quote</option>
+                        <option value="ORDER_NOW">Order now</option>
+                        <option value="BUY_NOW">Buy now</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="special-category">Special ad category</Label>
+                      <select
+                        id="special-category"
+                        value={specialAdCategory}
+                        onChange={(e) =>
+                          setSpecialAdCategory(e.target.value as typeof specialAdCategory)
+                        }
+                        className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                      >
+                        <option value="NONE">None</option>
+                        <option value="EMPLOYMENT">Employment</option>
+                        <option value="FINANCIAL_PRODUCTS_SERVICES">
+                          Financial products/services
+                        </option>
+                        <option value="HOUSING">Housing</option>
+                        <option value="ISSUES_ELECTIONS_POLITICS">
+                          Social issues, elections or politics
+                        </option>
+                        <option value="ONLINE_GAMBLING_AND_GAMING">
+                          Online gambling and gaming
+                        </option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
+                      <p className="max-w-xl text-xs leading-5 text-muted-foreground">
+                        This builder launches standard traffic campaigns. Special-category campaigns
+                        are blocked until their dedicated compliance targeting workflow is
+                        implemented. The Meta connection and Page are configured centrally.
+                      </p>
+                      <Button type="submit" disabled={create.isPending || !config.data}>
+                        {create.isPending ? (
+                          <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Megaphone className="mr-2 h-4 w-4" />
+                        )}{" "}
+                        Create and launch
+                      </Button>
+                    </div>
+                  </form>
+                  {formError && (
+                    <p
+                      role="alert"
+                      className="mt-4 flex items-start gap-2 text-sm text-destructive"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      {formError}
+                    </p>
+                  )}
+                  {notice && (
+                    <p role="status" className="mt-4 text-sm text-success">
+                      {notice}
+                    </p>
+                  )}
+                </Panel>
+              </div>
+            )}
+            {campaigns.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Campaign data could not be loaded. Refresh to try again.
+              </p>
+            )}
+            <details className="campaign-protection min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card">
+              <summary className="cursor-pointer text-base font-semibold">
+                Automatic campaign protection
+              </summary>
+              <div className="mt-4 mb-5">
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  Kaliza can pause campaigns when your own performance limits are breached. It never
+                  increases budgets or starts campaigns automatically. You remain in control of
+                  resuming a paused campaign.
+                </p>
+              </div>
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={optimizerEnabled}
+                    onChange={(e) => setOptimizerEnabled(e.target.checked)}
+                  />{" "}
+                  Enable automatic campaign protection
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={pauseNoResults}
+                      onChange={(e) => setPauseNoResults(e.target.checked)}
+                      className="mt-1"
+                    />{" "}
+                    Pause after enough clicks but too few results
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={pauseHighFrequency}
+                      onChange={(e) => setPauseHighFrequency(e.target.checked)}
+                      className="mt-1"
+                    />{" "}
+                    Pause when audience frequency is too high
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={pauseHighCost}
+                      onChange={(e) => setPauseHighCost(e.target.checked)}
+                      className="mt-1"
+                    />{" "}
+                    Pause when cost per result exceeds your limit
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={pauseDailySpend}
+                      onChange={(e) => setPauseDailySpend(e.target.checked)}
+                      className="mt-1"
+                    />{" "}
+                    Pause when daily spend reaches your limit
+                  </label>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label>Performance lookback (days)</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={lookbackDays}
+                      onChange={(e) => setLookbackDays(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Minimum clicks before a rule acts</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={minClicks}
+                      onChange={(e) => setMinClicks(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Minimum results for cost rule</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={minResults}
+                      onChange={(e) => setMinResults(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Maximum frequency</Label>
+                    <Input
+                      type="number"
+                      min="1.1"
+                      step="0.1"
+                      value={maxFrequency}
+                      onChange={(e) => setMaxFrequency(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Maximum cost per result ({currency})</Label>
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={maxCostPerResult}
+                      onChange={(e) => setMaxCostPerResult(e.target.value)}
+                      placeholder="Disabled unless entered"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Maximum daily spend ({currency})</Label>
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={maxDailySpend}
+                      onChange={(e) => setMaxDailySpend(e.target.value)}
+                      placeholder="Disabled unless entered"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Cooldown between automatic pauses (hours)</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="168"
+                      value={cooldownHours}
+                      onChange={(e) => setCooldownHours(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    variant="outline"
+                    onClick={() => saveOptimization.mutate()}
+                    disabled={saveOptimization.isPending || optimizationPolicy.isLoading}
+                  >
+                    {saveOptimization.isPending ? "Saving rules…" : "Save protection rules"}
+                  </Button>
+                </div>
+              </div>
+            </details>
+          </div>
+          <div className="min-w-0">
+            <Panel className="border-border/70 dark:border-border/20">
+              <div className="mb-4">
+                <h2 className="text-lg font-semibold">Optimization activity</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Automatic pauses and the performance evidence that triggered them.
+                </p>
+              </div>
+              {optimizationEvents.data?.length ? (
+                <div className="divide-y divide-border/70">
+                  {optimizationEvents.data.map((event) => (
+                    <div
+                      key={event.id}
+                      className="flex flex-wrap items-start justify-between gap-3 py-3"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{event.reason.replaceAll("_", " ")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {new Date(event.created_at).toLocaleString()} · {event.action}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        status={
+                          event.status === "succeeded"
+                            ? "active"
+                            : event.status === "failed"
+                              ? "failed"
+                              : "pending"
+                        }
+                      >
+                        {event.status}
+                      </StatusBadge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon={AlertTriangle}
+                  title="No optimization actions yet"
+                  description="When enabled rules are triggered by confirmed Meta performance data, Kaliza will record the action here."
+                />
+              )}
+            </Panel>
           </div>
         </>
       )}

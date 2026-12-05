@@ -36,6 +36,10 @@ export const Route = createFileRoute("/app/")({
     meta: [
       { title: "Home — Kaliza" },
       { name: "description", content: "Your business growth workspace." },
+      { property: "og:title", content: "Home — Kaliza" },
+      { property: "og:description", content: "Your business growth workspace." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: HomePage,
@@ -83,10 +87,10 @@ function HomePage() {
   if (!active)
     return (
       <div className="mx-auto max-w-3xl py-12">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary dark:text-primary">
           Welcome to Kaliza
         </p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight">
+        <h1 className="mt-3 text-4xl font-semibold tracking-normal">
           Let's get your business moving.
         </h1>
         <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">
@@ -122,201 +126,335 @@ function HomePage() {
   const totalClicks = sameCurrencyRows.reduce((sum, row) => sum + Number(row.clicks), 0);
   const totalSpendMinor = sameCurrencyRows.reduce((sum, row) => sum + Number(row.spend_minor), 0);
   const dailySpend = Array.from(
-    sameCurrencyRows.reduce((map, row) => map.set(row.date, (map.get(row.date) ?? 0) + Number(row.spend_minor)), new Map<string, number>()),
-  ).sort(([a], [b]) => a.localeCompare(b)).slice(-7);
+    sameCurrencyRows.reduce(
+      (map, row) => map.set(row.date, (map.get(row.date) ?? 0) + Number(row.spend_minor)),
+      new Map<string, number>(),
+    ),
+  )
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-7);
   const maxDailySpend = Math.max(1, ...dailySpend.map(([, value]) => value));
 
   return (
-    <div className="space-y-6">
-      <section className="relative isolate overflow-hidden rounded-[1.8rem] border border-violet-200/70 bg-gradient-to-br from-[#f1eaff] via-[#f9f7ff] to-[#e9e2ff] px-6 py-7 shadow-[0_18px_55px_-38px_rgba(91,33,182,0.5)] dark:border-violet-400/20 dark:from-violet-950/60 dark:via-card dark:to-fuchsia-950/30 sm:px-8 sm:py-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-violet-300/35 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-[28%] h-64 w-64 rounded-full bg-fuchsia-300/25 blur-3xl" />
+    <div className="home-workspace space-y-4 sm:space-y-5">
+      <section className="home-hero relative isolate overflow-hidden rounded-[1.8rem] border border-border/70 bg-gradient-to-br from-accent via-card to-accent px-6 py-7 shadow-card dark:border-border/20 dark:from-card/60 dark:via-card dark:to-card/30 sm:px-8 sm:py-8">
         <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
           <div className="relative z-10 max-w-3xl">
-            <div className="max-w-[74%] sm:max-w-[78%] lg:max-w-none">
-            <span className="inline-flex items-center gap-2 rounded-full border border-violet-200/80 bg-white/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-800 dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-200">
-              <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
-            </span>
-            <p className="mt-4 text-xl font-bold tracking-tight text-[#17133d] dark:text-white sm:text-2xl">
-              Hello {firstName}! <span aria-hidden="true">👋</span>
-            </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#17133d] dark:text-white sm:text-[2.55rem]">
-              What would you like Kaliza to do today?
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#514b78] dark:text-slate-300 sm:text-base">
-              Your growth partner is ready to help you find customers, make better marketing
-              decisions and move your business forward.
-            </p>
+            <div className="home-hero-copy min-w-0">
+              <span className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary dark:border-border/20 dark:bg-card/40 dark:text-primary">
+                <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
+              </span>
+              <p className="mt-0 sm:mt-4 text-xl font-bold tracking-normal text-foreground dark:text-primary-foreground sm:text-2xl">
+                Hello {firstName}! <span aria-hidden="true">👋</span>
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-normal text-foreground dark:text-primary-foreground sm:text-[2.55rem]">
+                What would you like Kaliza to do today?
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground dark:text-muted-foreground sm:text-base">
+                Your growth partner is ready to help you find customers, make better marketing
+                decisions and move your business forward.
+              </p>
             </div>
             <Link
               to="/app/agent"
-              className="mt-6 flex min-h-[58px] items-center gap-3 rounded-full border border-violet-200 bg-white/90 px-4 py-2.5 text-sm text-slate-500 shadow-[0_5px_20px_-12px_rgba(76,29,149,0.45)] transition hover:border-violet-400 hover:shadow-md dark:border-violet-300/20 dark:bg-slate-950/60 dark:text-slate-300"
+              className="mt-6 flex min-h-[58px] items-center gap-3 rounded-full border border-border bg-card/90 px-4 py-2.5 text-sm text-muted-foreground shadow-card transition hover:border-border hover:shadow-md dark:border-border/20 dark:bg-muted/60 dark:text-muted-foreground"
             >
-              <Sparkles className="h-5 w-5 shrink-0 text-violet-600" />
-              <span className="min-w-0 flex-1 truncate">Ask Kaliza anything… e.g. “Create a Meta campaign for my café”</span>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-700 text-white shadow-sm">
+              <Sparkles className="h-5 w-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1">
+                Ask Kaliza anything… e.g. “Create a Meta campaign for my café”
+              </span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm">
                 <ArrowRight className="h-5 w-5" />
               </span>
             </Link>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/app/campaigns" className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/70 px-4 py-2 text-xs font-semibold text-violet-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-100">
-                <Megaphone className="h-4 w-4 text-violet-600" /> Plan a campaign
+            <div className="home-shortcuts mt-3 grid grid-cols-2 gap-2">
+              <Link
+                to="/app/campaigns"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-4 py-2 text-xs font-semibold text-primary shadow-sm transition hover:-translate-y-0.5 hover:bg-card dark:border-border/20 dark:bg-card/40 dark:text-primary"
+              >
+                <Megaphone className="h-4 w-4 text-primary" /> Plan a campaign
               </Link>
-              <Link to="/app/opportunities" className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/70 px-4 py-2 text-xs font-semibold text-violet-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-100">
-                <Lightbulb className="h-4 w-4 text-violet-600" /> Find growth opportunities
+              <Link
+                to="/app/opportunities"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-4 py-2 text-xs font-semibold text-primary shadow-sm transition hover:-translate-y-0.5 hover:bg-card dark:border-border/20 dark:bg-card/40 dark:text-primary"
+              >
+                <Lightbulb className="h-4 w-4 text-primary" /> Find growth opportunities
               </Link>
-              <Link to="/app/strategy" className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/70 px-4 py-2 text-xs font-semibold text-violet-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-100">
-                <BarChart3 className="h-4 w-4 text-violet-600" /> Improve my strategy
+              <Link
+                to="/app/strategy"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-4 py-2 text-xs font-semibold text-primary shadow-sm transition hover:-translate-y-0.5 hover:bg-card dark:border-border/20 dark:bg-card/40 dark:text-primary"
+              >
+                <BarChart3 className="h-4 w-4 text-primary" /> Improve my strategy
               </Link>
-              <Link to="/app/campaigns" className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/70 px-4 py-2 text-xs font-semibold text-violet-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-violet-300/20 dark:bg-violet-950/40 dark:text-violet-100">
-                <CheckCircle2 className="h-4 w-4 text-violet-600" /> Check performance
+              <Link
+                to="/app/campaigns"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-4 py-2 text-xs font-semibold text-primary shadow-sm transition hover:-translate-y-0.5 hover:bg-card dark:border-border/20 dark:bg-card/40 dark:text-primary"
+              >
+                <CheckCircle2 className="h-4 w-4 text-primary" /> Check performance
               </Link>
             </div>
           </div>
-          <div aria-hidden="true" className="pointer-events-none absolute right-1 top-2 h-36 w-32 sm:right-4 sm:top-4 sm:h-44 sm:w-40 lg:hidden">
-            <KalizaRobot className="h-full w-full drop-shadow-[0_12px_18px_rgba(76,29,149,0.18)]" />
+          <div
+            aria-hidden="true"
+            className="home-mobile-robot pointer-events-none absolute right-0 top-0 h-36 w-28 sm:h-44 sm:w-40 lg:hidden"
+          >
+            <KalizaRobot className="h-full w-full drop-shadow-card" />
           </div>
           <div className="relative hidden h-[230px] items-center justify-center lg:flex">
-            <div aria-hidden="true" className="absolute h-48 w-48 rounded-full border border-white/80 bg-white/35 shadow-[inset_0_0_45px_rgba(139,92,246,0.14)]" />
-            <KalizaRobot className="relative z-10 h-[230px] w-[220px] drop-shadow-[0_18px_22px_rgba(76,29,149,0.18)]" />
+            <div
+              aria-hidden="true"
+              className="absolute h-48 w-48 rounded-full border border-border/80 bg-card/35 shadow-card"
+            />
+            <KalizaRobot className="relative z-10 h-[230px] w-[220px] drop-shadow-card" />
           </div>
         </div>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <article className="rounded-2xl border border-violet-200/70 bg-card p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20">
+      <section className="home-summary grid gap-3 md:grid-cols-3">
+        <article className="rounded-2xl border border-border/70 bg-card p-5 shadow-card dark:border-border/20">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><BriefcaseBusiness className="h-5 w-5" /></span>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-primary dark:bg-card dark:text-primary">
+              <BriefcaseBusiness className="h-5 w-5" />
+            </span>
             Your business
           </div>
           <div className="mt-5 flex items-center gap-3">
-            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-100 to-fuchsia-100 text-violet-700 dark:from-violet-950 dark:to-fuchsia-950 dark:text-violet-200">
+            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent to-accent text-primary dark:from-card dark:to-card dark:text-primary">
               <BriefcaseBusiness className="h-7 w-7" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-lg font-bold tracking-tight">{active.name}</p>
+              <p className="truncate text-lg font-bold tracking-normal">{active.name}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{businessType}</p>
-              <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success dark:bg-success/50 dark:text-success">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Selected business
               </span>
             </div>
           </div>
-          <Link to="/app/business" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-violet-700 hover:text-violet-900 dark:text-violet-300">
+          <Link
+            to="/app/business"
+            className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:text-primary dark:text-primary"
+          >
             View business <ArrowUpRight className="h-4 w-4" />
           </Link>
         </article>
 
-        <article className="relative overflow-hidden rounded-2xl border border-violet-200/70 bg-gradient-to-br from-white to-violet-50 p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20 dark:from-card dark:to-violet-950/30">
-          <div className="absolute -right-6 -top-6 h-32 w-32 rounded-full bg-violet-200/50 blur-2xl dark:bg-violet-600/10" />
+        <article className="relative overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card to-card p-5 shadow-card dark:border-border/20 dark:from-card dark:to-card/30">
           <div className="relative flex items-center gap-2 text-sm font-semibold">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><Wallet className="h-5 w-5" /></span>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-primary dark:bg-card dark:text-primary">
+              <Wallet className="h-5 w-5" />
+            </span>
             Advertising funds
           </div>
-          <p className="relative mt-5 font-display text-3xl font-bold tracking-tight tabular-nums">{balance}</p>
-          <p className="relative mt-1 text-sm text-muted-foreground">
-            {wallet.isLoading ? "Loading campaign funds…" : wallet.isError ? "Campaign funds could not be loaded" : wallet.data?.summary.remainingMinor ? "Available to fund Meta campaigns" : "Add funds to run Meta campaigns"}
+          <p className="relative mt-5 font-display text-3xl font-bold tracking-normal tabular-nums">
+            {balance}
           </p>
-          <Link to="/app/wallet" className="relative mt-4 inline-flex items-center gap-1 rounded-full border border-violet-300 bg-white/80 px-4 py-2 text-xs font-semibold text-violet-800 hover:bg-white dark:border-violet-400/30 dark:bg-violet-950/40 dark:text-violet-200">
-            {wallet.data?.summary.remainingMinor ? "Manage funds" : "Deposit funds"} <ArrowRight className="h-4 w-4" />
+          <p className="relative mt-1 text-sm text-muted-foreground">
+            {wallet.isLoading
+              ? "Loading campaign funds…"
+              : wallet.isError
+                ? "Campaign funds could not be loaded"
+                : wallet.data?.summary.remainingMinor
+                  ? "Available to fund Meta campaigns"
+                  : "Add funds to run Meta campaigns"}
+          </p>
+          <Link
+            to="/app/wallet"
+            className="relative mt-4 inline-flex items-center gap-1 rounded-full border border-border bg-card/80 px-4 py-2 text-xs font-semibold text-primary hover:bg-card dark:border-border/30 dark:bg-card/40 dark:text-primary"
+          >
+            {wallet.data?.summary.remainingMinor ? "Manage funds" : "Deposit funds"}{" "}
+            <ArrowRight className="h-4 w-4" />
           </Link>
-          {wallet.isError && <p role="alert" className="relative mt-2 text-xs text-destructive">Wallet information could not be loaded.</p>}
+          {wallet.isError && (
+            <p role="alert" className="relative mt-2 text-xs text-destructive">
+              Wallet information could not be loaded.
+            </p>
+          )}
         </article>
 
-        <article className="rounded-2xl border border-violet-200/70 bg-card p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20">
+        <article className="rounded-2xl border border-border/70 bg-card p-5 shadow-card dark:border-border/20">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"><Lightbulb className="h-5 w-5" /></span>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning">
+              <Lightbulb className="h-5 w-5" />
+            </span>
             Business knowledge
           </div>
           <div className="mt-4 flex items-end gap-2">
-            <p className="font-display text-3xl font-bold tracking-tight tabular-nums">{coverage}<span className="ml-1 text-lg text-muted-foreground">/ 7</span></p>
+            <p className="font-display text-3xl font-bold tracking-normal tabular-nums">
+              {coverage}
+              <span className="ml-1 text-lg text-muted-foreground">/ 7</span>
+            </p>
             <p className="pb-1 text-xs text-muted-foreground">areas completed</p>
           </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-violet-950">
-            <div className="h-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500" style={{ width: `${(coverage / 7) * 100}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-accent dark:bg-card">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-primary to-primary"
+              style={{ width: `${(coverage / 7) * 100}%` }}
+            />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Complete your business context to improve the relevance of Kaliza's guidance.</p>
-          <Link to="/app/business" className="mt-3 inline-flex items-center gap-1 rounded-full border border-violet-300 px-4 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-50 dark:border-violet-400/30 dark:text-violet-200 dark:hover:bg-violet-950/40">
+          <p className="mt-2 text-xs text-muted-foreground">
+            Complete your business context to improve the relevance of Kaliza's guidance.
+          </p>
+          <Link
+            to="/app/business"
+            className="mt-3 inline-flex items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-primary hover:bg-accent dark:border-border/30 dark:text-primary dark:hover:bg-card/40"
+          >
             Complete profile <ArrowRight className="h-4 w-4" />
           </Link>
         </article>
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-        <article className="rounded-2xl border border-violet-200/70 bg-card p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-base font-bold">
-              <BarChart3 className="h-5 w-5 text-violet-700 dark:text-violet-300" /> Campaign performance
+        <article className="rounded-2xl border border-border/70 bg-card p-5 shadow-card dark:border-border/20 sm:p-6">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-sm sm:text-base font-bold">
+              <BarChart3 className="h-5 w-5 text-primary dark:text-primary" /> Campaign performance
             </div>
-            <Button asChild variant="ghost" size="sm" className="text-violet-700 dark:text-violet-300">
-              <Link to="/app/campaigns">View campaigns <ArrowRight className="h-4 w-4" /></Link>
+            <Button asChild variant="ghost" size="sm" className="text-primary dark:text-primary">
+              <Link to="/app/campaigns">
+                View campaigns <ArrowRight className="h-4 w-4" />
+              </Link>
             </Button>
           </div>
           {campaigns.isLoading ? (
-            <div className="mt-5 flex min-h-52 items-center justify-center rounded-xl bg-violet-50/60 text-sm text-muted-foreground dark:bg-violet-950/20">
+            <div className="mt-5 flex min-h-40 items-center justify-center rounded-xl bg-accent/60 text-sm text-muted-foreground dark:bg-card/20">
               Loading verified Meta performance…
             </div>
           ) : campaigns.isError ? (
-            <div role="alert" className="mt-5 flex min-h-52 flex-col items-center justify-center rounded-xl bg-violet-50/60 px-4 text-center dark:bg-violet-950/20">
+            <div
+              role="alert"
+              className="mt-5 flex min-h-40 flex-col items-center justify-center rounded-xl bg-accent/60 px-4 text-center dark:bg-card/20"
+            >
               <p className="text-sm font-semibold">Campaign performance could not be loaded</p>
-              <p className="mt-1 text-xs text-muted-foreground">No sample figures are shown in place of your campaign data.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                No sample figures are shown in place of your campaign data.
+              </p>
             </div>
           ) : sameCurrencyRows.length ? (
-            <div className="mt-5 rounded-xl bg-gradient-to-b from-violet-50/70 to-transparent p-4 dark:from-violet-950/20">
+            <div className="mt-5 rounded-xl bg-gradient-to-b from-card/70 to-transparent p-4 dark:from-card/20">
               <div className="grid grid-cols-3 gap-3">
-                <div><p className="text-[11px] text-muted-foreground">Impressions</p><p className="mt-1 text-xl font-bold tabular-nums">{totalImpressions.toLocaleString()}</p></div>
-                <div><p className="text-[11px] text-muted-foreground">Clicks</p><p className="mt-1 text-xl font-bold tabular-nums">{totalClicks.toLocaleString()}</p></div>
-                <div><p className="text-[11px] text-muted-foreground">Spend reported</p><p className="mt-1 text-lg font-bold tabular-nums">{formatMoney(totalSpendMinor, performanceCurrency)}</p></div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Impressions</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {totalImpressions.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Clicks</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {totalClicks.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Spend reported</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">
+                    {formatMoney(totalSpendMinor, performanceCurrency)}
+                  </p>
+                </div>
               </div>
               {dailySpend.length > 0 && (
                 <div className="mt-5">
-                  <div className="flex h-24 items-end gap-2" role="img" aria-label="Daily confirmed Meta campaign spend for the latest reported dates">
+                  <div
+                    className="flex h-24 items-end gap-2"
+                    role="img"
+                    aria-label="Daily confirmed Meta campaign spend for the latest reported dates"
+                  >
                     {dailySpend.map(([date, value]) => (
-                      <div key={date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                        <div className="w-full max-w-10 rounded-t-md bg-gradient-to-t from-violet-700 to-violet-400" style={{ height: String(Math.max(4, (value / maxDailySpend) * 100)) + "%" }} />
-                        <span className="text-[9px] text-muted-foreground">{new Date(date + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+                      <div
+                        key={date}
+                        className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                      >
+                        <div
+                          className="w-full max-w-10 rounded-t-md bg-gradient-to-t from-primary to-primary"
+                          style={{
+                            height: String(Math.max(4, (value / maxDailySpend) * 100)) + "%",
+                          }}
+                        />
+                        <span className="text-[9px] text-muted-foreground">
+                          {new Date(date + "T00:00:00").toLocaleDateString(undefined, {
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </span>
                       </div>
                     ))}
                   </div>
-                  <p className="mt-2 text-center text-[11px] text-muted-foreground">Spend by reported date · confirmed Meta data</p>
+                  <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                    Spend by reported date · confirmed Meta data
+                  </p>
                 </div>
               )}
             </div>
           ) : (
-            <div className="mt-5 flex min-h-52 flex-col items-center justify-center rounded-xl bg-gradient-to-b from-violet-50/70 to-transparent px-4 py-7 text-center dark:from-violet-950/20">
-              <div className="grid h-20 w-20 place-items-center rounded-full bg-violet-100 text-violet-600 dark:bg-violet-950 dark:text-violet-300">
+            <div className="mt-5 flex min-h-40 flex-col items-center justify-center rounded-xl bg-gradient-to-b from-card/70 to-transparent px-4 py-7 text-center dark:from-card/20">
+              <div className="grid h-20 w-20 place-items-center rounded-full bg-accent text-primary dark:bg-card dark:text-primary">
                 <BarChart3 className="h-10 w-10" />
               </div>
               <h2 className="mt-4 text-base font-bold">No verified campaign results yet</h2>
               <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-                Launch a Meta campaign to start collecting real performance data. Verified results will appear here when available.
+                Launch a Meta campaign to start collecting real performance data. Verified results
+                will appear here when available.
               </p>
-              <Button asChild className="mt-4 rounded-full bg-violet-700 px-5 hover:bg-violet-800">
-                <Link to="/app/campaigns"><Rocket className="h-4 w-4" /> Create a campaign <ArrowRight className="h-4 w-4" /></Link>
+              <Button asChild className="mt-4 rounded-full bg-primary px-5 hover:bg-primary">
+                <Link to="/app/campaigns">
+                  <Rocket className="h-4 w-4" /> Create a campaign{" "}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               </Button>
             </div>
           )}
-
         </article>
 
-        <article className="rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/80 via-white to-fuchsia-50/70 p-5 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.5)] dark:border-violet-400/20 dark:from-violet-950/30 dark:via-card dark:to-fuchsia-950/20 sm:p-6">
-          <div className="flex items-center gap-2 text-base font-bold">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"><Sparkles className="h-5 w-5" /></span>
+        <article className="rounded-2xl border border-border/70 bg-gradient-to-br from-card/80 via-card to-card/70 p-5 shadow-card dark:border-border/20 dark:from-card/30 dark:via-card dark:to-card/20 sm:p-6">
+          <div className="flex min-w-0 items-center gap-2 text-sm sm:text-base font-bold">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning">
+              <Sparkles className="h-5 w-5" />
+            </span>
             Recommended next steps
           </div>
           <div className="mt-4 space-y-2.5">
-            <Link to="/app/campaigns" className="group flex items-center gap-3 rounded-xl border border-white/90 bg-white/85 p-3 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-white/10 dark:bg-slate-950/40">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><Megaphone className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Launch a Meta campaign</span><span className="mt-0.5 block text-xs text-muted-foreground">Turn your business goals into customer reach.</span></span>
+            <Link
+              to="/app/campaigns"
+              className="group flex items-center gap-3 border-b border-border/60 py-3 last:border-0 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-border/10 dark:bg-muted/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent text-primary dark:bg-card dark:text-primary">
+                <Megaphone className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Launch a Meta campaign</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Turn your business goals into customer reach.
+                </span>
+              </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-1" />
             </Link>
-            <Link to="/app/business" className="group flex items-center gap-3 rounded-xl border border-white/90 bg-white/85 p-3 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-white/10 dark:bg-slate-950/40">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><CheckCircle2 className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Complete business knowledge</span><span className="mt-0.5 block text-xs text-muted-foreground">Help Kaliza make more relevant decisions.</span></span>
+            <Link
+              to="/app/business"
+              className="group flex items-center gap-3 border-b border-border/60 py-3 last:border-0 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-border/10 dark:bg-muted/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success/10 text-success dark:bg-success/10 dark:text-success">
+                <CheckCircle2 className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Complete business knowledge</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Help Kaliza make more relevant decisions.
+                </span>
+              </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-1" />
             </Link>
-            <Link to="/app/opportunities" className="group flex items-center gap-3 rounded-xl border border-white/90 bg-white/85 p-3 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-white/10 dark:bg-slate-950/40">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"><Lightbulb className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Explore growth opportunities</span><span className="mt-0.5 block text-xs text-muted-foreground">Discover possible ways to reach more customers.</span></span>
+            <Link
+              to="/app/opportunities"
+              className="group flex items-center gap-3 border-b border-border/60 py-3 last:border-0 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-border/10 dark:bg-muted/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning">
+                <Lightbulb className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Explore growth opportunities</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Discover possible ways to reach more customers.
+                </span>
+              </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-1" />
             </Link>
           </div>

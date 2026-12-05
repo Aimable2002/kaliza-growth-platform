@@ -73,6 +73,13 @@ export const Route = createFileRoute("/app/agent")({
         name: "description",
         content: "Your business-growth manager, grounded in your business context.",
       },
+      { property: "og:title", content: "Agent — Kaliza" },
+      {
+        property: "og:description",
+        content: "Your business-growth manager, grounded in your business context.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AgentPage,
@@ -92,8 +99,11 @@ function AgentPage() {
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [activePanel, setActivePanel] = useState<"suggestions" | "business" | "conversation" | "task" | "history" | null>(null);
+  const [activePanel, setActivePanel] = useState<
+    "suggestions" | "business" | "conversation" | "task" | "history" | null
+  >(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const onboardingKickoffRef = useRef<string | null>(null);
 
   const conversations = useQuery({
@@ -103,7 +113,7 @@ function AgentPage() {
       const { data, error } = await supabase
         .from("business_conversations")
         .select("id, title, updated_at")
-        .eq("business_id", active!.id)
+        .eq("business_id", active?.id ?? "")
         .order("updated_at", { ascending: false })
         .limit(30);
       if (error) throw error;
@@ -119,7 +129,7 @@ function AgentPage() {
       const { data, error } = await supabase
         .from("agent_tasks")
         .select("id,status,result_text,error_code")
-        .eq("id", pendingTaskId!)
+        .eq("id", pendingTaskId ?? "")
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -133,7 +143,7 @@ function AgentPage() {
       const { data, error } = await supabase
         .from("business_messages")
         .select("role, content")
-        .eq("conversation_id", conversationId!)
+        .eq("conversation_id", conversationId ?? "")
         .order("created_at", { ascending: true })
         .limit(100);
       if (error) throw error;
@@ -211,7 +221,8 @@ function AgentPage() {
         setNotice("Conversation renamed.");
       }
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : "Conversation update failed."),
+    onError: (error) =>
+      setNotice(error instanceof Error ? error.message : "Conversation update failed."),
   });
 
   const send = useMutation({
@@ -287,7 +298,9 @@ function AgentPage() {
   }
 
   function exportConversation() {
-    const text = messages.map((message) => `${message.role.toUpperCase()}\n${message.content}`).join("\n\n");
+    const text = messages
+      .map((message) => `${message.role.toUpperCase()}\n${message.content}`)
+      .join("\n\n");
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -297,11 +310,14 @@ function AgentPage() {
     URL.revokeObjectURL(url);
   }
 
-  const togglePanel = (panel: typeof activePanel) => setActivePanel((current) => current === panel ? null : panel);
+  const togglePanel = (panel: typeof activePanel) =>
+    setActivePanel((current) => (current === panel ? null : panel));
 
   return (
-    <div className={`grid min-h-[calc(100dvh-9rem)] gap-4 ${activePanel ? "xl:grid-cols-[220px_minmax(0,1fr)_270px]" : "xl:grid-cols-[220px_minmax(0,1fr)]"}`}>
-      <aside className="hidden space-y-5 xl:block">
+    <div
+      className={`agent-workspace grid min-w-0 gap-4 ${activePanel ? "2xl:grid-cols-[190px_minmax(0,1fr)_260px]" : "2xl:grid-cols-[190px_minmax(0,1fr)]"}`}
+    >
+      <aside className="hidden min-h-0 overflow-y-auto space-y-5 2xl:block">
         <Button variant="outline" className="w-full justify-start gap-2" onClick={newConversation}>
           <MessageSquarePlus className="h-4 w-4" /> New conversation
         </Button>
@@ -334,38 +350,84 @@ function AgentPage() {
         </div>
       </aside>
 
-      <section className="flex min-h-[70dvh] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
-        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
+      <section className="agent-conversation flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border/70 bg-card">
+        <header className="agent-header grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid h-12 w-12 shrink-0 place-items-center">
               <KalizaRobot compact className="h-12 w-12 drop-shadow-sm" />
             </span>
             <div className="min-w-0">
-              <p className="font-semibold tracking-tight">Kaliza</p>
+              <p className="font-semibold tracking-normal">Kaliza</p>
               <p className="truncate text-xs text-muted-foreground">
                 {active ? `Growth manager · ${active.name}` : "Select a business to begin"}
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="Recent conversations" onClick={() => togglePanel("history")} aria-expanded={activePanel === "history"}>
+          <div className="agent-tools flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="2xl:hidden"
+              aria-label="Recent conversations"
+              onClick={() => togglePanel("history")}
+              aria-expanded={activePanel === "history"}
+            >
               <History className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="xl:hidden" aria-label="New conversation" onClick={newConversation}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="2xl:hidden"
+              aria-label="New conversation"
+              onClick={newConversation}
+            >
               <MessageSquarePlus className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => togglePanel("suggestions")} aria-expanded={activePanel === "suggestions"}>
-              <Lightbulb className="h-4 w-4" /> Suggested actions
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => togglePanel("suggestions")}
+              aria-label="Suggested actions"
+              aria-expanded={activePanel === "suggestions"}
+            >
+              <Lightbulb className="h-4 w-4" />{" "}
+              <span className="hidden md:inline">Suggested actions</span>
             </Button>
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => togglePanel("business")} aria-expanded={activePanel === "business"}>
-              <Building2 className="h-4 w-4" /> <span className="hidden sm:inline">Business</span> <ChevronDown className="h-3.5 w-3.5" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => togglePanel("business")}
+              aria-label="Switch business"
+              aria-expanded={activePanel === "business"}
+            >
+              <Building2 className="h-4 w-4" /> <span className="hidden sm:inline">Business</span>{" "}
+              <ChevronDown className="h-3.5 w-3.5" />
             </Button>
-            {pendingTaskId && <Button variant="outline" size="sm" onClick={() => togglePanel("task")} aria-expanded={activePanel === "task"}><CircleDot className="mr-2 h-4 w-4" /> Task progress</Button>}
-            <Button variant="ghost" size="icon" aria-label="Conversation options" onClick={() => togglePanel("conversation")} aria-expanded={activePanel === "conversation"}><SlidersHorizontal className="h-4 w-4" /></Button>
+            {pendingTaskId && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => togglePanel("task")}
+                aria-expanded={activePanel === "task"}
+              >
+                <CircleDot className="mr-2 h-4 w-4" /> Task progress
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Conversation options"
+              onClick={() => togglePanel("conversation")}
+              aria-expanded={activePanel === "conversation"}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </Button>
           </div>
         </header>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="agent-messages min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-8">
           {!active ? (
             <div className="mx-auto max-w-md py-16 text-center">
               <Bot className="mx-auto h-8 w-8 text-muted-foreground" />
@@ -375,39 +437,46 @@ function AgentPage() {
               </p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="mx-auto max-w-2xl py-12 sm:py-20">
+            <div className="mx-auto max-w-2xl py-4 sm:py-8">
               <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
-              <span className="grid h-24 w-24 shrink-0 place-items-center">
-                <KalizaRobot className="h-24 w-24 drop-shadow-[0_12px_18px_rgba(76,29,149,0.16)]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xl font-bold tracking-tight">Hello {firstName}! <span aria-hidden="true">👋</span></p>
-                <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
-                  I'm Kaliza, your AI growth manager.
-                </h1>
-                <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
-                  How can I help you grow your business today? I use your selected business profile
-                  as context and keep conversations separate for each business.
+                <span className="grid h-24 w-24 shrink-0 place-items-center">
+                  <KalizaRobot className="h-24 w-24 drop-shadow-card" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xl font-bold tracking-normal">
+                    Hello {firstName}! <span aria-hidden="true">👋</span>
+                  </p>
+                  <h1 className="mt-1 text-2xl font-semibold tracking-normal sm:text-3xl">
+                    I'm Kaliza, your AI growth manager.
+                  </h1>
+                  <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+                    How can I help you grow your business today? I use your selected business
+                    profile as context and keep conversations separate for each business.
+                  </p>
+                </div>
+              </div>
+              <div className="mx-auto max-w-2xl">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                  A good place to start
                 </p>
+                <div className="mt-3 grid w-full gap-2">
+                  {starters.map((starter) => (
+                    <button
+                      key={starter}
+                      onClick={() => {
+                        setDraft(starter);
+                        composerRef.current?.focus();
+                      }}
+                      className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60"
+                    >
+                      <span>{starter}</span>
+                      <span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">
+                        →
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-            <div className="mx-auto max-w-2xl">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">A good place to start</p>
-              <div className="mt-8 grid w-full gap-2 sm:grid-cols-1">
-                {starters.map((starter) => (
-                  <button
-                    key={starter}
-                    onClick={() => {
-                      setDraft(starter);
-                    }}
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-left text-sm transition-colors hover:border-accent-foreground/30 hover:bg-muted/60"
-                  >
-                    <span>{starter}</span>
-                    <span className="text-muted-foreground transition-transform group-hover:translate-x-0.5">→</span>
-                  </button>
-                ))}
-              </div>
-            </div>
             </div>
           ) : (
             <div className="mx-auto max-w-3xl space-y-6">
@@ -453,9 +522,13 @@ function AgentPage() {
           )}
         </div>
 
-        <form onSubmit={submit} className="border-t border-border/70 bg-background/70 p-3 sm:p-5">
+        <form
+          onSubmit={submit}
+          className="agent-composer shrink-0 border-t border-border/70 bg-background/70 p-3 sm:p-4"
+        >
           <div className="mx-auto max-w-3xl rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/30">
             <Textarea
+              ref={composerRef}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               rows={2}
@@ -466,7 +539,7 @@ function AgentPage() {
               aria-label="Message Kaliza"
             />
             <div className="flex items-center justify-between gap-3 px-2 pb-1">
-              <span className="text-[11px] text-muted-foreground">
+              <span className="min-w-0 text-[10px] leading-4 text-muted-foreground">
                 Kaliza will never claim an action it hasn't confirmed.
               </span>
               <Button
@@ -487,132 +560,286 @@ function AgentPage() {
           <button
             type="button"
             aria-label="Close panel"
-            className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[2px] xl:hidden"
+            className="fixed inset-0 z-30 bg-muted/25 backdrop-blur-[2px] 2xl:hidden"
             onClick={() => setActivePanel(null)}
           />
-          <aside className="max-xl:fixed max-xl:inset-x-3 max-xl:bottom-20 max-xl:z-40 max-xl:max-h-[70dvh] max-xl:overflow-y-auto rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_14px_40px_-32px_rgba(76,29,149,0.45)] dark:border-violet-400/20 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="font-semibold tracking-tight">{activePanel === "history" ? "Recent conversations" : activePanel === "suggestions" ? "Suggested actions" : activePanel === "business" ? "Switch business" : activePanel === "conversation" ? "Conversation options" : "Task progress"}</h2>
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close panel" onClick={() => setActivePanel(null)}><X className="h-4 w-4" /></Button>
-          </div>
-          {activePanel === "history" && (
-            <div className="space-y-2">
-              <Button className="w-full justify-start gap-2" onClick={newConversation}>
-                <MessageSquarePlus className="h-4 w-4" /> New conversation
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Agent panel"
+            tabIndex={-1}
+            className="agent-panel max-2xl:fixed max-2xl:inset-x-3 max-2xl:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-2xl:z-50 max-22xl:max-h-[70dvh] max-22xl:overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-card dark:border-border/20 2xl:sticky 2xl:top-24 2xl:max-h-[calc(100dvh-8rem)] 2xl:overflow-y-auto"
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="font-semibold tracking-normal">
+                {activePanel === "history"
+                  ? "Recent conversations"
+                  : activePanel === "suggestions"
+                    ? "Suggested actions"
+                    : activePanel === "business"
+                      ? "Switch business"
+                      : activePanel === "conversation"
+                        ? "Conversation options"
+                        : "Task progress"}
+              </h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Close panel"
+                onClick={() => setActivePanel(null)}
+              >
+                <X className="h-4 w-4" />
               </Button>
-              {conversations.data?.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => { setNotice(null); setConversationId(item.id); setActivePanel(null); }}
-                  className={`w-full rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+            </div>
+            {activePanel === "history" && (
+              <div className="space-y-2">
+                <Button className="w-full justify-start gap-2" onClick={newConversation}>
+                  <MessageSquarePlus className="h-4 w-4" /> New conversation
+                </Button>
+                {conversations.data?.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setNotice(null);
+                      setConversationId(item.id);
+                      setActivePanel(null);
+                    }}
+                    className={`w-full rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-muted ${conversationId === item.id ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+                  >
+                    <span className="block truncate font-semibold">{item.title}</span>
+                    <span className="mt-1 block text-[11px] opacity-65">
+                      {new Date(item.updated_at).toLocaleString()}
+                    </span>
+                  </button>
+                ))}
+                {!conversations.isLoading && !conversations.data?.length && (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">
+                    Your conversations will appear here.
+                  </p>
+                )}
+              </div>
+            )}
+            {activePanel === "suggestions" && (
+              <div className="space-y-2">
+                {[
+                  {
+                    title: "Create a Meta campaign",
+                    prompt:
+                      "Help me plan a Meta campaign for my business. Start by checking what you know and ask for any missing details.",
+                    detail: "Plan a campaign using my business context",
+                  },
+                  {
+                    title: "Update my business profile",
+                    prompt:
+                      "Review my business knowledge and help me fill the most important missing information.",
+                    detail: "Improve the context Kaliza uses",
+                  },
+                  {
+                    title: "Explore growth opportunities",
+                    prompt:
+                      "Identify practical growth opportunities for my business based on the information you have.",
+                    detail: "Find new ways to reach customers",
+                  },
+                  {
+                    title: "Review campaign performance",
+                    prompt:
+                      "Review my verified Meta campaign performance and explain what I should do next.",
+                    detail: "Use confirmed campaign data only",
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.title}
+                    onClick={() => {
+                      setDraft(item.prompt);
+                      setActivePanel(null);
+                    }}
+                    className="flex w-full items-start gap-3 rounded-xl border border-border/70 p-3 text-left transition hover:border-border hover:bg-accent/70 dark:hover:bg-card/30"
+                  >
+                    <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-primary dark:bg-card dark:text-primary">
+                      <Sparkles className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{item.title}</span>
+                      <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                        {item.detail}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {activePanel === "business" && (
+              <div className="space-y-2">
+                {businesses.map((business) => (
+                  <button
+                    key={business.id}
+                    onClick={() => {
+                      setActiveBusiness(business.id);
+                      setActivePanel(null);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${business.id === active?.id ? "border-border bg-accent dark:bg-card/40" : "border-border/70 hover:bg-muted/60"}`}
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent text-primary dark:bg-card dark:text-primary">
+                      <Building2 className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{business.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {business.business_type || "Business"}
+                      </span>
+                    </span>
+                    {business.id === active?.id && (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                    )}
+                  </button>
+                ))}
+                <Link
+                  to="/app/onboarding"
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-3 text-sm font-semibold text-primary transition hover:bg-accent dark:border-border/30 dark:text-primary dark:hover:bg-card/30"
                 >
-                  <span className="block truncate font-semibold">{item.title}</span>
-                  <span className="mt-1 block text-[11px] opacity-65">{new Date(item.updated_at).toLocaleString()}</span>
+                  <Plus className="h-4 w-4" /> Add a business
+                </Link>
+                {!businesses.length && (
+                  <p className="text-sm text-muted-foreground">No businesses are available yet.</p>
+                )}
+              </div>
+            )}
+            {activePanel === "task" && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 rounded-xl bg-accent p-3 dark:bg-card/30">
+                  <LoaderCircle className="h-5 w-5 animate-spin text-primary dark:text-primary" />
+                  <div>
+                    <p className="text-sm font-semibold">Kaliza is working</p>
+                    <p className="text-xs text-muted-foreground">
+                      Current task status:{" "}
+                      {pendingTask.data?.status?.replaceAll("_", " ") || "checking status"}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Kaliza will update this panel when the task completes or needs your attention. No
+                  completion percentage is shown unless the task service provides one.
+                </p>
+              </div>
+            )}
+            {activePanel === "conversation" && (
+              <div className="space-y-2">
+                <button
+                  onClick={newConversation}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"
+                >
+                  <MessageSquarePlus className="h-4 w-4 text-primary" /> New conversation
                 </button>
-              ))}
-              {!conversations.isLoading && !conversations.data?.length && (
-                <p className="px-2 py-3 text-sm text-muted-foreground">Your conversations will appear here.</p>
-              )}
-            </div>
-          )}
-          {activePanel === "suggestions" && (
-            <div className="space-y-2">
-              {[
-                { title: "Create a Meta campaign", prompt: "Help me plan a Meta campaign for my business. Start by checking what you know and ask for any missing details.", detail: "Plan a campaign using my business context" },
-                { title: "Update my business profile", prompt: "Review my business knowledge and help me fill the most important missing information.", detail: "Improve the context Kaliza uses" },
-                { title: "Explore growth opportunities", prompt: "Identify practical growth opportunities for my business based on the information you have.", detail: "Find new ways to reach customers" },
-                { title: "Review campaign performance", prompt: "Review my verified Meta campaign performance and explain what I should do next.", detail: "Use confirmed campaign data only" },
-              ].map((item) => (
-                <button key={item.title} onClick={() => { setDraft(item.prompt); setActivePanel(null); }} className="flex w-full items-start gap-3 rounded-xl border border-border/70 p-3 text-left transition hover:border-violet-300 hover:bg-violet-50/70 dark:hover:bg-violet-950/30">
-                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><Sparkles className="h-4 w-4" /></span>
-                  <span className="min-w-0"><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{item.detail}</span></span>
-                </button>
-              ))}
-            </div>
-          )}
-          {activePanel === "business" && (
-            <div className="space-y-2">
-              {businesses.map((business) => (
-                <button key={business.id} onClick={() => { setActiveBusiness(business.id); setActivePanel(null); }} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${business.id === active?.id ? "border-violet-300 bg-violet-50 dark:bg-violet-950/40" : "border-border/70 hover:bg-muted/60"}`}>
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><Building2 className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{business.name}</span><span className="block truncate text-xs text-muted-foreground">{business.business_type || "Business"}</span></span>
-                  {business.id === active?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
-                </button>
-              ))}
-              <Link to="/app/onboarding" className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-violet-300 px-3 py-3 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 dark:border-violet-400/30 dark:text-violet-200 dark:hover:bg-violet-950/30">
-                <Plus className="h-4 w-4" /> Add a business
-              </Link>
-              {!businesses.length && <p className="text-sm text-muted-foreground">No businesses are available yet.</p>}
-            </div>
-          )}
-          {activePanel === "task" && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 rounded-xl bg-violet-50 p-3 dark:bg-violet-950/30"><LoaderCircle className="h-5 w-5 animate-spin text-violet-700 dark:text-violet-300" /><div><p className="text-sm font-semibold">Kaliza is working</p><p className="text-xs text-muted-foreground">Current task status: {pendingTask.data?.status?.replaceAll("_", " ") || "checking status"}</p></div></div>
-              <p className="text-xs leading-5 text-muted-foreground">Kaliza will update this panel when the task completes or needs your attention. No completion percentage is shown unless the task service provides one.</p>
-            </div>
-          )}
-          {activePanel === "conversation" && (
-            <div className="space-y-2">
-              <button onClick={newConversation} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"><MessageSquarePlus className="h-4 w-4 text-violet-600" /> New conversation</button>
-              {conversationId && (
-                <>
-                  {isRenaming ? (
-                    <form
-                      className="space-y-2 rounded-xl border border-border/70 p-3"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        manageConversation.mutate({ action: "rename", title: renameTitle });
-                      }}
-                    >
-                      <label htmlFor="conversation-title" className="text-xs font-semibold text-muted-foreground">Conversation title</label>
-                      <input
-                        id="conversation-title"
-                        value={renameTitle}
-                        onChange={(event) => setRenameTitle(event.target.value)}
-                        maxLength={120}
-                        required
-                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setIsRenaming(false)}>Cancel</Button>
-                        <Button type="submit" size="sm" disabled={!renameTitle.trim() || manageConversation.isPending}>Save title</Button>
-                      </div>
-                    </form>
-                  ) : (
+                {conversationId && (
+                  <>
+                    {isRenaming ? (
+                      <form
+                        className="space-y-2 rounded-xl border border-border/70 p-3"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          manageConversation.mutate({ action: "rename", title: renameTitle });
+                        }}
+                      >
+                        <label
+                          htmlFor="conversation-title"
+                          className="text-xs font-semibold text-muted-foreground"
+                        >
+                          Conversation title
+                        </label>
+                        <input
+                          id="conversation-title"
+                          value={renameTitle}
+                          onChange={(event) => setRenameTitle(event.target.value)}
+                          maxLength={120}
+                          required
+                          className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setIsRenaming(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            disabled={!renameTitle.trim() || manageConversation.isPending}
+                          >
+                            Save title
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setRenameTitle(
+                            conversations.data?.find((item) => item.id === conversationId)?.title ??
+                              "",
+                          );
+                          setIsRenaming(true);
+                          setConfirmDelete(false);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"
+                      >
+                        <SlidersHorizontal className="h-4 w-4 text-primary" /> Rename conversation
+                      </button>
+                    )}
                     <button
-                      onClick={() => {
-                        setRenameTitle(conversations.data?.find((item) => item.id === conversationId)?.title ?? "");
-                        setIsRenaming(true);
-                        setConfirmDelete(false);
-                      }}
-                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted"
+                      onClick={exportConversation}
+                      disabled={!messages.length}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <SlidersHorizontal className="h-4 w-4 text-violet-600" /> Rename conversation
+                      <Download className="h-4 w-4 text-primary" /> Export conversation
                     </button>
-                  )}
-                  <button onClick={exportConversation} disabled={!messages.length} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-4 w-4 text-violet-600" /> Export conversation</button>
-                  {confirmDelete ? (
-                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-                      <p className="text-sm font-semibold">Delete this conversation?</p>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">Its saved messages will also be deleted. This cannot be undone.</p>
-                      <div className="mt-3 flex justify-end gap-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-                        <Button type="button" variant="destructive" size="sm" disabled={manageConversation.isPending} onClick={() => manageConversation.mutate({ action: "delete" })}>Delete</Button>
+                    {confirmDelete ? (
+                      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+                        <p className="text-sm font-semibold">Delete this conversation?</p>
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                          Its saved messages will also be deleted. This cannot be undone.
+                        </p>
+                        <div className="mt-3 flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmDelete(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={manageConversation.isPending}
+                            onClick={() => manageConversation.mutate({ action: "delete" })}
+                          >
+                            Delete
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => { setConfirmDelete(true); setIsRenaming(false); }}
-                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-destructive hover:bg-destructive/5"
-                    >
-                      <X className="h-4 w-4" /> Delete conversation
-                    </button>
-                  )}
-                </>
-              )}
-              <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">Actions update the selected business's saved conversation. Export downloads the messages currently loaded in this conversation.</p>
-            </div>
-          )}
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setConfirmDelete(true);
+                          setIsRenaming(false);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-destructive hover:bg-destructive/5"
+                      >
+                        <X className="h-4 w-4" /> Delete conversation
+                      </button>
+                    )}
+                  </>
+                )}
+                <p className="px-3 pt-2 text-xs leading-5 text-muted-foreground">
+                  Actions update the selected business's saved conversation. Export downloads the
+                  messages currently loaded in this conversation.
+                </p>
+              </div>
+            )}
           </aside>
         </>
       )}

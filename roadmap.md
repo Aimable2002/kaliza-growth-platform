@@ -61,3 +61,8 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 - Crypto deposits remain deferred as requested.
 - Google Ads and all non-Meta ad platforms remain out of scope.
 - Website creation/hosting and organic social publishing remain out of scope.
+
+## Current reference-layout review
+
+- [ ] Match Home, Agent and Campaigns composition to the supplied interaction references without adding unsupported controls.
+- [ ] Verify mobile, tablet and desktop layouts and working panel/tab/form interactions.

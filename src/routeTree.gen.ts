@@ -151,7 +151,6 @@ export interface FileRoutesByFullPath {
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
-  '/terms': typeof TermsRoute
   '/app/admin': typeof AppAdminRoute
   '/app/agent': typeof AppAgentRoute
   '/app/billing': typeof AppBillingRoute

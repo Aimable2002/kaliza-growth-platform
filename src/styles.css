@@ -128,6 +128,12 @@
   --sidebar-ring: oklch(0.62 0.22 292);
   --shadow-card: 0 1px 2px oklch(0.215 0.035 252 / 4%), 0 4px 16px -6px oklch(0.215 0.035 252 / 8%);
   --shadow-lift: 0 24px 60px -24px oklch(0.215 0.035 252 / 35%);
+  --workspace-hero: linear-gradient(
+    115deg,
+    oklch(0.95 0.035 292),
+    oklch(0.985 0.008 292) 55%,
+    oklch(0.92 0.065 292)
+  );
   --glow-mint: radial-gradient(60% 60% at 70% 20%, oklch(0.72 0.18 292 / 18%), transparent 70%);
 }
 
@@ -149,6 +155,7 @@
   --accent-foreground: oklch(0.82 0.11 292);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 14%);
+  --workspace-hero: linear-gradient(115deg, var(--deep-navy), oklch(0.28 0.07 292));
 }
 
 @layer base {
@@ -167,7 +174,7 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
   }
 }
 
@@ -208,7 +215,7 @@
 
   .kaliza-nav-link {
     min-height: 43px;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
   }
 
   .kaliza-nav-link[data-status="active"] {
@@ -244,5 +251,190 @@
 @media (prefers-reduced-motion: reduce) {
   .kaliza-main {
     animation: none;
+  }
+}
+
+/* Reference-matched workspace geometry; viewport height belongs to the conversation,
+   not the messages, so the composer and navigation remain reachable. */
+.home-hero,
+.campaign-hero {
+  background: var(--workspace-hero);
+}
+.home-hero-copy {
+  max-width: 100%;
+}
+.home-shortcuts > a {
+  justify-content: center;
+  padding: 0.6rem 0.7rem;
+  line-height: 1.35;
+  min-width: 0;
+}
+.home-summary > article {
+  min-width: 0;
+}
+.agent-workspace {
+  height: calc(100dvh - 124px);
+}
+.agent-header {
+  flex-shrink: 0;
+}
+.agent-messages {
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.agent-messages > div {
+  min-width: 0;
+}
+.agent-composer textarea {
+  max-height: 160px;
+}
+.campaign-hero-copy {
+  max-width: calc(100% - 210px);
+}
+.campaign-workspace input,
+.campaign-workspace select {
+  min-width: 0;
+}
+.campaign-workspace [role="tab"] {
+  min-width: 0;
+  padding-inline: 0.6rem;
+  font-size: 0.75rem;
+}
+.campaign-workspace [role="tabpanel"] {
+  padding-top: 0.5rem;
+}
+.campaign-protection summary::marker {
+  color: var(--primary);
+}
+@media (min-width: 1024px) {
+  .kaliza-sidebar .kaliza-nav-link {
+    min-height: 38px;
+    padding-block: 0.5rem;
+  }
+  .kaliza-sidebar > a {
+    margin-bottom: 1.5rem;
+  }
+}
+@media (max-width: 1023px) {
+  .agent-workspace {
+    height: calc(100dvh - 176px - env(safe-area-inset-bottom));
+  }
+  .agent-panel {
+    max-height: calc(100dvh - 180px - env(safe-area-inset-bottom));
+  }
+  .kaliza-mobile-nav a[data-status="active"] {
+    position: relative;
+    background: transparent;
+  }
+  .kaliza-mobile-nav a[data-status="active"]::after {
+    content: "";
+    position: absolute;
+    bottom: 1px;
+    height: 2px;
+    width: 28px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+}
+@media (max-width: 639px) {
+  .kaliza-topbar {
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+    min-height: 108px;
+  }
+  .kaliza-topbar .kaliza-search > div:first-child {
+    height: 36px;
+    padding-inline: 0.8rem;
+  }
+  .agent-workspace {
+    height: calc(100dvh - 208px - env(safe-area-inset-bottom));
+    min-height: 410px;
+  }
+  .agent-header {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.65rem 0.75rem;
+    gap: 0.4rem;
+  }
+  .agent-header > div:first-child > span {
+    width: 32px;
+    height: 32px;
+  }
+  .agent-header > div:first-child > span svg {
+    width: 32px;
+    height: 32px;
+  }
+  .agent-tools {
+    justify-content: flex-end;
+  }
+  .agent-tools > button {
+    height: 32px;
+    min-width: 32px;
+    padding-inline: 0.55rem;
+  }
+  .home-hero {
+    padding: 1.15rem;
+    border-radius: 1rem;
+  }
+  .home-hero-copy {
+    max-width: calc(100% - 90px);
+    min-height: 165px;
+  }
+  .home-hero-copy h1 {
+    font-size: 21px;
+    line-height: 1.3;
+  }
+  .home-hero-copy > p:last-child {
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  .home-mobile-robot {
+    top: 18px;
+    right: -10px;
+    width: 116px;
+    height: 150px;
+  }
+  .home-hero > div {
+    gap: 0;
+  }
+  .home-hero a {
+    font-size: 11px;
+  }
+  .home-hero a > span:last-child {
+    width: 32px;
+    height: 32px;
+  }
+  .home-summary > article {
+    padding: 1rem;
+  }
+  .home-summary > article > div:nth-child(2) {
+    margin-top: 0.75rem;
+  }
+  .home-summary > article > p:nth-child(2) {
+    margin-top: 0.75rem;
+  }
+  .home-workspace > section:last-child > article {
+    padding: 1rem;
+  }
+  .home-workspace > section:last-child > article [role="img"] {
+    min-width: 0;
+  }
+  .campaign-hero {
+    padding: 1.15rem;
+  }
+  .campaign-hero-copy {
+    max-width: calc(100% - 75px);
+  }
+  .campaign-hero-copy h2 {
+    font-size: 18px;
+  }
+  .campaign-hero-copy p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .campaign-hero-copy > span {
+    font-size: 9px;
+  }
+  .campaign-workspace > div:first-child > div:last-child {
+    flex-wrap: wrap;
   }
 }

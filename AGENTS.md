@@ -41,3 +41,5 @@ use the editor.
 - App screens live under /app (src/routes/app.*.tsx) sharing src/components/app/kit.tsx. Why: one design system.
 - Sign-up runs server-side via admin createUser with email_confirm=true (src/lib/auth.functions.ts). Why: owner wants instant log-in on their own Supabase.
 - /app layout is the auth gate (ssr:false + beforeLoad getUser). Why: session is in browser storage.
+
+- Home, Agent and Campaigns use semantic workspace tokens; the Agent constrains scrolling to the message area and Campaigns shows status tabs before its optional builder. Why: keep navigation and primary actions reachable at small viewport sizes.
