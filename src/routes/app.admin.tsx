@@ -865,7 +865,7 @@ function AdminPage() {
 
   return (
     <div className="admin-control-page mx-auto max-w-5xl space-y-9">
-      <header>
+      <header className="workspace-page-header">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           <ShieldCheck className="h-4 w-4" /> Platform administration
         </p>

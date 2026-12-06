@@ -1224,3 +1224,86 @@
   background: linear-gradient(145deg, var(--card), oklch(0.29 0.06 292));
   border-color: oklch(1 0 0 / 12%);
 }
+
+
+/* Shared mascot placement for the admin and onboarding reference compositions. */
+.admin-control-page > header {
+  position: relative;
+  isolation: isolate;
+  min-height: 6.75rem;
+  overflow: hidden;
+  align-content: center;
+  border: 1px solid oklch(0.88 0.07 292 / 75%);
+  border-radius: 1.15rem;
+  padding: 1.15rem 1.45rem;
+  background: linear-gradient(115deg, oklch(0.955 0.045 292), oklch(0.99 0.012 292) 58%, oklch(0.935 0.065 292));
+}
+.admin-control-page > header::after {
+  position: absolute;
+  z-index: -1;
+  right: 1rem;
+  bottom: -2.1rem;
+  width: 9rem;
+  height: 9rem;
+  content: "";
+  background: url("/mascots/kaliza-mascot.png") center / contain no-repeat;
+  pointer-events: none;
+}
+.onboarding-page > div:first-child {
+  position: relative;
+  min-height: 8rem;
+  align-items: flex-start;
+  padding-right: 9rem;
+}
+.onboarding-page > div:first-child::after {
+  position: absolute;
+  top: -1.2rem;
+  right: 0;
+  width: 9rem;
+  height: 9rem;
+  content: "";
+  background: url("/mascots/kaliza-mascot.png") center / contain no-repeat;
+  pointer-events: none;
+}
+.auth-shell > div:first-child {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.auth-shell > div:first-child::after {
+  position: absolute;
+  z-index: -1;
+  right: -1.5rem;
+  bottom: -2rem;
+  width: min(48vw, 27rem);
+  height: min(48vw, 27rem);
+  content: "";
+  background: url("/mascots/kaliza-mascot.png") center / contain no-repeat;
+  opacity: .95;
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .admin-control-page > header::after {
+    right: -.7rem;
+    bottom: -1.4rem;
+    width: 6rem;
+    height: 6rem;
+    opacity: .75;
+  }
+  .onboarding-page > div:first-child {
+    min-height: 6rem;
+    padding-right: 5.5rem;
+  }
+  .onboarding-page > div:first-child::after {
+    top: -.4rem;
+    width: 5.8rem;
+    height: 5.8rem;
+  }
+  .auth-shell > div:first-child::after {
+    right: -1rem;
+    bottom: -1rem;
+    width: 10rem;
+    height: 10rem;
+    opacity: .35;
+  }
+}
