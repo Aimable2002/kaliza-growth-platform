@@ -1,5 +1,4 @@
 import type { ImgHTMLAttributes } from "react";
-import mascot from "@/assets/kaliza-mascot.png.asset.json";
 
 type KalizaRobotProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> & {
   compact?: boolean;
@@ -9,10 +8,10 @@ type KalizaRobotProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">
 export function KalizaRobot({ compact = false, className = "", ...props }: KalizaRobotProps) {
   return (
     <img
-      src={mascot.url}
+      src="/mascots/kaliza-mascot.png"
       alt="Kaliza growth manager"
       className={`kaliza-mascot ${compact ? "kaliza-mascot-compact" : ""} ${className}`}
-      loading="lazy"
+      loading="eager"
       decoding="async"
       draggable={false}
       {...props}

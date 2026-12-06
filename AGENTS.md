@@ -43,3 +43,4 @@ use the editor.
 - /app layout is the auth gate (ssr:false + beforeLoad getUser). Why: session is in browser storage.
 
 - Home, Agent and Campaigns use semantic workspace tokens; the Agent constrains scrolling to the message area and Campaigns shows status tabs before its optional builder. Why: keep navigation and primary actions reachable at small viewport sizes.
+- Shared mascot images are served from public/mascots through KalizaRobot. Why: provide direct static image access on every workspace screen.
