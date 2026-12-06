@@ -904,3 +904,35 @@
     gap: .65rem;
   }
 }
+
+
+/* Agent workspace: keep the application viewport fixed and scroll only chat history. */
+.kaliza-shell:has(.agent-workspace) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.kaliza-shell:has(.agent-workspace) > div {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.kaliza-main:has(.agent-workspace) {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.kaliza-main:has(.agent-workspace) > .agent-workspace {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.agent-chat-scroll {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+@media (max-width: 1023px) {
+  .kaliza-main:has(.agent-workspace) {
+    padding-bottom: 0;
+  }
+}
