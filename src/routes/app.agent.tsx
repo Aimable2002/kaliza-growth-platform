@@ -48,7 +48,7 @@ function getBusinessImage(business: unknown): string | null {
     "avatar_url",
   ]) {
     const value = record[key];
-    if (typeof value === "string" && /^https?:\\/\\//i.test(value)) return value;
+    if (typeof value === "string" && /^https?:\/\//i.test(value)) return value;
   }
   return null;
 }
