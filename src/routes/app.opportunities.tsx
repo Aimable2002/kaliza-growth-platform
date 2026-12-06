@@ -173,7 +173,7 @@ function OpportunitiesPage() {
   ];
   const activeSaved = (saved.data ?? []).filter((item) => !["implemented","dismissed"].includes(item.status));
 
-  return <div className="space-y-8">
+  return <div className="space-y-8 reference-workspace opportunities-page">
     <PageHeader title="Opportunities" description={`Find the next useful growth action for ${active.name}. Before campaigns exist, Kaliza starts with business-context gaps and testable hypotheses; measured advertising signals appear when provider data arrives.`} actions={<Button asChild variant="outline"><Link to="/app/intelligence">View intelligence</Link></Button>} />
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Profile opportunities" value={String(profileGaps.length)} hint="Business-context gaps, not market claims" icon={Lightbulb} />
