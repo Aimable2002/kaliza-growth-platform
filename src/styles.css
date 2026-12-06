@@ -712,3 +712,142 @@
     padding: .9rem;
   }
 }
+
+
+/* Page-specific card rhythm, mapped to the live component structure. */
+.reference-workspace > .grid > div:not(.col-span-full) {
+  min-width: 0;
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, oklch(1 0 0), oklch(0.975 0.018 292));
+  box-shadow: 0 6px 20px -18px oklch(0.32 0.14 292 / 48%);
+}
+.reference-workspace > section > h2,
+.reference-workspace > section > div > h2 {
+  color: var(--reference-ink);
+  letter-spacing: -.02em;
+}
+.reference-workspace > section p {
+  overflow-wrap: anywhere;
+}
+.reference-workspace article {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.reference-workspace article:focus-within {
+  border-color: oklch(0.68 0.16 292);
+}
+.reference-workspace .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: oklch(0.89 0.03 292);
+}
+.reference-workspace button:not(:disabled):active {
+  transform: translateY(1px);
+}
+.reference-workspace button:disabled {
+  cursor: not-allowed;
+}
+
+/* Wallet's live form and ledger panels sit side-by-side on desktop and stack cleanly on mobile. */
+.wallet-page > div.grid > section {
+  min-width: 0;
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 94%);
+  padding: 1.2rem;
+  box-shadow: 0 5px 20px -18px oklch(0.32 0.14 292 / 45%);
+}
+.wallet-page > div.grid > section h2 {
+  color: var(--reference-ink);
+}
+.wallet-page > section:first-of-type {
+  position: relative;
+  overflow: hidden;
+}
+.wallet-page > section:first-of-type::after {
+  position: absolute;
+  right: 1.5rem;
+  bottom: -2.75rem;
+  width: 10rem;
+  height: 10rem;
+  border: 1px solid oklch(0.75 0.13 292 / 28%);
+  border-radius: 50%;
+  content: "";
+  box-shadow: 0 0 0 1.25rem oklch(0.75 0.13 292 / 8%), 0 0 0 2.5rem oklch(0.75 0.13 292 / 5%);
+  pointer-events: none;
+}
+
+/* Billing cards follow the database catalogue; no fixed plan names or sample prices. */
+.billing-page > section:nth-of-type(2) {
+  background: linear-gradient(145deg, white, oklch(0.97 0.025 292));
+}
+.billing-page > section:nth-of-type(3) > div.grid > article,
+.billing-page > section:nth-of-type(4) > div.grid > article {
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.98 0.018 292));
+  padding: 1.1rem;
+}
+.billing-page > section:nth-of-type(3) > div.grid > article button {
+  width: 100%;
+}
+.billing-page > section:nth-of-type(4) > div.grid > article {
+  min-height: 8rem;
+  flex-direction: row;
+  align-items: center;
+}
+.billing-page > section:nth-of-type(4) > div.grid > article button {
+  white-space: nowrap;
+}
+.billing-page > section:nth-of-type(5) {
+  overflow: hidden;
+}
+.billing-page > section:nth-of-type(5) input {
+  width: 100%;
+}
+
+/* Experiment planning uses a three-column rhythm on wide screens without squeezing fields. */
+.strategy-page > section form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.strategy-page > section form > .md\\:col-span-2 {
+  grid-column: 1 / -1;
+}
+.strategy-page > section form > div {
+  min-width: 0;
+}
+.strategy-page > section form textarea {
+  min-height: 5.25rem;
+  resize: vertical;
+}
+.strategy-page > section form button[type="submit"] {
+  min-width: 11rem;
+}
+.strategy-page > section > div.grid > div {
+  border: 1px solid oklch(0.89 0.03 292);
+  border-radius: .9rem;
+  background: oklch(0.975 0.018 292);
+}
+@media (max-width: 639px) {
+  .strategy-page > section form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strategy-page > section form > .md\\:col-span-2 {
+    grid-column: auto;
+  }
+  .billing-page > section:nth-of-type(4) > div.grid > article {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .billing-page > section:nth-of-type(4) > div.grid > article button {
+    width: 100%;
+  }
+  .wallet-page > section:first-of-type::after {
+    right: -.5rem;
+    width: 7rem;
+    height: 7rem;
+  }
+}
