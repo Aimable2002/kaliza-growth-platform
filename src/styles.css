@@ -438,3 +438,62 @@
     flex-wrap: wrap;
   }
 }
+
+.kaliza-mascot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.kaliza-mascot-compact {
+  object-position: center 12%;
+}
+.home-hero-copy p {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .home-shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  .home-hero-copy {
+    width: calc(100% - 96px);
+    max-width: calc(100% - 96px);
+  }
+  .home-hero-copy > p:last-child {
+    font-size: 11px;
+  }
+  .home-shortcuts > a {
+    min-height: 40px;
+  }
+  .agent-messages {
+    padding-block: 1rem;
+  }
+  .agent-messages > div:first-child {
+    padding-block: 0.5rem;
+  }
+  .agent-messages > div:first-child > div:first-child {
+    flex-direction: row;
+    text-align: left;
+    align-items: flex-start;
+  }
+  .agent-messages > div:first-child > div:first-child > span {
+    width: 48px;
+    height: 56px;
+  }
+  .agent-messages h1 {
+    font-size: 19px;
+  }
+  .agent-messages > div:first-child > div:first-child p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .campaign-workspace > .grid > div {
+    padding: 0.8rem;
+  }
+  .campaign-workspace > .grid {
+    gap: 0.5rem;
+  }
+}

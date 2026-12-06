@@ -64,5 +64,5 @@ Latest work: agent-task lifecycle hardening, private platform configuration acce
 
 ## Current reference-layout review
 
-- [ ] Match Home, Agent and Campaigns composition to the supplied interaction references without adding unsupported controls.
-- [ ] Verify mobile, tablet and desktop layouts and working panel/tab/form interactions.
+- [x] Reviewed all ten supplied references and corrected Home, Agent and Campaigns composition, navigation, spacing and mascot presentation without adding unsupported controls.
+- [x] Verified signed-in layouts at 360, 390, 768, 1280 and 1536px: no horizontal overflow; Agent composer reachable; suggestions, history, business panel, Escape, campaign tabs, builder open/close and protection expansion work. Navigation regression test passed; no browser page errors. No paid inference or Meta campaign execution was tested in this presentation-only review.

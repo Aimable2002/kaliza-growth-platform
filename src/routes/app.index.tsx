@@ -139,7 +139,7 @@ function HomePage() {
     <div className="home-workspace space-y-4 sm:space-y-5">
       <section className="home-hero relative isolate overflow-hidden rounded-[1.8rem] border border-border/70 bg-gradient-to-br from-accent via-card to-accent px-6 py-7 shadow-card dark:border-border/20 dark:from-card/60 dark:via-card dark:to-card/30 sm:px-8 sm:py-8">
         <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <div className="relative z-10 max-w-3xl">
+          <div className="relative z-10 min-w-0 max-w-3xl">
             <div className="home-hero-copy min-w-0">
               <span className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/65 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary dark:border-border/20 dark:bg-card/40 dark:text-primary">
                 <Sparkles className="h-3.5 w-3.5" /> Your AI business-growth manager
@@ -147,7 +147,7 @@ function HomePage() {
               <p className="mt-0 sm:mt-4 text-xl font-bold tracking-normal text-foreground dark:text-primary-foreground sm:text-2xl">
                 Hello {firstName}! <span aria-hidden="true">👋</span>
               </p>
-              <h1 className="mt-1 text-2xl font-bold tracking-normal text-foreground dark:text-primary-foreground sm:text-[2.55rem]">
+              <h1 className="mt-1 text-2xl font-bold tracking-normal text-foreground dark:text-primary-foreground sm:text-3xl">
                 What would you like Kaliza to do today?
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground dark:text-muted-foreground sm:text-base">

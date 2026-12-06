@@ -104,6 +104,47 @@ function AgentPage() {
   >(null);
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!activePanel || window.matchMedia("(min-width: 1536px)").matches) return;
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
+    panel?.focus();
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setActivePanel(null);
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const controls = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+        ),
+      );
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || !last) return;
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === panel)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || document.activeElement === panel)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      if (previousFocus instanceof HTMLElement) previousFocus.focus();
+    };
+  }, [activePanel]);
   const onboardingKickoffRef = useRef<string | null>(null);
 
   const conversations = useQuery({
@@ -564,11 +605,11 @@ function AgentPage() {
             onClick={() => setActivePanel(null)}
           />
           <aside
+            ref={panelRef}
             role="dialog"
-            aria-modal="true"
             aria-label="Agent panel"
             tabIndex={-1}
-            className="agent-panel max-2xl:fixed max-2xl:inset-x-3 max-2xl:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-2xl:z-50 max-22xl:max-h-[70dvh] max-22xl:overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-card dark:border-border/20 2xl:sticky 2xl:top-24 2xl:max-h-[calc(100dvh-8rem)] 2xl:overflow-y-auto"
+            className="agent-panel max-2xl:fixed max-2xl:inset-x-3 max-2xl:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-2xl:z-50 max-2xl:max-h-[70dvh] max-2xl:overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-card dark:border-border/20 2xl:sticky 2xl:top-24 2xl:max-h-[calc(100dvh-8rem)] 2xl:overflow-y-auto"
           >
             <div className="mb-4 flex items-center justify-between gap-2">
               <h2 className="font-semibold tracking-normal">
