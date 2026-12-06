@@ -179,7 +179,7 @@ function StrategyPage() {
   const completed = experimentRows.filter((item) => item.status === "completed").length;
   const learningRows = patterns.data ?? [];
 
-  return <div className="space-y-8">
+  return <div className="space-y-8 reference-workspace strategy-page">
     <PageHeader title="Strategy center" description={`Turn what Kaliza knows about ${active.name} into focused, testable growth decisions. A plan is a hypothesis until its outcome is observed.`} actions={<Button asChild variant="outline"><Link to="/app/opportunities">Review opportunities</Link></Button>} />
     <div className="grid gap-3 sm:grid-cols-3">
       <StatCard label="Open experiments" value={String(planned)} hint="Planned or currently running" icon={FlaskConical} />
