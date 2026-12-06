@@ -57,7 +57,7 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 
 function Index() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="public-home min-h-screen bg-background">
       <SiteHeader />
 
       {/* Hero */}

@@ -165,7 +165,7 @@ function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="settings-page mx-auto max-w-3xl space-y-8">
       <PageHeader
         title="Settings"
         description="Your account and the updates you want to receive."

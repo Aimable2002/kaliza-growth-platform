@@ -75,7 +75,7 @@ export function AuthShell({ mode }: { mode: "login" | "register" }) {
     else setNotice("If an account exists for that email, a reset link is on its way.");
   }
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    <div className="auth-shell grid min-h-screen lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-midnight p-12 text-cloud lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0 glow-mint" />
         <Link to="/" className="relative">

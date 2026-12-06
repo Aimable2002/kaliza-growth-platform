@@ -84,7 +84,7 @@ function CreativeLibraryPage() {
       />
     );
   return (
-    <div className="space-y-8">
+    <div className="creative-library-page space-y-8">
       <PageHeader
         title="Creative library"
         description="Images and videos generated for this business through OpenRouter. Video jobs update as the provider finishes processing."
@@ -119,7 +119,7 @@ function CreativeLibraryPage() {
                     </div>
                     <StatusBadge
                       status={
-                        job.status === "needs_attention"
+                        (job.status === "needs_attention" || job.status === "failed")
                           ? "failed"
                           : job.status === "completed"
                             ? "active"

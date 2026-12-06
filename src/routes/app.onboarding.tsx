@@ -166,7 +166,7 @@ function Onboarding() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-2xl flex-col justify-center py-8">
+    <div className="onboarding-page mx-auto flex min-h-[calc(100dvh-12rem)] max-w-2xl flex-col justify-center py-8">
       <div className="mb-8 flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-midnight">
           <Sparkles className="h-5 w-5 text-mint" />
