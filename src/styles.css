@@ -497,3 +497,218 @@
     gap: 0.5rem;
   }
 }
+
+
+/* Screenshot-aligned workspaces: retain the shared Kaliza shell and data logic. */
+.reference-workspace {
+  --reference-lilac: oklch(0.955 0.035 292);
+  --reference-violet: oklch(0.53 0.24 292);
+  --reference-ink: oklch(0.25 0.12 292);
+  min-width: 0;
+  gap: 1.25rem;
+}
+.reference-workspace > :first-child {
+  position: relative;
+  isolation: isolate;
+  min-height: 5.75rem;
+  overflow: hidden;
+  padding: 1.15rem 11rem 1.15rem 1.35rem;
+  border: 1px solid oklch(0.86 0.07 292 / 55%);
+  border-radius: 1.15rem;
+  background: var(--workspace-hero);
+  box-shadow: 0 8px 26px -22px oklch(0.38 0.2 292 / 45%);
+}
+.reference-workspace > :first-child::after {
+  position: absolute;
+  z-index: -1;
+  top: -2.5rem;
+  right: .5rem;
+  width: 11rem;
+  height: 11rem;
+  content: "";
+  background: url("/mascots/kaliza-mascot.png") center / contain no-repeat;
+  opacity: .96;
+  pointer-events: none;
+}
+.reference-workspace > :first-child h1 {
+  color: var(--reference-ink);
+  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.reference-workspace > :first-child p {
+  max-width: 52rem;
+  color: oklch(0.36 0.09 292);
+  line-height: 1.45;
+}
+.reference-workspace > section,
+.reference-workspace > article,
+.reference-workspace > .rounded-2xl,
+.reference-workspace .shadow-card {
+  min-width: 0;
+}
+.reference-workspace > section {
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 88%);
+  box-shadow: 0 5px 22px -19px oklch(0.32 0.14 292 / 40%);
+}
+.reference-workspace .rounded-2xl.border,
+.reference-workspace .rounded-xl.border {
+  border-color: oklch(0.88 0.035 292);
+}
+.reference-workspace button,
+.reference-workspace a,
+.reference-workspace select,
+.reference-workspace input,
+.reference-workspace textarea {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+.reference-workspace button:focus-visible,
+.reference-workspace a:focus-visible,
+.reference-workspace select:focus-visible,
+.reference-workspace input:focus-visible,
+.reference-workspace textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.reference-workspace .bg-muted\/40,
+.reference-workspace .bg-muted\/50 {
+  background-color: oklch(0.965 0.018 292);
+}
+.reference-workspace .border-y {
+  border-color: oklch(0.88 0.035 292);
+}
+.reference-workspace .text-muted-foreground {
+  color: oklch(0.48 0.045 270);
+}
+
+/* Intelligence: evidence cards and shared-intelligence sections read as one dashboard. */
+.intelligence-page > .grid:first-of-type > * {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.975 0.018 292));
+  box-shadow: 0 5px 18px -16px oklch(0.32 0.14 292 / 45%);
+}
+.intelligence-page > section {
+  padding: 1.2rem;
+}
+
+/* Opportunities: make saved and discovered items scan like recommendation cards. */
+.opportunities-page article {
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.985 0.012 292));
+}
+.opportunities-page article:hover {
+  border-color: oklch(0.72 0.12 292);
+  box-shadow: 0 10px 24px -20px oklch(0.42 0.2 292 / 55%);
+}
+.opportunities-page > section {
+  padding: 1.2rem;
+}
+
+/* Strategy: clear separation between experiment planning, outcome capture and learning. */
+.strategy-page > section {
+  padding: 1.25rem;
+}
+.strategy-page form {
+  gap: 1rem;
+}
+.strategy-page form > div {
+  min-width: 0;
+}
+.strategy-page form input,
+.strategy-page form textarea,
+.strategy-page form select {
+  min-height: 2.7rem;
+  border-radius: .7rem;
+  border-color: oklch(0.86 0.035 292);
+  background: white;
+}
+.strategy-page form button[type="submit"] {
+  box-shadow: 0 6px 16px -10px oklch(0.48 0.22 292 / 65%);
+}
+
+/* Wallet: the available allocation remains the visual anchor, never gross deposits. */
+.wallet-page > section:first-of-type {
+  border: 1px solid oklch(0.34 0.13 292);
+  border-radius: 1.2rem;
+  background: linear-gradient(112deg, oklch(0.23 0.09 278), oklch(0.3 0.17 292));
+  box-shadow: 0 14px 30px -22px oklch(0.24 0.16 292 / 75%);
+}
+.wallet-page > section:first-of-type h2,
+.wallet-page > section:first-of-type p {
+  color: oklch(0.98 0.008 292);
+}
+.wallet-page > section:not(:first-of-type) {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 92%);
+  padding: 1.15rem;
+}
+.wallet-page form input {
+  border-radius: .7rem;
+}
+
+/* Billing: plans, credit packages, checkout details and usage become distinct cards. */
+.billing-page > section {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 92%);
+  padding: 1.2rem;
+  box-shadow: 0 5px 20px -18px oklch(0.32 0.14 292 / 45%);
+}
+.billing-page > section:first-of-type {
+  background: linear-gradient(115deg, oklch(0.955 0.035 292), white 58%, oklch(0.93 0.055 292));
+}
+.billing-page > section:first-of-type > div {
+  min-width: 0;
+  border-color: oklch(0.86 0.04 292);
+}
+.billing-page > section:nth-of-type(3) article,
+.billing-page > section:nth-of-type(4) article {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: .95rem;
+  background: linear-gradient(145deg, white, oklch(0.98 0.015 292));
+  padding: 1rem;
+}
+.billing-page > section:nth-of-type(3) article:has(button:hover),
+.billing-page > section:nth-of-type(4) article:has(button:hover) {
+  border-color: oklch(0.7 0.14 292);
+  box-shadow: 0 8px 20px -16px oklch(0.42 0.2 292 / 60%);
+}
+
+@media (max-width: 767px) {
+  .reference-workspace {
+    gap: .9rem;
+  }
+  .reference-workspace > :first-child {
+    min-height: 5rem;
+    padding: .9rem 5.25rem .9rem 1rem;
+    border-radius: .95rem;
+  }
+  .reference-workspace > :first-child::after {
+    top: -.5rem;
+    right: -.9rem;
+    width: 6rem;
+    height: 6rem;
+  }
+  .reference-workspace > :first-child h1 {
+    font-size: 1.25rem;
+  }
+  .reference-workspace > section {
+    padding: .9rem;
+  }
+  .wallet-page > section:not(:first-of-type),
+  .billing-page > section,
+  .strategy-page > section,
+  .opportunities-page > section,
+  .intelligence-page > section {
+    padding: .9rem;
+  }
+}
