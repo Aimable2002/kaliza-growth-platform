@@ -497,3 +497,410 @@
     gap: 0.5rem;
   }
 }
+
+
+/* Screenshot-aligned workspaces: retain the shared Kaliza shell and data logic. */
+.reference-workspace {
+  --reference-lilac: oklch(0.955 0.035 292);
+  --reference-violet: oklch(0.53 0.24 292);
+  --reference-ink: oklch(0.25 0.12 292);
+  min-width: 0;
+  gap: 1.25rem;
+}
+.reference-workspace > :first-child {
+  position: relative;
+  isolation: isolate;
+  min-height: 5.75rem;
+  overflow: hidden;
+  padding: 1.15rem 11rem 1.15rem 1.35rem;
+  border: 1px solid oklch(0.86 0.07 292 / 55%);
+  border-radius: 1.15rem;
+  background: var(--workspace-hero);
+  box-shadow: 0 8px 26px -22px oklch(0.38 0.2 292 / 45%);
+}
+.reference-workspace > :first-child::after {
+  position: absolute;
+  z-index: -1;
+  top: -2.5rem;
+  right: .5rem;
+  width: 11rem;
+  height: 11rem;
+  content: "";
+  background: url("/mascots/kaliza-mascot.png") center / contain no-repeat;
+  opacity: .96;
+  pointer-events: none;
+}
+.reference-workspace > :first-child h1 {
+  color: var(--reference-ink);
+  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.reference-workspace > :first-child p {
+  max-width: 52rem;
+  color: oklch(0.36 0.09 292);
+  line-height: 1.45;
+}
+.reference-workspace > section,
+.reference-workspace > article,
+.reference-workspace > .rounded-2xl,
+.reference-workspace .shadow-card {
+  min-width: 0;
+}
+.reference-workspace > section {
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 88%);
+  box-shadow: 0 5px 22px -19px oklch(0.32 0.14 292 / 40%);
+}
+.reference-workspace .rounded-2xl.border,
+.reference-workspace .rounded-xl.border {
+  border-color: oklch(0.88 0.035 292);
+}
+.reference-workspace button,
+.reference-workspace a,
+.reference-workspace select,
+.reference-workspace input,
+.reference-workspace textarea {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+.reference-workspace button:focus-visible,
+.reference-workspace a:focus-visible,
+.reference-workspace select:focus-visible,
+.reference-workspace input:focus-visible,
+.reference-workspace textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.reference-workspace .bg-muted\/40,
+.reference-workspace .bg-muted\/50 {
+  background-color: oklch(0.965 0.018 292);
+}
+.reference-workspace .border-y {
+  border-color: oklch(0.88 0.035 292);
+}
+.reference-workspace .text-muted-foreground {
+  color: oklch(0.48 0.045 270);
+}
+
+/* Intelligence: evidence cards and shared-intelligence sections read as one dashboard. */
+.intelligence-page > .grid:first-of-type > * {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.975 0.018 292));
+  box-shadow: 0 5px 18px -16px oklch(0.32 0.14 292 / 45%);
+}
+.intelligence-page > section {
+  padding: 1.2rem;
+}
+
+/* Opportunities: make saved and discovered items scan like recommendation cards. */
+.opportunities-page article {
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.985 0.012 292));
+}
+.opportunities-page article:hover {
+  border-color: oklch(0.72 0.12 292);
+  box-shadow: 0 10px 24px -20px oklch(0.42 0.2 292 / 55%);
+}
+.opportunities-page > section {
+  padding: 1.2rem;
+}
+
+/* Strategy: clear separation between experiment planning, outcome capture and learning. */
+.strategy-page > section {
+  padding: 1.25rem;
+}
+.strategy-page form {
+  gap: 1rem;
+}
+.strategy-page form > div {
+  min-width: 0;
+}
+.strategy-page form input,
+.strategy-page form textarea,
+.strategy-page form select {
+  min-height: 2.7rem;
+  border-radius: .7rem;
+  border-color: oklch(0.86 0.035 292);
+  background: white;
+}
+.strategy-page form button[type="submit"] {
+  box-shadow: 0 6px 16px -10px oklch(0.48 0.22 292 / 65%);
+}
+
+/* Wallet: the available allocation remains the visual anchor, never gross deposits. */
+.wallet-page > section:first-of-type {
+  border: 1px solid oklch(0.34 0.13 292);
+  border-radius: 1.2rem;
+  background: linear-gradient(112deg, oklch(0.23 0.09 278), oklch(0.3 0.17 292));
+  box-shadow: 0 14px 30px -22px oklch(0.24 0.16 292 / 75%);
+}
+.wallet-page > section:first-of-type h2,
+.wallet-page > section:first-of-type p {
+  color: oklch(0.98 0.008 292);
+}
+.wallet-page > section:not(:first-of-type) {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 92%);
+  padding: 1.15rem;
+}
+.wallet-page form input {
+  border-radius: .7rem;
+}
+
+/* Billing: plans, credit packages, checkout details and usage become distinct cards. */
+.billing-page > section {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 92%);
+  padding: 1.2rem;
+  box-shadow: 0 5px 20px -18px oklch(0.32 0.14 292 / 45%);
+}
+.billing-page > section:first-of-type {
+  background: linear-gradient(115deg, oklch(0.955 0.035 292), white 58%, oklch(0.93 0.055 292));
+}
+.billing-page > section:first-of-type > div {
+  min-width: 0;
+  border-color: oklch(0.86 0.04 292);
+}
+.billing-page > section:nth-of-type(3) article,
+.billing-page > section:nth-of-type(4) article {
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: .95rem;
+  background: linear-gradient(145deg, white, oklch(0.98 0.015 292));
+  padding: 1rem;
+}
+.billing-page > section:nth-of-type(3) article:has(button:hover),
+.billing-page > section:nth-of-type(4) article:has(button:hover) {
+  border-color: oklch(0.7 0.14 292);
+  box-shadow: 0 8px 20px -16px oklch(0.42 0.2 292 / 60%);
+}
+
+@media (max-width: 767px) {
+  .reference-workspace {
+    gap: .9rem;
+  }
+  .reference-workspace > :first-child {
+    min-height: 5rem;
+    padding: .9rem 5.25rem .9rem 1rem;
+    border-radius: .95rem;
+  }
+  .reference-workspace > :first-child::after {
+    top: -.5rem;
+    right: -.9rem;
+    width: 6rem;
+    height: 6rem;
+  }
+  .reference-workspace > :first-child h1 {
+    font-size: 1.25rem;
+  }
+  .reference-workspace > section {
+    padding: .9rem;
+  }
+  .wallet-page > section:not(:first-of-type),
+  .billing-page > section,
+  .strategy-page > section,
+  .opportunities-page > section,
+  .intelligence-page > section {
+    padding: .9rem;
+  }
+}
+
+
+/* Page-specific card rhythm, mapped to the live component structure. */
+.reference-workspace > .grid > div:not(.col-span-full) {
+  min-width: 0;
+  border-color: oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, oklch(1 0 0), oklch(0.975 0.018 292));
+  box-shadow: 0 6px 20px -18px oklch(0.32 0.14 292 / 48%);
+}
+.reference-workspace > section > h2,
+.reference-workspace > section > div > h2 {
+  color: var(--reference-ink);
+  letter-spacing: -.02em;
+}
+.reference-workspace > section p {
+  overflow-wrap: anywhere;
+}
+.reference-workspace article {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.reference-workspace article:focus-within {
+  border-color: oklch(0.68 0.16 292);
+}
+.reference-workspace .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: oklch(0.89 0.03 292);
+}
+.reference-workspace button:not(:disabled):active {
+  transform: translateY(1px);
+}
+.reference-workspace button:disabled {
+  cursor: not-allowed;
+}
+
+/* Wallet's live form and ledger panels sit side-by-side on desktop and stack cleanly on mobile. */
+.wallet-page > div.grid > section {
+  min-width: 0;
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 94%);
+  padding: 1.2rem;
+  box-shadow: 0 5px 20px -18px oklch(0.32 0.14 292 / 45%);
+}
+.wallet-page > div.grid > section h2 {
+  color: var(--reference-ink);
+}
+.wallet-page > section:first-of-type {
+  position: relative;
+  overflow: hidden;
+}
+.wallet-page > section:first-of-type::after {
+  position: absolute;
+  right: 1.5rem;
+  bottom: -2.75rem;
+  width: 10rem;
+  height: 10rem;
+  border: 1px solid oklch(0.75 0.13 292 / 28%);
+  border-radius: 50%;
+  content: "";
+  box-shadow: 0 0 0 1.25rem oklch(0.75 0.13 292 / 8%), 0 0 0 2.5rem oklch(0.75 0.13 292 / 5%);
+  pointer-events: none;
+}
+
+/* Billing cards follow the database catalogue; no fixed plan names or sample prices. */
+.billing-page > section:nth-of-type(2) {
+  background: linear-gradient(145deg, white, oklch(0.97 0.025 292));
+}
+.billing-page > section:nth-of-type(3) > div.grid > article,
+.billing-page > section:nth-of-type(4) > div.grid > article {
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid oklch(0.88 0.035 292);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, white, oklch(0.98 0.018 292));
+  padding: 1.1rem;
+}
+.billing-page > section:nth-of-type(3) > div.grid > article button {
+  width: 100%;
+}
+.billing-page > section:nth-of-type(4) > div.grid > article {
+  min-height: 8rem;
+  flex-direction: row;
+  align-items: center;
+}
+.billing-page > section:nth-of-type(4) > div.grid > article button {
+  white-space: nowrap;
+}
+.billing-page > section:nth-of-type(5) {
+  overflow: hidden;
+}
+.billing-page > section:nth-of-type(5) input {
+  width: 100%;
+}
+
+/* Experiment planning uses a three-column rhythm on wide screens without squeezing fields. */
+.strategy-page > section form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.strategy-page > section form > [class~="md:col-span-2"] {
+  grid-column: 1 / -1;
+}
+.strategy-page > section form > div {
+  min-width: 0;
+}
+.strategy-page > section form textarea {
+  min-height: 5.25rem;
+  resize: vertical;
+}
+.strategy-page > section form button[type="submit"] {
+  min-width: 11rem;
+}
+.strategy-page > section > div.grid > div {
+  border: 1px solid oklch(0.89 0.03 292);
+  border-radius: .9rem;
+  background: oklch(0.975 0.018 292);
+}
+@media (max-width: 639px) {
+  .strategy-page > section form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strategy-page > section form > [class~="md:col-span-2"] {
+    grid-column: auto;
+  }
+  .billing-page > section:nth-of-type(4) > div.grid > article {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .billing-page > section:nth-of-type(4) > div.grid > article button {
+    width: 100%;
+  }
+  .wallet-page > section:first-of-type::after {
+    right: -.5rem;
+    width: 7rem;
+    height: 7rem;
+  }
+}
+
+
+.reference-workspace > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.25rem;
+}
+.reference-workspace > .grid {
+  gap: .85rem;
+}
+.reference-workspace > section {
+  padding: 1.2rem;
+}
+.reference-workspace .text-xs {
+  line-height: 1.45;
+}
+.reference-workspace .text-sm {
+  line-height: 1.55;
+}
+.reference-workspace [role="alert"],
+.reference-workspace [role="status"] {
+  border-radius: .75rem;
+  padding: .75rem .9rem;
+}
+.reference-workspace .bg-muted\/40,
+.reference-workspace .bg-muted\/50 {
+  border: 1px solid oklch(0.9 0.035 292 / 75%);
+}
+.dark .reference-workspace {
+  --reference-ink: oklch(0.94 0.025 292);
+}
+.dark .reference-workspace > section,
+.dark .reference-workspace > .grid > div:not(.col-span-full),
+.dark .wallet-page > div.grid > section,
+.dark .billing-page > section:nth-of-type(3) > div.grid > article,
+.dark .billing-page > section:nth-of-type(4) > div.grid > article {
+  background: linear-gradient(145deg, var(--card), oklch(0.29 0.06 282));
+  border-color: oklch(1 0 0 / 12%);
+}
+.dark .reference-workspace .bg-muted\/40,
+.dark .reference-workspace .bg-muted\/50 {
+  background: oklch(1 0 0 / 5%);
+  border-color: oklch(1 0 0 / 9%);
+}
+@media (max-width: 767px) {
+  .reference-workspace > :not([hidden]) ~ :not([hidden]) {
+    margin-top: .9rem;
+  }
+  .reference-workspace > section {
+    padding: .95rem;
+  }
+  .reference-workspace > .grid {
+    gap: .65rem;
+  }
+}

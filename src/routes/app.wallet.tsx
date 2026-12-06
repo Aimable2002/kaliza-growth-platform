@@ -304,7 +304,7 @@ function WalletPage() {
   const currency = config.data?.currency ?? "USD";
   const precision = config.data?.currency_precision ?? 2;
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 reference-workspace wallet-page">
       <PageHeader
         title="Advertising wallet"
         description="Customer advertising funds are kept separate from Kaliza's revenue."

@@ -243,7 +243,7 @@ function BillingPage() {
     entitlements?: { shared_intelligence?: boolean };
   } | null;
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 reference-workspace billing-page">
       <PageHeader
         title="Billing and AI credits"
         description="Your daily allowance, subscription credits and purchased top-ups are separate balances."

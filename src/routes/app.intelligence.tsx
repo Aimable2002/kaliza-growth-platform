@@ -145,7 +145,7 @@ function IntelligencePage() {
   const review = facts.filter((fact) => ["needs_confirmation", "conflicted", "stale", "assumption"].includes(fact.fact_status)).length;
   const sourceCount = new Set(facts.map((fact) => fact.source_type)).size;
 
-  return <div className="space-y-8">
+  return <div className="space-y-8 reference-workspace intelligence-page">
     <PageHeader title="Business intelligence" description={`What Kaliza knows about ${active.name}, what the advertising evidence shows, and where the knowledge still has gaps.`} actions={<Button asChild variant="outline"><Link to="/app/business">Manage business knowledge</Link></Button>} />
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Knowledge records" value={String(facts.length)} hint="Business-scoped facts and context" icon={BrainCircuit} />
