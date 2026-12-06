@@ -66,7 +66,7 @@ function CreativeLibraryPage() {
           .from("video_generation_jobs")
           .select("id,prompt,provider_model,status,error_message,created_at,public_url")
           .eq("business_id", active!.id)
-          .in("status", ["submitting", "pending", "processing", "needs_attention"])
+          .in("status", ["submitting", "pending", "processing", "needs_attention", "failed"])
           .order("created_at", { ascending: false })
           .limit(20),
       ]);
