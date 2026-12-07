@@ -1307,3 +1307,46 @@
     opacity: .35;
   }
 }
+
+/* Reference page header v2: icon tile, mascot, tagline, banner strip, tabs. */
+.workspace-page-header { display: block; padding: 1.1rem 1.4rem; overflow: hidden; }
+.workspace-page-header::after { width: 10.5rem; height: 10.5rem; right: 1.5rem; bottom: auto; top: -.25rem; }
+.workspace-page-header-banner::after { width: 12.5rem; height: 12.5rem; top: -.5rem; }
+.workspace-page-header > div:first-child { max-width: none; }
+.workspace-header-row { display: flex; flex-direction: column; gap: .9rem; padding-right: 9.5rem; }
+@media (min-width: 640px) { .workspace-header-row { flex-direction: row; align-items: flex-start; justify-content: space-between; } }
+.workspace-header-actions { position: relative; z-index: 1; }
+.workspace-page-header-banner .workspace-header-actions { margin-right: 2rem; }
+.workspace-header-icon {
+  display: grid; place-items: center; flex-shrink: 0; width: 2.9rem; height: 2.9rem; border-radius: .9rem;
+  color: white; background: linear-gradient(140deg, oklch(0.62 0.22 292), oklch(0.48 0.24 285));
+  box-shadow: 0 10px 20px -12px oklch(0.45 0.24 290 / 80%);
+}
+.workspace-header-tagline {
+  position: absolute; right: 11.5rem; top: 1rem; z-index: 1; transform: rotate(-10deg);
+  font-family: "Segoe Script", "Bradley Hand", "Comic Sans MS", cursive; font-size: .95rem; font-weight: 600;
+  color: oklch(0.3 0.12 292); white-space: nowrap; pointer-events: none;
+}
+.workspace-header-banner {
+  position: relative; z-index: 1; margin: 1rem -1.4rem -1.1rem; padding: 1.1rem 1.4rem 1.2rem;
+  padding-right: 14rem;
+  background: linear-gradient(100deg, oklch(0.93 0.06 292 / 85%), oklch(0.96 0.04 292 / 55%));
+  border-top: 1px solid oklch(0.88 0.07 292 / 70%);
+}
+.workspace-header-banner h2 { color: oklch(0.24 0.14 292); font-size: clamp(1.2rem, 2.2vw, 1.65rem); font-weight: 800; letter-spacing: -.035em; }
+.workspace-header-banner p { color: oklch(0.34 0.08 292); }
+.workspace-chip { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .3rem .75rem; font-size: .78rem; font-weight: 600; background: oklch(1 0 0 / 75%); color: oklch(0.3 0.14 292); }
+.workspace-tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--color-border); scrollbar-width: none; }
+.workspace-tab { display: inline-flex; align-items: center; gap: .5rem; flex-shrink: 0; padding: .75rem 1rem; font-size: .9rem; font-weight: 600; color: var(--color-muted-foreground); border-bottom: 2.5px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s; border-radius: .6rem .6rem 0 0; }
+.workspace-tab:hover { color: var(--color-foreground); }
+.workspace-tab:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+.workspace-tab[aria-selected="true"] { color: var(--color-primary); border-bottom-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 6%, transparent); }
+.workspace-panel { transition: box-shadow .2s; }
+.dark .workspace-header-banner { background: oklch(0.25 0.05 280 / 60%); border-color: oklch(0.4 0.06 280 / 50%); }
+.dark .workspace-header-banner h2, .dark .workspace-header-banner p, .dark .workspace-header-tagline { color: var(--color-foreground); }
+@media (max-width: 640px) {
+  .workspace-header-row { padding-right: 5rem; }
+  .workspace-page-header::after { width: 6.5rem; height: 6.5rem; right: .25rem; top: 0; }
+  .workspace-header-tagline { display: none; }
+  .workspace-header-banner { padding-right: 1.4rem; }
+}

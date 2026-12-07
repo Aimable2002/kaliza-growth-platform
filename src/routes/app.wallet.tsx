@@ -304,10 +304,12 @@ function WalletPage() {
   const currency = config.data?.currency ?? "USD";
   const precision = config.data?.currency_precision ?? 2;
   return (
-    <div className="space-y-8 reference-workspace wallet-page">
+    <div className="space-y-5 reference-workspace wallet-page">
       <PageHeader
-        title="Advertising wallet"
-        description="Customer advertising funds are kept separate from Kaliza's revenue."
+        icon={WalletIcon}
+        tagline="Grow your business with Kaliza!"
+        title="Advertising Wallet"
+        description="Manage your advertising funds and track your payment activity."
       />
       {!active ? (
         <EmptyState
@@ -317,8 +319,10 @@ function WalletPage() {
         />
       ) : (
         <>
-          <section className="rounded-[1.5rem] bg-midnight px-6 py-7 text-cloud sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cloud/55">
+          <section className="grid items-center gap-5 rounded-2xl bg-[linear-gradient(110deg,var(--color-midnight),oklch(0.3_0.12_285))] px-6 py-6 text-cloud shadow-card sm:px-8 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,18rem)]">
+            <span className="hidden h-16 w-16 place-items-center rounded-2xl bg-primary text-primary-foreground md:grid"><WalletIcon className="h-8 w-8" /></span>
+            <div className="min-w-0">
+            <p className="text-lg font-bold text-cloud">
               Available advertising allocation
             </p>
             <p className="num mt-3 font-display text-4xl font-semibold tracking-tight text-mint">
@@ -328,6 +332,11 @@ function WalletPage() {
               Net allocation remaining after fees, campaign commitments, confirmed Meta spend and
               withdrawal holds.
             </p>
+            </div>
+            <p className="border-cloud/15 text-sm leading-6 text-cloud/75 md:border-l md:pl-6">
+              The marketing fee is deducted from each payment and the remainder becomes your Meta
+              advertising allocation.
+            </p>
           </section>
           {(wallet.error || activity.error || config.error) && (
             <p role="alert" className="text-sm text-destructive">
@@ -335,10 +344,10 @@ function WalletPage() {
             </p>
           )}
 
-          <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-            <section>
-              <h2 className="mb-4 text-lg font-semibold tracking-tight">Where the funds stand</h2>
-              <ol className="divide-y divide-border/70 border-y border-border/70">
+          <div className="grid gap-5 lg:grid-cols-[0.85fr_1.15fr]">
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
+              <h2 className="mb-4 text-base font-bold tracking-tight">Where the funds stand</h2>
+              <ol className="divide-y divide-border/70">
                 {steps.map((step) => (
                   <li
                     key={step.key}
@@ -361,9 +370,9 @@ function WalletPage() {
                 ))}
               </ol>
             </section>
-            <section className="space-y-4">
+            <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-card">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight">Add advertising funds</h2>
+                <h2 className="text-base font-bold tracking-tight">Add advertising funds</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Pay Kaliza by card. The configured marketing fee is deducted from your gross
                   payment; the remainder becomes your Meta advertising allocation.
@@ -508,9 +517,9 @@ function WalletPage() {
             </section>
           </div>
 
-          <section className="grid gap-8 lg:grid-cols-2">
+          <section className="grid gap-5 lg:grid-cols-2 [&>div]:rounded-2xl [&>div]:border [&>div]:border-border [&>div]:bg-card [&>div]:p-5 [&>div]:shadow-card">
             <div>
-              <h2 className="mb-4 text-lg font-semibold tracking-tight">Payment activity</h2>
+              <h2 className="mb-4 text-base font-bold tracking-tight">Payment activity</h2>
               {activity.data?.payments.length ? (
                 <ul className="divide-y divide-border/70 border-y border-border/70">
                   {activity.data.payments.map((payment) => (
@@ -557,7 +566,7 @@ function WalletPage() {
               )}
             </div>
             <div>
-              <h2 className="mb-4 text-lg font-semibold tracking-tight">Funding history</h2>
+              <h2 className="mb-4 text-base font-bold tracking-tight">Funding history</h2>
               {wallet.data?.deposits.length ? (
                 <ul className="divide-y divide-border/70 border-y border-border/70">
                   {wallet.data.deposits.map((deposit) => (
@@ -603,10 +612,10 @@ function WalletPage() {
             </div>
           </section>
 
-          <section className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
+          <section className="grid gap-5 lg:grid-cols-2 [&>div]:rounded-2xl [&>div]:border [&>div]:border-border [&>div]:bg-card [&>div]:p-5 [&>div]:shadow-card">
             <div className="space-y-3">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight">Request a withdrawal</h2>
+                <h2 className="text-base font-bold tracking-tight">Request a withdrawal</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Request only funds you no longer need for marketing.
                 </p>
@@ -665,7 +674,7 @@ function WalletPage() {
               )}
             </div>
             <div>
-              <h2 className="mb-4 text-lg font-semibold tracking-tight">Withdrawal requests</h2>
+              <h2 className="mb-4 text-base font-bold tracking-tight">Withdrawal requests</h2>
               {activity.data?.withdrawals.length ? (
                 <ul className="divide-y divide-border/70 border-y border-border/70">
                   {activity.data.withdrawals.map((item) => (

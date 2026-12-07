@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BrainCircuit, CircleHelp, Database, FileText, Megaphone, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, BarChart3, BrainCircuit, CircleHelp, Database, FileText, Megaphone, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { EmptyState, PageHeader, Panel, StatCard } from "@/components/app/kit";
 import { Button } from "@/components/ui/button";
 import { useActiveBusiness } from "@/lib/business";
@@ -145,15 +145,15 @@ function IntelligencePage() {
   const review = facts.filter((fact) => ["needs_confirmation", "conflicted", "stale", "assumption"].includes(fact.fact_status)).length;
   const sourceCount = new Set(facts.map((fact) => fact.source_type)).size;
 
-  return <div className="space-y-8 reference-workspace intelligence-page">
-    <PageHeader title="Business intelligence" description={`What Kaliza knows about ${active.name}, what the advertising evidence shows, and where the knowledge still has gaps.`} actions={<Button asChild variant="outline"><Link to="/app/business">Manage business knowledge</Link></Button>} />
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  return <div className="grid min-w-0 gap-5 lg:grid-cols-2 [&>*]:min-w-0 reference-workspace intelligence-page">
+    <div className="lg:col-span-2"><PageHeader icon={BarChart3} tagline="Grow smarter together!" title="Intelligence" description={`What Kaliza knows about ${active.name}, what the advertising evidence shows, and where the knowledge still has gaps.`} actions={<Button asChild variant="outline"><Link to="/app/business">Manage business knowledge</Link></Button>}><span className="workspace-chip"><Sparkles className="h-3.5 w-3.5" /> Evidence-based insights</span><h2 className="mt-2">Smarter decisions. Bigger growth.</h2><p className="mt-1 text-sm">Discover what the evidence shows about {active.name}, learn from privacy-safe benchmarks, and close knowledge gaps.</p></PageHeader></div>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-2">
       <StatCard label="Knowledge records" value={String(facts.length)} hint="Business-scoped facts and context" icon={BrainCircuit} />
       <StatCard label="Confirmed facts" value={String(confirmed)} hint="Reviewed or owner-confirmed" icon={ShieldCheck} />
       <StatCard label="Needs review" value={String(review)} hint="Assumptions, stale or conflicting facts" icon={CircleHelp} />
       <StatCard label="Campaigns observed" value={String(rows.length)} hint={`${metrics.length} daily performance records`} icon={Megaphone} />
     </div>
-    <Panel title="Advertising evidence">
+    <Panel icon={Megaphone} title="Advertising evidence" description="Provider-reported Meta observations">
       {campaigns.isLoading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : campaigns.isError ? <p className="text-sm text-destructive">Campaign evidence could not be loaded.</p> : metrics.length === 0 ? <EmptyState icon={Megaphone} title="No verified campaign evidence yet" description="Once Meta campaigns have delivered and their insights have synced through Superclerk, Kaliza can include measured advertising evidence here." action={<Button asChild variant="outline"><Link to="/app/campaigns">Open campaigns</Link></Button>} /> : <div className="grid gap-4 sm:grid-cols-4">
         <div><p className="text-xs text-muted-foreground">Impressions</p><p className="num mt-1 text-2xl font-semibold">{totals.impressions.toLocaleString()}</p></div>
         <div><p className="text-xs text-muted-foreground">Clicks</p><p className="num mt-1 text-2xl font-semibold">{totals.clicks.toLocaleString()}</p></div>
@@ -162,7 +162,7 @@ function IntelligencePage() {
       </div>}
       <p className="mt-4 text-xs leading-5 text-muted-foreground">These are provider-reported advertising observations, not completed sales or proof of causation. Kaliza does not replace Superclerk's campaign reporting.</p>
     </Panel>
-    <Panel title="Cross-business intelligence" action={<span className="text-xs text-muted-foreground">{sharedAccess.isLoading ? "Checking plan access" : sharedAccess.data ? "Premium access enabled" : "Paid plans only"}</span>}>
+    <Panel icon={Users} title="Cross-business insights" description="What's working across Kaliza businesses" action={<span className="text-xs text-muted-foreground">{sharedAccess.isLoading ? "Checking plan access" : sharedAccess.data ? "Premium access enabled" : "Paid plans only"}</span>}>
       <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-4">
         <Users className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
@@ -198,7 +198,7 @@ function IntelligencePage() {
         </div>
       )}
     </Panel>
-    <Panel title="Business learning engine" action={<Button asChild variant="outline" size="sm"><Link to="/app/strategy">Manage experiments</Link></Button>}>
+    <Panel icon={BrainCircuit} title="Business learning engine" action={<Button asChild variant="outline" size="sm"><Link to="/app/strategy">Manage experiments</Link></Button>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl bg-muted/50 p-4"><p className="text-xs text-muted-foreground">Experiments recorded</p><p className="num mt-1 text-2xl font-semibold">{experiments.data?.length ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">Plans and completed tests</p></div>
         <div className="rounded-xl bg-muted/50 p-4"><p className="text-xs text-muted-foreground">Completed outcomes</p><p className="num mt-1 text-2xl font-semibold">{experiments.data?.filter((item) => item.status === "completed").length ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">With a recorded outcome</p></div>
@@ -207,7 +207,7 @@ function IntelligencePage() {
       {learningPatterns.isLoading ? <div className="mt-4 h-16 animate-pulse rounded-xl bg-muted" /> : learningPatterns.isError ? <p className="mt-4 text-sm text-destructive">Business learning could not be loaded.</p> : (learningPatterns.data ?? []).length === 0 ? <EmptyState icon={BrainCircuit} title="No repeated learning pattern yet" description="Kaliza can plan and record experiments now. Repeated patterns appear only after completed, evidence-backed tests meet the administrator-configured sample and confidence thresholds." /> : <div className="mt-4 divide-y divide-border">{(learningPatterns.data ?? []).map((pattern) => <div key={pattern.id} className="grid gap-2 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="font-medium">{pattern.experiment_type.replaceAll("_", " ")} · {pattern.evidence_source.replaceAll("_", " ")}</p><p className="mt-1 text-xs text-muted-foreground">{pattern.sample_size} tests · {pattern.positive_count} positive · {pattern.mixed_count} mixed · {pattern.negative_count} negative · average confidence {Math.round(Number(pattern.average_confidence) * 100)}%</p></div><p className="num text-lg font-semibold">{(Number(pattern.positive_rate) * 100).toFixed(0)}% <span className="text-xs font-normal text-muted-foreground">positive outcomes</span></p></div>)}</div>}
       <p className="mt-4 text-xs leading-5 text-muted-foreground">These patterns summarize repeated observations within this business. They do not establish causation and never borrow learning from another business.</p>
     </Panel>
-    <Panel title="What Kaliza knows" action={<span className="text-xs text-muted-foreground">{sourceCount} source types</span>}>
+    <Panel icon={Database} title="What Kaliza knows" action={<span className="text-xs text-muted-foreground">{sourceCount} source types</span>}>
       {knowledge.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : knowledge.isError ? <p className="text-sm text-destructive">Business knowledge could not be loaded.</p> : facts.length === 0 ? <EmptyState icon={Database} title="Knowledge is still being built" description="Add business details or talk with Kaliza. Confirmed information is saved to this business only." action={<Button asChild><Link to="/app/agent">Talk to Kaliza</Link></Button>} /> : <div className="divide-y divide-border">
         {facts.slice(0, 12).map((fact) => <div key={fact.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0"><p className="text-sm font-medium">{fact.knowledge_key.replaceAll("_", " ")}</p><p className="mt-1 break-words text-sm text-muted-foreground">{displayValue(fact.value)}</p><p className="mt-1 text-[11px] text-muted-foreground">Source: {fact.source_type.replaceAll("_", " ")} · Confidence: {Math.round(Number(fact.confidence) * 100)}%</p></div>
@@ -216,7 +216,7 @@ function IntelligencePage() {
       </div>}
       <div className="mt-4 flex flex-wrap gap-2"><Button asChild variant="outline" size="sm"><Link to="/app/business">Review knowledge <ArrowRight className="h-4 w-4" /></Link></Button><Button asChild variant="ghost" size="sm"><Link to="/app/agent">Add context with Kaliza <Sparkles className="h-4 w-4" /></Link></Button></div>
     </Panel>
-    <Panel title="Evidence quality">
+    <Panel icon={ShieldCheck} title="Evidence quality" className="lg:col-span-2">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl bg-muted/50 p-4"><FileText className="h-4 w-4 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Traceable sources</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Each knowledge record retains its source type, confidence and review status.</p></div>
         <div className="rounded-xl bg-muted/50 p-4"><ShieldCheck className="h-4 w-4 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Business isolation</p><p className="mt-1 text-xs leading-5 text-muted-foreground">This view is scoped to the selected business and its authorized records.</p></div>

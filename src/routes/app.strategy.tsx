@@ -179,17 +179,17 @@ function StrategyPage() {
   const completed = experimentRows.filter((item) => item.status === "completed").length;
   const learningRows = patterns.data ?? [];
 
-  return <div className="space-y-8 reference-workspace strategy-page">
-    <PageHeader title="Strategy center" description={`Turn what Kaliza knows about ${active.name} into focused, testable growth decisions. A plan is a hypothesis until its outcome is observed.`} actions={<Button asChild variant="outline"><Link to="/app/opportunities">Review opportunities</Link></Button>} />
-    <div className="grid gap-3 sm:grid-cols-3">
+  return <div className="grid min-w-0 gap-5 lg:grid-cols-2 [&>*]:min-w-0 reference-workspace strategy-page">
+    <div className="lg:col-span-2"><PageHeader icon={Compass} tagline="Test. Learn. Grow!" title="Strategy Center" description={`Turn what Kaliza knows about ${active.name} into focused, testable growth decisions. A plan is a hypothesis until its outcome is observed.`} actions={<Button asChild variant="outline"><Link to="/app/opportunities">Review opportunities</Link></Button>} /></div>
+    <div className="grid gap-4 sm:grid-cols-3 lg:col-span-2">
       <StatCard label="Open experiments" value={String(planned)} hint="Planned or currently running" icon={FlaskConical} />
       <StatCard label="Completed tests" value={String(completed)} hint="Outcomes recorded with evidence" icon={CheckCircle2} />
       <StatCard label="Private learned patterns" value={String(learningRows.length)} hint="Only when evidence thresholds are met" icon={ShieldCheck} />
     </div>
 
-    <Panel title="Plan a growth experiment" action={<span className="text-xs text-muted-foreground">Business-scoped</span>}>
+    <Panel icon={FlaskConical} className="lg:col-span-2" title="Plan a growth experiment" description="Create a small test before spending money." action={<span className="text-xs text-muted-foreground">Business-scoped</span>}>
       <p className="mb-5 text-sm leading-6 text-muted-foreground">Create a small test before spending money. Define what you believe, what you will change, and what observable signal would support or challenge the idea. You can plan experiments before any Meta campaign exists.</p>
-      <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); createExperiment.mutate(); }}>
+      <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" onSubmit={(event) => { event.preventDefault(); createExperiment.mutate(); }}>
         <div className="space-y-2">
           <Label htmlFor="experiment-title">Experiment name</Label>
           <Input id="experiment-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Example: Compare two product offers" required />
@@ -224,9 +224,9 @@ function StrategyPage() {
       </form>
     </Panel>
 
-    <Panel title="Record an experiment outcome">
+    <Panel icon={Beaker} className="lg:col-span-2" title="Record an experiment outcome" description="Record only what was actually observed.">
       <p className="mb-4 text-sm leading-6 text-muted-foreground">Record only what was actually observed. Owner-reported and manual observations remain labelled as such; they are not presented as provider-verified results.</p>
-      <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); completeExperiment.mutate(); }}>
+      <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" onSubmit={(event) => { event.preventDefault(); completeExperiment.mutate(); }}>
         <div className="space-y-2 md:col-span-2">
           <Label htmlFor="completion-experiment">Experiment</Label>
           <select id="completion-experiment" value={completionId} onChange={(event) => setCompletionId(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
@@ -268,16 +268,16 @@ function StrategyPage() {
     {errorText && <p role="alert" className="text-sm text-destructive">{errorText}</p>}
     {startExperiment.isError && <p role="alert" className="text-sm text-destructive">{startExperiment.error.message}</p>}
 
-    <Panel title="Experiment history">
+    <Panel icon={CheckCircle2} title="Experiment history">
       {experiments.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : experiments.isError ? <p role="alert" className="text-sm text-destructive">Experiments could not be loaded.</p> : experimentRows.length === 0 ? <EmptyState icon={Beaker} title="No experiments planned yet" description="Start with one small, measurable test. Kaliza will keep its hypothesis, intervention, outcome and evidence together." /> : <div className="divide-y divide-border">{experimentRows.map((item) => <article key={item.id} className="py-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{item.title}</p><p className="mt-1 text-sm text-muted-foreground">{item.hypothesis}</p><p className="mt-2 text-xs text-muted-foreground">{item.experiment_type.replaceAll("_", " ")} · {item.success_metric || "No success metric specified"}</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-muted-foreground">{item.status.replaceAll("_", " ")}</span></div>{item.status === "planned" && <Button className="mt-3" size="sm" variant="outline" disabled={startExperiment.isPending} onClick={() => startExperiment.mutate(item.id)}>Start test</Button>}{item.status === "completed" && <div className="mt-3 rounded-lg bg-muted/50 p-3"><p className="text-sm font-medium">{outcomeLabels[item.outcome ?? "inconclusive"]} · {sourceLabels[item.evidence_source] ?? item.evidence_source}</p><p className="mt-1 text-sm text-muted-foreground">{item.evidence_summary}</p><p className="mt-2 text-xs text-muted-foreground">Confidence {Math.round(Number(item.confidence) * 100)}% · {item.completed_at ? new Date(item.completed_at).toLocaleDateString() : "Date unavailable"}</p></div>}</article>)}</div>}
     </Panel>
 
-    <Panel title="What this business has learned">
+    <Panel icon={Lightbulb} title="What this business has learned">
       {patterns.isLoading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : patterns.isError ? <p className="text-sm text-destructive">Learning patterns could not be loaded.</p> : learningRows.length === 0 ? <EmptyState icon={ShieldCheck} title="Learning starts with evidence, not assumptions" description="No repeated pattern has met the configured sample-size and confidence thresholds yet. Planned tests and hypotheses are stored, but they are not counted as successful outcomes." /> : <div className="divide-y divide-border">{learningRows.map((pattern) => <div key={pattern.id} className="grid gap-2 py-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="font-semibold">{pattern.experiment_type.replaceAll("_", " ")} · repeated outcomes</p><p className="mt-1 text-xs text-muted-foreground">{pattern.sample_size} completed experiments · {sourceLabels[pattern.evidence_source]} · {pattern.positive_count} positive · {pattern.mixed_count} mixed · {pattern.negative_count} negative · {pattern.inconclusive_count} inconclusive</p><p className="mt-1 text-xs text-muted-foreground">Average evidence confidence {Math.round(Number(pattern.average_confidence) * 100)}% · refreshed {new Date(pattern.refreshed_at).toLocaleDateString()}</p></div><div className="sm:text-right"><p className="num text-xl font-semibold">{(Number(pattern.positive_rate) * 100).toFixed(0)}%</p><p className="text-xs text-muted-foreground">recorded positive outcomes</p></div></div>)}</div>}
       <p className="mt-4 text-xs leading-5 text-muted-foreground">These are repeated observations within this business, not proof that a change caused the outcome. Evidence sources stay visible and each pattern expires according to administrator settings.</p>
     </Panel>
 
-    <Panel title="Strategy safeguards">
+    <Panel icon={ShieldCheck} className="lg:col-span-2" title="Strategy safeguards">
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-muted/50 p-4"><ShieldCheck className="h-4 w-4" /><p className="mt-2 text-sm font-semibold">Facts, hypotheses and outcomes stay distinct</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Business context can shape a test, but it is not presented as campaign performance or proven demand.</p></div>
         <div className="rounded-xl bg-muted/50 p-4"><Lightbulb className="h-4 w-4" /><p className="mt-2 text-sm font-semibold">Small tests before scaling</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Record the success signal and evidence before increasing spend or repeating an approach.</p></div>

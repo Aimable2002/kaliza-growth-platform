@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   Brain,
+  BriefcaseBusiness,
+  MapPin,
   Check,
   Edit3,
   FileText,
@@ -324,13 +326,12 @@ function BusinessPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
-        title={active.name}
-        description={
-          [active.business_type, active.location].filter(Boolean).join(" · ") ||
-          "Your business knowledge"
-        }
+        icon={BriefcaseBusiness}
+        tagline="Your business, our priority!"
+        title="Business"
+        description="Manage your business profile, products and business knowledge."
         actions={
           editing ? (
             <>
@@ -355,11 +356,25 @@ function BusinessPage() {
                 setEditing(true);
               }}
             >
-              <Edit3 className="h-4 w-4" /> Edit profile
+              <Edit3 className="h-4 w-4" /> Edit business
             </Button>
           )
         }
-      />
+      >
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border-2 border-card bg-primary font-display text-xl font-bold text-primary-foreground shadow-card sm:h-20 sm:w-20 sm:text-2xl">
+            {active.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate">{active.name}</h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+              {active.business_type && <span className="inline-flex items-center gap-1.5"><Package className="h-4 w-4" />{active.business_type}</span>}
+              {active.location && <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4" />{active.location}</span>}
+              <StatusBadge status="active">Active business</StatusBadge>
+            </div>
+          </div>
+        </div>
+      </PageHeader>
       {save.error && (
         <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {save.error.message}
@@ -371,13 +386,16 @@ function BusinessPage() {
         </p>
       )}
 
-      <section className="grid gap-8 border-y border-border/70 py-6 md:grid-cols-[minmax(0,1fr)_220px]">
+      <section className="grid items-center gap-6 rounded-2xl border border-border bg-card p-5 shadow-card md:grid-cols-[auto_minmax(0,1fr)_220px]">
+        <div className="relative mx-auto grid h-24 w-24 place-items-center rounded-full" style={{ background: `conic-gradient(var(--color-primary) ${progress * 3.6}deg, var(--color-muted) 0deg)` }}>
+          <span className="num grid h-[78px] w-[78px] place-items-center rounded-full bg-card font-display text-xl font-bold">{progress}%</span>
+        </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Business understanding
           </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-            The more Kaliza knows, the more relevant its advice becomes.
+          <h2 className="mt-2 text-lg font-bold tracking-tight">
+            {complete} of {fields.length} knowledge sections complete
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Keep your offer, customers and goals accurate. These details are used as context for
@@ -460,12 +478,12 @@ function BusinessPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {fields.map((field) => {
             const value = active[field.key];
             return (
-              <section key={field.key} className="border-b border-border/70 pb-6">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              <section key={field.key} className="rounded-2xl border border-border bg-card p-5 shadow-card">
+                <div className="flex items-center gap-2 text-sm font-bold text-foreground [&>svg]:text-primary">
                   {field.key === "products" || field.key === "pricing" ? (
                     <Package className="h-4 w-4" />
                   ) : field.key === "target_customers" ? (
@@ -487,10 +505,10 @@ function BusinessPage() {
           })}
         </div>
       )}
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-card">
         <div>
           <div className="flex items-center gap-2">
-            <Brain className="h-5 w-5 text-muted-foreground" />
+            <Brain className="h-5 w-5 text-primary" />
             <h2 className="text-xl font-semibold">What Kaliza knows about this business</h2>
           </div>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
@@ -590,7 +608,7 @@ function BusinessPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-card">
         <div className="flex items-start gap-3">
           <FileText className="mt-1 h-5 w-5 text-muted-foreground" />
           <div>
